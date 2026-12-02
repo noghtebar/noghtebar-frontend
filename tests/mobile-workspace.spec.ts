@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { persianParts } from "../shared/components/persian-date";
 
 const roles = {
-  owner: { role: "owner", main: "ثبت بار", count: 10 },
-  driver: { role: "driver", main: "بازار بار", count: 10 },
-  admin: { role: "operator", main: "اتاق کنترل", count: 14 },
-  inspector: { role: "inspector", main: "بازرسی", count: 8 },
+  owner: { role: "owner", main: "ثبت بار", count: 8, phone: "09120000001" },
+  driver: { role: "driver", main: "بازار بار", count: 8, phone: "09120000002" },
+  admin: { role: "operator", main: "اتاق کنترل", count: 12, phone: "" },
+  inspector: { role: "inspector", main: "بازرسی", count: 6, phone: "09120000004" },
 } as const;
 type Panel = keyof typeof roles;
 
@@ -17,9 +17,17 @@ function tabs(page: Page) {
 
 async function signIn(page: Page, panel: Panel) {
   await page.goto(roleOrigin(panel) + `/${panel}/app`);
-  await page.locator('[name="username"]').fill(roles[panel].role + ".demo");
-  await page.locator('[name="password"]').fill("AlamutDemo!2026");
-  await page.getByRole("button", { name: /^ورود به پنل/ }).tap();
+  if (panel === "admin") {
+    await page.locator('[name="username"]').fill("operator.demo");
+    await page.locator('[name="password"]').fill("AlamutDemo!2026");
+    await page.getByRole("button", { name: /^ورود به پنل/ }).tap();
+  } else {
+    await page.locator('[name="phone"]').fill(roles[panel].phone);
+    await page.getByRole("button", { name: "دریافت کد" }).tap();
+    const code = (await page.locator(".demo-note code").textContent())?.trim();
+    await page.locator('[name="code"]').fill(code || "");
+    await page.getByRole("button", { name: "تأیید و ورود" }).tap();
+  }
   await expect(tabs(page)).toBeVisible();
   await expect(page.locator(".app-dashboard-action")).toBeVisible();
 }
@@ -82,6 +90,7 @@ for (const panel of (Object.keys(roles) as Panel[]).filter(
         links.map((link) => link.getAttribute("href")),
       )
     ).filter((href): href is string => Boolean(href?.startsWith(`/${panel}/`)));
+    paths.push(`/${panel}/notifications`, `/${panel}/settings`);
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(more).toBeFocused();
@@ -347,7 +356,6 @@ test("new driver saves identity, resumes the dossier and cannot open market", as
   page,
 }, info) => {
   const suffix = Date.now().toString();
-  const email = `driver-${suffix}@example.invalid`;
   await page.goto(roleOrigin("driver") + "/register?role=driver");
   await expect(
     page.getByRole("heading", { name: "ثبت‌نام راننده" }),
@@ -357,10 +365,6 @@ test("new driver saves identity, resumes the dossier and cannot open market", as
     first_name: "راننده آزمایشی",
     last_name: "ثبت‌نام موبایل",
     phone: "0935" + suffix.slice(-7),
-    email,
-    username: "mobile-driver-" + suffix,
-    password: "MobileDriver!QACase2026",
-    password_confirmation: "MobileDriver!QACase2026",
   })) {
     await page.locator(`[name="${name}"]`).fill(value);
   }
@@ -377,7 +381,10 @@ test("new driver saves identity, resumes the dossier and cannot open market", as
   const account = await page.evaluate(async () =>
     (await fetch("/api/auth/me/")).json(),
   );
-  expect(account).toMatchObject({ email, driver_market_enabled: false });
+  expect(account).toMatchObject({
+    first_name: "راننده آزمایشی",
+    driver_market_enabled: false,
+  });
   const idBase = suffix.slice(-9);
   const checksum =
     [...idBase].reduce(

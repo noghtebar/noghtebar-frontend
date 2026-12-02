@@ -1,6 +1,7 @@
 "use client";
 import { api, type Page, type User } from "@/lib/api";
 import { useEffect, useState, type FormEvent } from "react";
+import { UploadPreview, previewSource } from "./upload-preview";
 
 type IdentityFile = { id: number; slot: string; url: string };
 type Identity = {
@@ -29,6 +30,11 @@ export function OwnerKycForm({
   const [idType, setIdType] = useState("national_card");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{
+    slot: "document" | "selfie";
+    file: File;
+    url: string;
+  } | null>(null);
   useEffect(() => {
     let alive = true;
     void api<Page<Identity>>("owner-identity/")
@@ -59,14 +65,22 @@ export function OwnerKycForm({
       setBusy(false);
     }
   }
-  async function upload(slot: "document" | "selfie", file: File) {
-    if (!identity) return;
+  function stage(slot: "document" | "selfie", file: File) {
+    if (pending?.url) URL.revokeObjectURL(pending.url);
+    setPending({ slot, file, url: previewSource(file) });
+  }
+  function clearPending() {
+    if (pending?.url) URL.revokeObjectURL(pending.url);
+    setPending(null);
+  }
+  async function upload() {
+    if (!identity || !pending) return;
     setBusy(true);
     setError("");
     try {
       const data = new FormData();
-      data.set("slot", slot);
-      data.set("file", file);
+      data.set("slot", pending.slot);
+      data.set("file", pending.file);
       setIdentity(
         await api<Identity>(
           "owner-identity/" + identity.id + "/files/",
@@ -74,6 +88,7 @@ export function OwnerKycForm({
           data,
         ),
       );
+      clearPending();
       onChange(await api<User>("auth/me/"));
     } catch (reason) {
       setError((reason as Error).message);
@@ -102,17 +117,29 @@ export function OwnerKycForm({
           <button className="btn" disabled={busy}>
             ذخیره نوع مدرک
           </button>
-          {identity && (
+          {identity && pending && (
+            <div className="full">
+              <UploadPreview
+                file={pending.file}
+                url={pending.url}
+                busy={busy}
+                onConfirm={() => void upload()}
+                onCancel={clearPending}
+              />
+            </div>
+          )}
+          {identity && !pending && (
             <>
               <label>
                 تصویر مدرک
                 <input
                   type="file"
-                  accept=".jpg,.jpeg,.png,.webp"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   disabled={busy}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
-                    if (file) void upload("document", file);
+                    if (file) stage("document", file);
+                    event.target.value = "";
                   }}
                 />
               </label>
@@ -120,11 +147,12 @@ export function OwnerKycForm({
                 سلفی با مدرک
                 <input
                   type="file"
-                  accept=".jpg,.jpeg,.png,.webp"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   disabled={busy}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
-                    if (file) void upload("selfie", file);
+                    if (file) stage("selfie", file);
+                    event.target.value = "";
                   }}
                 />
               </label>

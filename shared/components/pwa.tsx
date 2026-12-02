@@ -111,16 +111,14 @@ export default function PWA({ panel }: { panel: PanelKey }) {
   }
   return (
     <div className="pwa-tools">
-      <div className="pwa-toolbar">
-        <span>
-          {installed ? "برنامه " + app.short : "برنامه موبایل " + app.short}
-        </span>
-        {prepared && (
-          <small className="pwa-ready" role="status">
-            صفحه آفلاین آماده است
-          </small>
-        )}
-        {!installed && (
+      {!installed && (
+        <div className="pwa-toolbar">
+          <span>برنامه موبایل {app.short}</span>
+          {prepared && (
+            <small className="pwa-ready" role="status">
+              صفحه آفلاین آماده است
+            </small>
+          )}
           <button
             className="text-link"
             disabled={busy}
@@ -129,19 +127,19 @@ export default function PWA({ panel }: { panel: PanelKey }) {
             <Download size={16} />
             نصب پنل {app.short}
           </button>
-        )}
-        <button
-          className="text-link"
-          onClick={() => {
-            void reg.current
-              ?.update()
-              .catch(() => setError("بررسی نسخه جدید انجام نشد."));
-            setHelp(!help);
-          }}
-        >
-          راهنمای نصب
-        </button>
-      </div>
+          <button
+            className="text-link"
+            onClick={() => {
+              void reg.current
+                ?.update()
+                .catch(() => setError("بررسی نسخه جدید انجام نشد."));
+              setHelp(!help);
+            }}
+          >
+            راهنمای نصب
+          </button>
+        </div>
+      )}
       {!online && (
         <p className="connection-banner" role="status">
           <WifiOff size={18} />
@@ -173,7 +171,7 @@ export default function PWA({ panel }: { panel: PanelKey }) {
           </button>
         </div>
       )}
-      {help && (
+      {help && !installed && (
         <div className="info-note">
           <b>نصب مستقل {app.name}</b>
           <p>

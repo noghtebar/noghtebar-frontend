@@ -1,10 +1,80 @@
 "use client";
-import { ago, type Page } from "@/lib/api";
+import { ago, api, type Page } from "@/lib/api";
 import type { Mutate, Notice } from "@/lib/workspace-types";
 import { ArrowLeft, Bell, Check } from "lucide-react";
 import Link from "@/lib/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Empty } from "../ui";
+
+export function NotificationBell({
+  base,
+  count,
+}: {
+  base: string;
+  count: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<Notice[] | null>(null);
+  const [error, setError] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setError("");
+    void api<Page<Notice>>("notifications/?page=1")
+      .then((page) => {
+        if (alive) setItems(page.results.slice(0, 5));
+      })
+      .catch((reason) => {
+        if (alive) setError((reason as Error).message);
+      });
+    const close = (event: MouseEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => {
+      alive = false;
+      document.removeEventListener("mousedown", close);
+    };
+  }, [open]);
+  return (
+    <div className="notice-menu" ref={box}>
+      <button
+        type="button"
+        className="icon-btn notification-btn"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label="اعلان‌ها"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Bell size={20} />
+        {!!count && <i />}
+      </button>
+      {open && (
+        <div className="notice-popover" role="dialog" aria-label="اعلان‌های اخیر">
+          {error ? (
+            <p className="error">{error}</p>
+          ) : items === null ? (
+            <p className="muted">در حال دریافت اعلان‌ها…</p>
+          ) : items.length === 0 ? (
+            <p className="muted">اعلانی ثبت نشده است.</p>
+          ) : (
+            items.map((item) => (
+              <p key={item.id} className={item.read ? "" : "unread"}>
+                <b>{item.title}</b>
+                {item.body && <small>{item.body}</small>}
+              </p>
+            ))
+          )}
+          <Link href={base + "/notifications"} onClick={() => setOpen(false)}>
+            همه اعلان‌ها
+            <ArrowLeft size={15} />
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
 export default function Notifications({
   notices,
   busy,
