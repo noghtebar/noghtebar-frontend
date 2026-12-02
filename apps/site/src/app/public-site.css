@@ -297,15 +297,6 @@
   flex-wrap: wrap;
   gap: 0 1rem;
 }
-.site-footer .support-phone {
-  color: #f4f6ee;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.32);
-}
-.site-footer .support-phone b {
-  color: #fff;
-}
-
 .site-footer-bottom small,
 .site-footer-bottom nav a {
   color: #d5e4dd;

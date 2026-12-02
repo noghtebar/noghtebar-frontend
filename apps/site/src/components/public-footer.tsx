@@ -1,7 +1,6 @@
 import { ArrowUpLeft } from "lucide-react";
 import { Brand } from "@/components/ui";
 import Link from "@/lib/navigation";
-import SupportPhone from "./support-phone";
 
 const footerGroups = [
   {
@@ -53,7 +52,6 @@ export default function PublicFooter() {
             © {new Date().toLocaleDateString("fa-IR", { year: "numeric" })}{" "}
             نقطه بار
           </small>
-          <SupportPhone />
           <nav aria-label="حقوق کاربران">
             <Link href="/privacy">حریم خصوصی</Link>
             <Link href="/terms">شرایط استفاده</Link>
