@@ -1,3 +1,4 @@
+export const supportPhone = "09915051383";
 export const business = {
   operator: process.env.BUSINESS_OPERATOR_NAME?.trim(),
   email: process.env.BUSINESS_CONTACT_EMAIL?.trim(),

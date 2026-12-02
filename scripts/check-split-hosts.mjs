@@ -3,13 +3,13 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 
-const site = new URL(process.env.SITE_URL || "https://alamut.bar");
-const admin = new URL(process.env.ADMIN_URL || "https://admin.alamut.bar");
+const site = new URL(process.env.SITE_URL || "https://noghtebar.ir");
+const admin = new URL(process.env.ADMIN_URL || "https://admin.noghtebar.ir");
 const roles = Object.fromEntries(
   ["driver", "owner", "inspector"].map((role) => [
     role,
     new URL(
-      process.env[`${role.toUpperCase()}_URL`] || `https://${role}.alamut.bar`,
+      process.env[`${role.toUpperCase()}_URL`] || `https://${role}.noghtebar.ir`,
     ),
   ]),
 );

@@ -5,7 +5,7 @@ import { appHref } from "@/lib/deployment-links";
 export const metadata = {
   title: "ورود و نصب برنامه پنل‌ها",
   description:
-    "برنامهٔ مستقل صاحب بار، راننده و متصدی را روی موبایل نصب کنید و به مدیریت الموت دسترسی داشته باشید.",
+    "برنامهٔ مستقل صاحب بار، راننده و متصدی را روی موبایل نصب کنید و به مدیریت نقطه بار دسترسی داشته باشید.",
   alternates: { canonical: "/apps" },
 };
 export default function Apps() {

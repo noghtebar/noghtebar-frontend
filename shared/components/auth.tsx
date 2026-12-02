@@ -93,7 +93,7 @@ export default function Auth({
           </Link>
         </div>
         <div className="auth-box">
-          <span className="eyebrow">فضای کار یکپارچه الموت</span>
+          <span className="eyebrow">فضای کار یکپارچه نقطه بار</span>
           <h1>
             {register
               ? role === "driver"
@@ -461,7 +461,7 @@ export default function Auth({
             انجام می‌شود. <Link href={siteHref("/privacy")}>حریم خصوصی</Link>
           </small>
         </div>
-        <small className="auth-bottom">الموت · هر مسیر، یک تعهد است.</small>
+        <small className="auth-bottom">نقطه بار · هر مسیر، یک تعهد است.</small>
       </div>
       <aside className="auth-photo">
         <img src="/alamut-road.jpg" alt="جاده‌ای میان کوهستان" />

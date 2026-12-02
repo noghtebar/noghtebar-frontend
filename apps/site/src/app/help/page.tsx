@@ -4,7 +4,7 @@ import { appHref } from "@/lib/deployment-links";
 export const metadata = {
   title: "راهنمای پنل‌ها",
   description:
-    "راهنمای عملی استفاده از پنل صاحب بار، راننده، اپراتور و متصدی الموت.",
+    "راهنمای عملی استفاده از پنل صاحب بار، راننده، اپراتور و متصدی نقطه بار.",
   alternates: { canonical: "/help" },
 };
 const guides = [

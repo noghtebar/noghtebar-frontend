@@ -386,6 +386,7 @@ label .required {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
 }
 .public-nav {
   display: flex;
@@ -396,6 +397,23 @@ label .required {
 }
 .public-nav > a:hover {
   color: white;
+}
+.support-phone {
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.public-header > .support-phone {
+  color: #f4f6ee;
+  font-size: 13px;
+}
+.site-header .support-phone {
+  font-weight: 600;
+}
+.site-footer-bottom small a {
+  color: inherit;
 }
 .public-nav .outline-btn {
   padding: 10px 16px;

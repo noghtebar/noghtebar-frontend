@@ -25,17 +25,17 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   verification: { google: process.env.GOOGLE_SITE_VERIFICATION || undefined },
-  title: { default: "الموت | مسیر مطمئن، حمل هوشمند", template: "%s | الموت" },
+  title: { default: "نقطه بار | مسیر مطمئن، حمل هوشمند", template: "%s | نقطه بار" },
   description:
-    "سامانه یکپارچه مدیریت حمل‌ونقل الموت؛ از درخواست حمل تا تخصیص ناوگان، بازرسی و تحویل.",
+    "سامانه یکپارچه مدیریت حمل‌ونقل نقطه بار؛ از درخواست حمل تا تخصیص ناوگان، بازرسی و تحویل.",
   icons: { icon: "/favicon.svg" },
   openGraph: {
     type: "website",
     locale: "fa_IR",
-    siteName: "الموت",
-    title: "الموت | مسیر مطمئن، حمل هوشمند",
+    siteName: "نقطه بار",
+    title: "نقطه بار | مسیر مطمئن، حمل هوشمند",
     description: "مدیریت یکپارچه حمل، ناوگان، بازرسی و پیگیری محموله.",
-    images: [{ url: "/alamut-road.jpg", alt: "حمل‌ونقل و لجستیک الموت" }],
+    images: [{ url: "/alamut-road.jpg", alt: "حمل‌ونقل و لجستیک نقطه بار" }],
   },
   twitter: { card: "summary_large_image", images: ["/alamut-road.jpg"] },
   formatDetection: { telephone: false },

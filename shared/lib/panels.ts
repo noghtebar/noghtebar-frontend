@@ -2,28 +2,28 @@ import type { Role } from "./api";
 export const panelApps = {
   owner: {
     role: "owner",
-    name: "الموت · صاحب بار",
+    name: "نقطه بار · صاحب بار",
     short: "صاحب بار",
     description: "ثبت درخواست، پیگیری محموله و امور مالی",
     color: "#087f8c",
   },
   driver: {
     role: "driver",
-    name: "الموت · راننده",
+    name: "نقطه بار · راننده",
     short: "راننده",
     description: "پرونده همکاری، بازار بار و مدیریت سفر",
     color: "#265e45",
   },
   admin: {
     role: "operator",
-    name: "الموت · اپراتور",
+    name: "نقطه بار · اپراتور",
     short: "اپراتور",
     description: "اتاق کنترل، CRM، ناوگان و مدیریت محتوا",
     color: "#183e46",
   },
   inspector: {
     role: "inspector",
-    name: "الموت · متصدی",
+    name: "نقطه بار · متصدی",
     short: "متصدی",
     description: "بازرسی مبدأ و مقصد و ثبت گزارش تحویل",
     color: "#805d35",

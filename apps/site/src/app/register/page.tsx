@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "ثبت‌نام در الموت",
+  title: "ثبت‌نام در نقطه بار",
   robots: { index: false, follow: false },
 };
 import Auth from "@/components/auth";

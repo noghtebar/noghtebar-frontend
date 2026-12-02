@@ -4,7 +4,7 @@ import { business } from "@/lib/business";
 export const metadata = {
   title: "حریم خصوصی",
   description:
-    "اطلاعات حساب، مدارک، موقعیت و داده‌های محموله چگونه در الموت استفاده می‌شوند.",
+    "اطلاعات حساب، مدارک، موقعیت و داده‌های محموله چگونه در نقطه بار استفاده می‌شوند.",
   alternates: { canonical: "/privacy" },
 };
 export default function Privacy() {

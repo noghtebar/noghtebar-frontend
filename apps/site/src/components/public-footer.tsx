@@ -1,10 +1,11 @@
 import { ArrowUpLeft } from "lucide-react";
 import { Brand } from "@/components/ui";
 import Link from "@/lib/navigation";
+import { supportPhone } from "@/lib/business";
 
 const footerGroups = [
   {
-    title: "آشنایی با الموت",
+    title: "آشنایی با نقطه بار",
     links: [
       ["/services", "خدمات حمل‌ونقل"],
       ["/how-it-works", "روش همکاری"],
@@ -50,7 +51,11 @@ export default function PublicFooter() {
         <div className="site-footer-bottom">
           <small>
             © {new Date().toLocaleDateString("fa-IR", { year: "numeric" })}{" "}
-            الموت
+            نقطه بار
+            {" · "}
+            <a href={"tel:" + supportPhone} dir="ltr">
+              {supportPhone}
+            </a>
           </small>
           <nav aria-label="حقوق کاربران و وضعیت سامانه">
             <Link href="/privacy">حریم خصوصی</Link>

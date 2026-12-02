@@ -3,7 +3,7 @@ import PublicShell from "@/components/public-shell";
 import { ServiceStatus } from "@/components/public-tools";
 export const metadata = {
   title: "وضعیت اتصال سرویس",
-  description: "بررسی لحظه‌ای ارتباط با سامانه الموت.",
+  description: "بررسی لحظه‌ای ارتباط با سامانه نقطه بار.",
   alternates: { canonical: "/status" },
 };
 export default function Page() {
@@ -13,7 +13,7 @@ export default function Page() {
         <section className="content-hero">
           <span className="eyebrow">همراه شما در مسیر</span>
           <h1>وضعیت اتصال سرویس</h1>
-          <p>بررسی لحظه‌ای ارتباط با سامانه الموت.</p>
+          <p>بررسی لحظه‌ای ارتباط با سامانه نقطه بار.</p>
         </section>
         <div className="public-tool-wrap">
           <ServiceStatus />

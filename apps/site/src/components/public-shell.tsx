@@ -2,6 +2,7 @@ import Link from "@/lib/navigation";
 import { Brand } from "@/components/ui";
 import PublicFooter from "./public-footer";
 import PublicMobileNav from "./public-mobile-nav";
+import { supportPhone } from "@/lib/business";
 import type { ReactNode } from "react";
 export const publicLinks = [
   ["/about", "درباره ما"],
@@ -24,6 +25,9 @@ export default function PublicShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
+        <a className="support-phone" href={"tel:" + supportPhone} dir="ltr">
+          {supportPhone}
+        </a>
         <Link className="secondary-btn" href="/apps">
           پنل‌ها و نصب برنامه
         </Link>
@@ -35,6 +39,9 @@ export default function PublicShell({ children }: { children: ReactNode }) {
                 {label}
               </Link>
             ))}
+            <a href={"tel:" + supportPhone} dir="ltr">
+              {supportPhone}
+            </a>
             <Link href="/apps">نصب پنل‌ها</Link>
           </nav>
         </details>

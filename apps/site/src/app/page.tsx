@@ -26,7 +26,7 @@ export default async function Page() {
           __html: JSON.stringify({
             "@context": "https://schema.org",
             "@type": "WebSite",
-            name: "الموت",
+            name: "نقطه بار",
             url: siteUrl,
             inLanguage: "fa-IR",
           }).replace(/</g, "\\u003c"),

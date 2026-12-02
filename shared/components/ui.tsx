@@ -15,11 +15,11 @@ export function Brand({ light = false }: { light?: boolean }) {
     <Link
       href={siteHref("/")}
       className={"brand " + (light ? "light" : "")}
-      aria-label="الموت، صفحه اصلی"
+      aria-label="نقطه بار، صفحه اصلی"
     >
       <Mountain size={34} strokeWidth={1.25} />
       <span>
-        <b>ALAMUT</b>
+        <b>NOGHTE</b>
         <small>حمل‌ونقل و لجستیک</small>
       </span>
     </Link>

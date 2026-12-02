@@ -5,7 +5,7 @@ import PublicShell from "@/components/public-shell";
 export const metadata: Metadata = {
   title: "مقالات و راهنمای حمل‌ونقل",
   description:
-    "راهنمای درخواست بار، مدارک راننده، بازرسی و پیگیری محموله در الموت.",
+    "راهنمای درخواست بار، مدارک راننده، بازرسی و پیگیری محموله در نقطه بار.",
   alternates: { canonical: "/articles" },
 };
 type Sort = "new" | "old" | "short";

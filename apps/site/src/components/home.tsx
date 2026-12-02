@@ -23,6 +23,7 @@ import { useState, type FormEvent } from "react";
 import { Badge, Brand, Modal } from "@/components/ui";
 import PublicFooter from "./public-footer";
 import PublicMobileNav from "./public-mobile-nav";
+import { supportPhone } from "@/lib/business";
 const services = [
   {
     icon: Route,
@@ -148,6 +149,9 @@ export default function Home({
                 ورود <ArrowUpLeft size={16} />
               </button>
             </nav>
+            <a className="support-phone" href={"tel:" + supportPhone} dir="ltr">
+              {supportPhone}
+            </a>
             <button
               className="menu-toggle icon-btn"
               aria-label="منو"
@@ -215,7 +219,7 @@ export default function Home({
                 گفت‌وگو تا تحویل نهایی، این را از یاد نمی‌بریم.
               </p>
               <p className="muted">
-                الموت کنار کسب‌وکارها می‌ایستد تا جابه‌جایی کالا، رابطه‌ای باشد
+                نقطه بار کنار کسب‌وکارها می‌ایستد تا جابه‌جایی کالا، رابطه‌ای باشد
                 که بشود به آن تکیه کرد.
               </p>
               <a className="text-link" href="#approach">
@@ -273,7 +277,7 @@ export default function Home({
             <div>
               <div className="kicker light">
                 <span />
-                روش الموت <small>/ ۰۳</small>
+                روش نقطه بار <small>/ ۰۳</small>
               </div>
               <h2>
                 سفر خوب با

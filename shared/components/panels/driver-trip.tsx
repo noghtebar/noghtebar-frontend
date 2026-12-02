@@ -17,7 +17,7 @@ const STEPS = [
 ] as const;
 
 export function SosLink({ phone }: { phone?: string }) {
-  const dial = (phone || "02112345678").replace(/\D/g, "");
+  const dial = (phone || "09915051383").replace(/\D/g, "");
   return (
     <a className="danger-btn" href={"tel:" + dial}>
       <Phone size={16} /> تماس با اپراتور

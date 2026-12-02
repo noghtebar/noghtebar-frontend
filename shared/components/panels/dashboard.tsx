@@ -85,7 +85,7 @@ export default function Overview({
             })}
           </b>
           <small>
-            مرکز هماهنگی الموت <i />
+            مرکز هماهنگی نقطه بار <i />
           </small>
         </div>
       </div>

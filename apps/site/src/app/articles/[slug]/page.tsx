@@ -25,11 +25,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         url: "/articles/" + a.slug,
         publishedTime: a.published_at,
         modifiedTime: a.updated_at,
-        images: [{ url: "/alamut-road.jpg", alt: "راهنمای حمل‌ونقل الموت" }],
+        images: [{ url: "/alamut-road.jpg", alt: "راهنمای حمل‌ونقل نقطه بار" }],
       },
     };
   } catch {
-    return { title: "مقالات الموت", robots: { index: false, follow: false } };
+    return { title: "مقالات نقطه بار", robots: { index: false, follow: false } };
   }
 }
 export default async function Article({ params }: Props) {
@@ -68,8 +68,8 @@ export default async function Article({ params }: Props) {
     description: a.summary,
     datePublished: a.published_at,
     dateModified: a.updated_at,
-    author: { "@type": "Organization", name: "تحریریه الموت" },
-    publisher: { "@type": "Organization", name: "الموت" },
+    author: { "@type": "Organization", name: "تحریریه نقطه بار" },
+    publisher: { "@type": "Organization", name: "نقطه بار" },
     image: siteUrl + "/alamut-road.jpg",
     mainEntityOfPage: siteUrl + "/articles/" + a.slug,
     inLanguage: "fa-IR",
@@ -87,7 +87,7 @@ export default async function Article({ params }: Props) {
           <h1>{a.title}</h1>
           <p>{a.summary}</p>
           <div className="article-meta">
-            <span>تحریریه الموت</span>
+            <span>تحریریه نقطه بار</span>
             <time dateTime={a.published_at}>
               {new Date(a.published_at).toLocaleDateString("fa-IR")}
             </time>

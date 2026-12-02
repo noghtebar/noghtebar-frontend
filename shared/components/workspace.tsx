@@ -936,7 +936,7 @@ export default function Workspace({
               </span>
             )}
             <span className="app-heading-copy">
-              <small>الموت · {roles[role]}</small>
+              <small>نقطه بار · {roles[role]}</small>
               <b>{isNew ? "ثبت درخواست حمل" : title}</b>
             </span>
           </div>
@@ -1052,7 +1052,7 @@ export default function Workspace({
           )}
         </main>
         <footer className="workspace-footer">
-          <span>الموت · هر مسیر، یک تعهد است.</span>
+          <span>نقطه بار · هر مسیر، یک تعهد است.</span>
           <Link href={siteHref("/help#" + role)}>راهنمای پنل</Link>
         </footer>
       </div>
