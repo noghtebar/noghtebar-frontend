@@ -19,7 +19,9 @@ export function Brand({ light = false }: { light?: boolean }) {
     >
       <Mountain size={34} strokeWidth={1.25} />
       <span>
-        <b>NOGHTE</b>
+        <b>
+          <em>نقطه</em> بار
+        </b>
         <small>حمل‌ونقل و لجستیک</small>
       </span>
     </Link>

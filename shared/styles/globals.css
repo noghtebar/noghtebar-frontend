@@ -317,10 +317,20 @@ label .required {
   line-height: 1.4;
 }
 .brand b {
-  font-family: Arial, sans-serif;
-  letter-spacing: 4px;
-  font-size: 17px;
+  font-size: 22px;
   font-weight: 800;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.brand b em {
+  color: var(--teal);
+  font-style: normal;
+}
+.brand.light b {
+  color: #fff;
+}
+.brand.light b em {
+  color: #149fa4;
 }
 .brand small {
   font-size: 9px;
@@ -399,18 +409,43 @@ label .required {
   color: white;
 }
 .support-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.support-phone span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.support-phone b {
   direction: ltr;
   unicode-bidi: isolate;
-  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
 }
 .public-header > .support-phone {
-  color: #f4f6ee;
-  font-size: 13px;
+  color: #f7f8f2;
+  background: rgba(8, 32, 34, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(10px);
+}
+.public-header > .support-phone b {
+  color: #fff;
 }
 .site-header .support-phone {
-  font-weight: 600;
+  color: var(--ink);
+  background: rgba(8, 127, 140, 0.08);
+  border: 1px solid rgba(8, 127, 140, 0.28);
+}
+.site-header .support-phone b {
+  color: var(--teal);
 }
 .site-footer-bottom small a {
   color: inherit;
@@ -2534,7 +2569,10 @@ dd {
     min-width: 130px;
   }
   .public-header .brand b {
-    font-size: 15px;
+    font-size: 18px;
+  }
+  .public-header > .support-phone span {
+    display: none;
   }
   .menu-toggle {
     display: flex;

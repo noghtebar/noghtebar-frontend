@@ -23,7 +23,7 @@ import { useState, type FormEvent } from "react";
 import { Badge, Brand, Modal } from "@/components/ui";
 import PublicFooter from "./public-footer";
 import PublicMobileNav from "./public-mobile-nav";
-import { supportPhone } from "@/lib/business";
+import SupportPhone from "./support-phone";
 const services = [
   {
     icon: Route,
@@ -149,9 +149,7 @@ export default function Home({
                 ورود <ArrowUpLeft size={16} />
               </button>
             </nav>
-            <a className="support-phone" href={"tel:" + supportPhone} dir="ltr">
-              {supportPhone}
-            </a>
+            <SupportPhone />
             <button
               className="menu-toggle icon-btn"
               aria-label="منو"
