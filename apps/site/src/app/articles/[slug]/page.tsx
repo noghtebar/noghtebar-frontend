@@ -53,13 +53,18 @@ export default async function Article({ params }: Props) {
   if (!a) notFound();
   let related: Awaited<ReturnType<typeof articles>> = null;
   try {
-    related = await articles(1, "", a.category);
+    related = await articles(1);
   } catch {
     related = null;
   }
-  const others = (related?.results ?? [])
-    .filter((item) => item.slug !== a.slug)
-    .slice(0, 3);
+  const pool = related?.results ?? [];
+  const same = pool.filter(
+    (item) => item.slug !== a.slug && item.category === a.category,
+  );
+  const rest = pool.filter(
+    (item) => item.slug !== a.slug && item.category !== a.category,
+  );
+  const others = [...same, ...rest].slice(0, 4);
   const blocks = a.body.split(/\n\s*\n/);
   const schema = {
     "@context": "https://schema.org",
@@ -77,72 +82,93 @@ export default async function Article({ params }: Props) {
   return (
     <PublicShell>
       <main id="main" className="content-page article-detail">
-        <nav className="breadcrumbs">
-          <Link href="/">خانه</Link>
-          <Link href="/articles"> / مقالات</Link>
-          <span> / {a.category}</span>
-        </nav>
-        <header className="content-hero">
-          <span className="eyebrow">{a.category}</span>
-          <h1>{a.title}</h1>
-          <p>{a.summary}</p>
-          <div className="article-meta">
-            <span>تحریریه نقطه بار</span>
-            <time dateTime={a.published_at}>
-              {new Date(a.published_at).toLocaleDateString("fa-IR")}
-            </time>
-            <span>
-              {readingMinutes(a.body).toLocaleString("fa-IR")} دقیقه مطالعه
-            </span>
-          </div>
-        </header>
-        <article className="article-body">
-          {blocks.map((block, i) => {
-            const lines = block.split("\n");
-            return (
-              <section key={i}>
-                {lines[0].startsWith("## ") ? (
-                  <>
-                    <h2>{lines[0].slice(3)}</h2>
-                    {lines.slice(1).join("\n").trim() ? (
-                      <p>{lines.slice(1).join("\n")}</p>
-                    ) : null}
-                  </>
-                ) : (
-                  <p>{block}</p>
-                )}
-              </section>
-            );
-          })}
-        </article>
-        {others.length ? (
-          <section className="guide-related" aria-label="نوشته‌های دیگر">
-            <h2>نوشته‌های دیگر</h2>
-            <div className="article-grid">
-              {others.map((item) => (
-                <article className="card article-card" key={item.slug}>
-                  <span className="eyebrow">{item.category}</span>
-                  <h3>
-                    <Link href={"/articles/" + item.slug}>{item.title}</Link>
-                  </h3>
-                  <p>{item.summary}</p>
-                  <Link className="text-link" href={"/articles/" + item.slug}>
-                    خواندن راهنما ←
-                  </Link>
-                </article>
-              ))}
+        <div className="read-layout">
+          <article className="read-main">
+            <nav className="breadcrumbs">
+              <Link href="/">خانه</Link>
+              <Link href="/articles"> / مقالات</Link>
+              <span> / {a.category}</span>
+            </nav>
+            <img className="read-cover" src="/alamut-road.jpg" alt="" />
+            <header className="content-hero">
+              <span className="eyebrow">{a.category}</span>
+              <h1>{a.title}</h1>
+              <p>{a.summary}</p>
+              <div className="article-meta">
+                <span>تحریریه نقطه بار</span>
+                <time dateTime={a.published_at}>
+                  {new Date(a.published_at).toLocaleDateString("fa-IR")}
+                </time>
+                <span>
+                  {readingMinutes(a.body).toLocaleString("fa-IR")} دقیقه مطالعه
+                </span>
+              </div>
+            </header>
+            <div className="article-body">
+              {blocks.map((block, i) => {
+                const lines = block.split("\n");
+                return (
+                  <section key={i}>
+                    {lines[0].startsWith("## ") ? (
+                      <>
+                        <h2>{lines[0].slice(3)}</h2>
+                        {lines.slice(1).join("\n").trim() ? (
+                          <p>{lines.slice(1).join("\n")}</p>
+                        ) : null}
+                      </>
+                    ) : (
+                      <p>{block}</p>
+                    )}
+                  </section>
+                );
+              })}
             </div>
-          </section>
-        ) : null}
-        <aside className="content-cta">
-          <h2>قدم بعدی شما</h2>
-          <Link className="btn" href="/apps">
-            ورود به پنل مناسب
-          </Link>
-          <Link className="secondary-btn" href="/articles">
-            راهنماهای دیگر
-          </Link>
-        </aside>
+          </article>
+          <aside className="read-side" aria-label="نوشته‌های دیگر">
+            <div className="read-side-brand">
+              <b>
+                <em>نقطه</em> بار
+              </b>
+            </div>
+            <form className="read-side-search" action="/articles">
+              <label>
+                جستجو در نوشته‌ها
+                <input
+                  type="search"
+                  name="q"
+                  placeholder="جستجو در نوشته‌ها"
+                  maxLength={100}
+                />
+              </label>
+            </form>
+            <h2>نوشته‌های دیگر</h2>
+            {others.length ? (
+              <ul>
+                {others.map((item) => (
+                  <li key={item.slug}>
+                    <Link href={"/articles/" + item.slug}>
+                      <span>
+                        <small>{item.category}</small>
+                        <strong>{item.title}</strong>
+                        <em>
+                          {new Date(item.published_at).toLocaleDateString("fa-IR")}
+                          {" · "}
+                          {readingMinutes(item.body).toLocaleString("fa-IR")} دقیقه
+                        </em>
+                      </span>
+                      <img src="/alamut-road.jpg" alt="" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>نوشتهٔ دیگری منتشر نشده است.</p>
+            )}
+            <Link className="read-side-all" href="/articles">
+              همه مطالب
+            </Link>
+          </aside>
+        </div>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{

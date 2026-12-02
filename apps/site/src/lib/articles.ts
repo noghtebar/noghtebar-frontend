@@ -46,11 +46,12 @@ export const article = cache((slug: string) =>
   read<PublicArticle>("articles/" + encodeURIComponent(slug) + "/"),
 );
 export const articles = cache(
-  (page = 1, q = "", category = "", sort = "") => {
+  (page = 1, q = "", category = "", sort = "", onHome = false) => {
     const params = new URLSearchParams({ page: String(page) });
     if (q) params.set("q", q);
     if (category) params.set("category", category);
     if (sort && sort !== "new") params.set("sort", sort);
+    if (onHome) params.set("on_home", "1");
     return read<ArticlePage>("articles/?" + params.toString());
   },
 );

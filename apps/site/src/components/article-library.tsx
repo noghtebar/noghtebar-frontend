@@ -53,11 +53,13 @@ function when(value: string) {
 export default function ArticleLibrary({
   posts,
   failed,
+  initialQuery = "",
 }: {
   posts: LibraryPost[];
   failed: boolean;
+  initialQuery?: string;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState("all");
   const [sort, setSort] = useState<SortId>("new");
   const [sheet, setSheet] = useState(false);

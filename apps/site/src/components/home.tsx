@@ -6,6 +6,8 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUpLeft,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   Layers3,
   MapPin,
@@ -85,7 +87,10 @@ export default function Home({
       destination: string;
       status: string;
     } | null>(null),
-    [trackError, setTrackError] = useState("");
+    [trackError, setTrackError] = useState(""),
+    [journalPage, setJournalPage] = useState(0);
+  const journalPages = Math.max(1, Math.ceil(journal.length / 2));
+  const journalVisible = journal.slice(journalPage * 2, journalPage * 2 + 2);
   async function contact(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -395,30 +400,59 @@ export default function Home({
             <h2>
               تازه‌های <em>مقالات.</em>
             </h2>
-            <Link className="text-link" href="/articles">
-              همه مطالب <ArrowUpLeft size={18} />
-            </Link>
           </div>
           {journal.length ? (
-            <div className="journal-grid">
-              {journal.map((item) => (
-                <article className="journal-card" key={item.slug}>
-                  <span className="eyebrow">{item.category}</span>
-                  <h3>
-                    <Link href={"/articles/" + item.slug}>{item.title}</Link>
-                  </h3>
-                  <p>{item.summary}</p>
-                  <div className="meta">
-                    <time dateTime={item.published_at}>{item.publishedLabel}</time>
-                    <span>{number(item.minutes)} دقیقه مطالعه</span>
-                  </div>
-                </article>
-              ))}
-            </div>
+            <>
+              <div className="journal-deck">
+                {journalVisible.map((item) => (
+                  <Link
+                    className="journal-slide"
+                    href={"/articles/" + item.slug}
+                    key={item.slug}
+                  >
+                    <img src="/alamut-road.jpg" alt="" />
+                    <span>
+                      <small>{item.category}</small>
+                      <strong>{item.title}</strong>
+                      <em>{item.summary}</em>
+                      <b>
+                        مطالعه بیشتر
+                        <i>
+                          {item.publishedLabel}
+                          {" · "}
+                          {number(item.minutes)} دقیقه
+                        </i>
+                      </b>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+              <div className="journal-controls">
+                <button
+                  type="button"
+                  aria-label="نمونه‌های قبلی"
+                  disabled={journalPage === 0}
+                  onClick={() => setJournalPage((page) => Math.max(0, page - 1))}
+                >
+                  <ChevronRight size={18} />
+                </button>
+                <Link href="/articles">همه مطالب</Link>
+                <button
+                  type="button"
+                  aria-label="نمونه‌های بعدی"
+                  disabled={journalPage >= journalPages - 1}
+                  onClick={() =>
+                    setJournalPage((page) => Math.min(journalPages - 1, page + 1))
+                  }
+                >
+                  <ChevronLeft size={18} />
+                </button>
+              </div>
+            </>
           ) : (
             <p className="journal-empty">
-              نوشته‌های منتشرشده از مرکز محتوا همین‌جا می‌آیند.{" "}
-              <Link href="/articles">صفحه مقالات</Link>
+              مقاله‌ای برای صفحه اول انتخاب نشده. در پنل ادمین، کنار مقاله گزینهٔ
+              «نمایش در صفحه اول» را روشن کنید. <Link href="/articles">همه مقالات</Link>
             </p>
           )}
         </section>

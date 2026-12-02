@@ -10,7 +10,12 @@ export const metadata: Metadata = {
     "راهنمای درخواست بار، مدارک راننده، بازرسی و پیگیری محموله در نقطه بار.",
   alternates: { canonical: "/articles" },
 };
-export default async function Articles() {
+export default async function Articles({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const q = String((await searchParams).q || "").slice(0, 100);
   const posts: LibraryPost[] = [];
   let failed = false;
   try {
@@ -35,7 +40,7 @@ export default async function Articles() {
   return (
     <PublicShell>
       <main id="main" className="content-page article-page">
-        <ArticleLibrary posts={posts} failed={failed} />
+        <ArticleLibrary posts={posts} failed={failed} initialQuery={q} />
       </main>
     </PublicShell>
   );

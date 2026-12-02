@@ -5,8 +5,8 @@ export const metadata = { alternates: { canonical: "/" } };
 export default async function Page() {
   let journal: JournalArticle[] = [];
   try {
-    const data = await articles(1);
-    journal = (data?.results ?? []).slice(0, 3).map((item) => ({
+    const data = await articles(1, "", "", "", true);
+    journal = (data?.results ?? []).map((item) => ({
       slug: item.slug,
       title: item.title,
       summary: item.summary,
