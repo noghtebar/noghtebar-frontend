@@ -81,7 +81,7 @@ export default async function Article({ params }: Props) {
   };
   return (
     <PublicShell>
-      <main id="main" className="content-page article-detail">
+      <main id="main" className="content-page article-read">
         <div className="read-layout">
           <article className="read-main">
             <nav className="breadcrumbs">

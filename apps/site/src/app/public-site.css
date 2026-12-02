@@ -436,6 +436,14 @@
 .journal-empty {
   max-width: 36rem;
 }
+.article-read {
+  max-width: 1220px;
+  padding-inline: 30px;
+}
+.article-read .content-hero,
+.article-read .article-body {
+  max-width: none;
+}
 .read-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
@@ -443,8 +451,8 @@
   align-items: start;
 }
 .read-cover {
-  width: min(100%, 640px);
-  height: 280px;
+  width: 100%;
+  height: 320px;
   object-fit: cover;
   border-radius: 18px;
 }
