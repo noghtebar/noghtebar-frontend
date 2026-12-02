@@ -36,10 +36,14 @@ async function dateField(page: Page, label: string, value: Date) {
   }
 }
 
+const demoPhones = { owner: "09120000001", inspector: "09120000004" };
 async function portalLogin(page: Page, role: "owner" | "inspector") {
   await page.goto(`${roleOrigin(role)}/${role}/app`);
-  await fill(page, { username: `${role}.demo`, password: "AlamutDemo!2026" });
-  await page.getByRole("button", { name: /^ورود به پنل/ }).click();
+  await page.locator('[name="phone"]').fill(demoPhones[role]);
+  await page.getByRole("button", { name: "دریافت کد" }).click();
+  const code = (await page.locator(".demo-note code").textContent())?.trim();
+  await page.locator('[name="code"]').fill(code || "");
+  await page.getByRole("button", { name: "تأیید و ورود" }).click();
   await expect(
     page.getByRole("navigation", { name: "منوی پنل" }),
   ).toBeVisible();
@@ -146,10 +150,6 @@ test("browser walkthrough from new driver dossier to completed freight and publi
         first_name: "راننده تست",
         last_name: familyName,
         phone: `0939${runId.slice(-7)}`,
-        email: `qa-${runId}@example.invalid`,
-        username: `browser-qa-${runId}`,
-        password: "LocalBrowserQATest!2026",
-        password_confirmation: "LocalBrowserQATest!2026",
       });
       await fits(driver);
       await capture(driver, "driver-registration");

@@ -1,5 +1,6 @@
 "use client";
 import Security from "./security";
+import ThemeToggle from "../theme-toggle";
 import { api, roles, vehicles, type Role, type User } from "@/lib/api";
 import type { Vehicle } from "@/lib/workspace-types";
 import type { Dispatch, SetStateAction } from "react";
@@ -25,10 +26,20 @@ export default function Account({
     <>
       <PageTitle
         title="حساب کاربری شما"
-        text="اطلاعات همکاری و تنظیمات امنیت حساب"
+        text="اطلاعات همکاری و تنظیمات همین دستگاه"
       />
       <div className="settings-grid">
-        <Security />
+        <section className="card form-card">
+          <h2>ظاهر برنامه</h2>
+          <p className="muted">
+            زمینه روشن یا تیره فقط روی همین دستگاه ذخیره می‌شود.
+          </p>
+          <div className="theme-setting">
+            <span>حالت نمایش</span>
+            <ThemeToggle />
+          </div>
+        </section>
+        {!["owner", "driver"].includes(role) && <Security />}
         <section className="card form-card">
           <h2>اطلاعات شخصی</h2>
           <div className="profile-summary">
@@ -172,6 +183,7 @@ export default function Account({
         {role === "owner" && (
           <OwnerKycForm user={user} onChange={setUser} />
         )}
+        {!["owner", "driver"].includes(role) && (
         <section className="card form-card">
           <h2>تغییر رمز عبور</h2>
           <p className="muted">از رمز طولانی و غیرتکراری استفاده کنید.</p>
@@ -199,6 +211,7 @@ export default function Account({
             }}
           />
         </section>
+        )}
         {role === "driver" && (
           <section className="card form-card full">
             <h2>خودرو و آمادگی حمل</h2>

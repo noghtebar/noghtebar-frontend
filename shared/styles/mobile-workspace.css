@@ -83,6 +83,7 @@
     min-height: 100dvh;
   }
   .workspace .sidebar,
+  .workspace.menu-collapsed .sidebar,
   .workspace-header > .desktop-crumb,
   .workspace .header-divider,
   .workspace .header-user > span:last-child,
@@ -91,9 +92,11 @@
   .workspace .attention-card {
     display: none;
   }
-  .workspace-body {
+  .workspace-body,
+  .workspace.menu-collapsed .workspace-body {
     display: block;
     margin-inline-start: 0;
+    margin-right: 0;
   }
   .workspace .workspace-header {
     position: sticky;

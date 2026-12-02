@@ -22,7 +22,6 @@ import type {
   Ticket,
   Vehicle,
 } from "@/lib/workspace-types";
-import ThemeToggle from "./theme-toggle";
 import DriverDesk from "./panels/driver-desk";
 import InspectorAdmin from "./panels/inspector-admin";
 import {
@@ -40,13 +39,10 @@ import {
   MessageSquare,
   Package,
   Plus,
-  Moon,
   PanelRight,
   RefreshCw,
   Route,
-  Sun,
   Search,
-  Settings,
   ShieldAlert,
   ShieldCheck,
   Users,
@@ -68,7 +64,7 @@ import OwnerShipmentWizard from "./owner-shipment-wizard";
 import { nationalIdOk } from "@/lib/national-id";
 import Overview from "./panels/dashboard";
 import Finance from "./panels/invoices";
-import Notifications from "./panels/notifications";
+import Notifications, { NotificationBell } from "./panels/notifications";
 import Operations from "./panels/operations";
 import Reports from "./panels/reports";
 import Account from "./panels/settings";
@@ -148,8 +144,6 @@ const nav = [
     icon: ClipboardList,
     only: ["operator"],
   },
-  { key: "notifications", label: "اعلان‌ها", icon: Bell },
-  { key: "settings", label: "حساب کاربری", icon: Settings },
 ];
 const appTabOrder: Record<Role, string[]> = {
   owner: ["shipments", "new", "invoices"],
@@ -215,8 +209,7 @@ export default function Workspace({
     [status, setStatus] = useState(""),
     [busy, setBusy] = useState(false),
     [modal, setModal] = useState<{ kind: string; data?: Invoice | Shipment }>(),
-    [collapsed, setCollapsed] = useState(false),
-    [dark, setDark] = useState(false);
+    [collapsed, setCollapsed] = useState(false);
   const isNew = detailId === "new";
   const [authError, setAuthError] = useState<unknown>(null),
     [authVersion, setAuthVersion] = useState(0);
@@ -224,7 +217,13 @@ export default function Workspace({
   const currentNav = nav.find((n) => n.key === section);
   const title =
     currentNav?.label ||
-    (section === "driver-review" ? "بررسی پرونده راننده" : "نمای کلی");
+    (section === "notifications"
+      ? "اعلان‌ها"
+      : section === "settings"
+        ? "حساب کاربری"
+        : section === "driver-review"
+          ? "بررسی پرونده راننده"
+          : "نمای کلی");
   const backSection = section === "driver-review" ? "team" : section;
   const shipmentSection = ["market", "inspections"].includes(section)
     ? section
@@ -385,7 +384,6 @@ export default function Workspace({
   useEffect(() => {
     const storedTheme = localStorage.getItem("alamut-theme") === "dark";
     const storedMenu = localStorage.getItem("alamut-sidebar") === "collapsed";
-    setDark(storedTheme);
     setCollapsed(storedMenu);
     document.documentElement.dataset.theme = storedTheme ? "dark" : "light";
   }, []);
@@ -867,11 +865,15 @@ export default function Workspace({
           <Brand />
           <button
             type="button"
-            className="icon-btn"
-            aria-label="جمع کردن منو"
+            className="icon-btn sidebar-toggle"
+            aria-label={collapsed ? "باز کردن منو" : "جمع کردن منو"}
             onClick={() => {
-              setCollapsed(true);
-              localStorage.setItem("alamut-sidebar", "collapsed");
+              const next = !collapsed;
+              setCollapsed(next);
+              localStorage.setItem(
+                "alamut-sidebar",
+                next ? "collapsed" : "open",
+              );
             }}
           >
             <PanelRight size={18} />
@@ -883,19 +885,39 @@ export default function Workspace({
           <small>فضای کار شما</small>
         </div>
         <nav aria-label="منوی پنل">
+          {role === "owner" && (
+            <Link
+              href={base + "/shipments/new"}
+              className={"nav-create" + (isNew ? " active" : "")}
+              aria-current={isNew ? "page" : undefined}
+              aria-label="ثبت بار"
+            >
+              <Plus size={20} strokeWidth={2.2} />
+              <span>ثبت بار</span>
+            </Link>
+          )}
           {visibleNav.map((n) => (
             <Link
               key={n.key}
               href={base + (n.key === "dashboard" ? "/app" : "/" + n.key)}
-              className={section === n.key ? "active" : ""}
-              aria-current={section === n.key ? "page" : undefined}
+              className={
+                section === n.key && !(n.key === "shipments" && isNew)
+                  ? "active"
+                  : ""
+              }
+              aria-current={
+                section === n.key && !(n.key === "shipments" && isNew)
+                  ? "page"
+                  : undefined
+              }
+              aria-label={n.label}
             >
               <n.icon size={20} strokeWidth={1.7} />
               <span>{n.label}</span>
               {n.key === "notifications" && !!dash?.notifications && (
                 <small>{number(dash.notifications)}</small>
               )}
-              {section === n.key && <i />}
+              {section === n.key && !(n.key === "shipments" && isNew) && <i />}
             </Link>
           ))}
         </nav>
@@ -910,7 +932,7 @@ export default function Workspace({
           </div>
           <button className="logout" onClick={() => void logout()}>
             <LogOut size={18} />
-            خروج از حساب
+            <span>خروج از حساب</span>
           </button>
         </div>
       </aside>
@@ -941,35 +963,6 @@ export default function Workspace({
             </span>
           </div>
           <div>
-            <ThemeToggle />
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={collapsed ? "باز کردن منو" : "جمع کردن منو"}
-              onClick={() => {
-                const next = !collapsed;
-                setCollapsed(next);
-                localStorage.setItem(
-                  "alamut-sidebar",
-                  next ? "collapsed" : "open",
-                );
-              }}
-            >
-              <PanelRight size={18} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={dark ? "زمینه روشن" : "زمینه تیره"}
-              onClick={() => {
-                const next = !dark;
-                setDark(next);
-                document.documentElement.dataset.theme = next ? "dark" : "light";
-                localStorage.setItem("alamut-theme", next ? "dark" : "light");
-              }}
-            >
-              {dark ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
             <button
               className="icon-btn"
               onClick={() => {
@@ -980,15 +973,10 @@ export default function Workspace({
             >
               <RefreshCw size={18} />
             </button>
-            <Link
-              className="icon-btn notification-btn"
-              href={base + "/notifications"}
-              aria-label="اعلان‌ها"
-              aria-current={section === "notifications" ? "page" : undefined}
-            >
-              <Bell size={20} />
-              {!!dash?.notifications && <i />}
-            </Link>
+            <NotificationBell
+              base={base}
+              count={dash?.notifications || 0}
+            />
             <span className="header-divider" />
             <Link
               className="header-user"

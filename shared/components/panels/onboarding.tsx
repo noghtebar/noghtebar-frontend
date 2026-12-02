@@ -7,6 +7,7 @@ import { ActionForm, type Field } from "../forms";
 import VehicleWizard from "./vehicle-wizard";
 import { describeVehicle } from "@/lib/vehicle-config";
 import { Loading } from "../ui";
+import { UploadPreview, previewSource } from "../upload-preview";
 type Credential = {
   id: number;
   kind: string;
@@ -85,6 +86,11 @@ export default function Onboarding({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
+    [pending, setPending] = useState<{
+      kind: string;
+      file: File;
+      url: string;
+    } | null>(null),
     [decisions, setDecisions] = useState<
       Record<number, { status: string; note: string }>
     >({});
@@ -119,14 +125,24 @@ export default function Onboarding({
     const timer = setInterval(() => void load(true), 15000);
     return () => clearInterval(timer);
   }, [review, status, editing, load]);
-  async function upload(kind: string, file: File) {
+  function stage(kind: string, file: File) {
+    if (pending?.url) URL.revokeObjectURL(pending.url);
+    setPending({ kind, file, url: previewSource(file) });
+  }
+  function clearPending() {
+    if (pending?.url) URL.revokeObjectURL(pending.url);
+    setPending(null);
+  }
+  async function upload() {
+    if (!pending) return;
     setBusy(true);
     setMessage("");
     try {
       const body = new FormData();
-      body.set("kind", kind);
-      body.set("file", file);
+      body.set("kind", pending.kind);
+      body.set("file", pending.file);
       await api("onboarding/documents/", "POST", body);
+      clearPending();
       await load();
       setMessage("مدرک ذخیره شد. پس از تکمیل، پرونده را ارسال کنید.");
     } catch (e) {
@@ -369,6 +385,15 @@ export default function Onboarding({
               const doc = data.documents.find((d) => d.kind === kind);
               return (
                 <article className="credential" key={kind}>
+                  {pending?.kind === kind && (
+                    <UploadPreview
+                      file={pending.file}
+                      url={pending.url}
+                      busy={busy}
+                      onConfirm={() => void upload()}
+                      onCancel={clearPending}
+                    />
+                  )}
                   <div>
                     <h3>{label}</h3>
                     <small>
@@ -398,7 +423,7 @@ export default function Onboarding({
                             disabled={busy}
                             onChange={(e) => {
                               const f = e.target.files?.[0];
-                              if (f) void upload(kind, f);
+                              if (f) stage(kind, f);
                               e.target.value = "";
                             }}
                           />
@@ -456,7 +481,7 @@ export default function Onboarding({
                           disabled={busy}
                           onChange={(e) => {
                             const f = e.target.files?.[0];
-                            if (f) void upload(kind, f);
+                            if (f) stage(kind, f);
                             e.target.value = "";
                           }}
                         />
