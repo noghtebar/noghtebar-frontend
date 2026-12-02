@@ -89,8 +89,12 @@ export default function Home({
     } | null>(null),
     [trackError, setTrackError] = useState(""),
     [journalPage, setJournalPage] = useState(0);
-  const journalPages = Math.max(1, Math.ceil(journal.length / 2));
-  const journalVisible = journal.slice(journalPage * 2, journalPage * 2 + 2);
+  const journalPageSize = 3;
+  const journalPages = Math.max(1, Math.ceil(journal.length / journalPageSize));
+  const journalVisible = journal.slice(
+    journalPage * journalPageSize,
+    journalPage * journalPageSize + journalPageSize,
+  );
   async function contact(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
