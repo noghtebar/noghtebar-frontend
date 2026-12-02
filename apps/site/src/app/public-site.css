@@ -349,6 +349,23 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
+.journal-pages > .journal-deck {
+  display: none;
+}
+.journal-pages[data-page="0"] > .journal-deck:nth-child(1),
+.journal-pages[data-page="1"] > .journal-deck:nth-child(2),
+.journal-pages[data-page="2"] > .journal-deck:nth-child(3),
+.journal-pages[data-page="3"] > .journal-deck:nth-child(4),
+.journal-pages[data-page="4"] > .journal-deck:nth-child(5),
+.journal-pages[data-page="5"] > .journal-deck:nth-child(6),
+.journal-pages[data-page="6"] > .journal-deck:nth-child(7),
+.journal-pages[data-page="7"] > .journal-deck:nth-child(8),
+.journal-pages[data-page="8"] > .journal-deck:nth-child(9),
+.journal-pages[data-page="9"] > .journal-deck:nth-child(10),
+.journal-pages[data-page="10"] > .journal-deck:nth-child(11),
+.journal-pages[data-page="11"] > .journal-deck:nth-child(12) {
+  display: grid;
+}
 .journal-slide {
   position: relative;
   display: block;

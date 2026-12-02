@@ -1,4 +1,5 @@
 import Home from "@/components/home";
+import JournalSlides from "@/components/journal-slides";
 import { articles, readingMinutes, type JournalArticle } from "@/lib/articles";
 import { siteUrl } from "@/lib/seo";
 export const metadata = { alternates: { canonical: "/" } };
@@ -32,7 +33,10 @@ export default async function Page() {
           }).replace(/</g, "\\u003c"),
         }}
       />
-      <Home journal={journal} />
+      <Home
+        journalCount={journal.length}
+        slides={journal.length ? <JournalSlides articles={journal} /> : null}
+      />
     </>
   );
 }

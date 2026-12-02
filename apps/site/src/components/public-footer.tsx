@@ -48,7 +48,7 @@ export default function PublicFooter() {
           ))}
         </div>
         <div className="site-footer-bottom">
-          <small>
+          <small suppressHydrationWarning>
             © {new Date().toLocaleDateString("fa-IR", { year: "numeric" })}{" "}
             نقطه بار
           </small>

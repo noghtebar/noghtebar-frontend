@@ -1,6 +1,5 @@
 "use client";
-import { api, number, roles, type Role } from "@/lib/api";
-import type { JournalArticle } from "@/lib/articles";
+import { api, roles, type Role } from "@/lib/api";
 import { appHref } from "@/lib/deployment-links";
 import {
   ArrowDown,
@@ -21,11 +20,15 @@ import {
   X,
 } from "lucide-react";
 import Link from "@/lib/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Badge, Brand, Modal } from "@/components/ui";
 import PublicFooter from "./public-footer";
 import PublicMobileNav from "./public-mobile-nav";
 import SupportPhone from "./support-phone";
+const faDigits = "۰۱۲۳۴۵۶۷۸۹";
+function faNum(value: number) {
+  return String(value).replace(/\d/g, (digit) => faDigits[Number(digit)]);
+}
 const services = [
   {
     icon: Route,
@@ -72,9 +75,11 @@ const roleNotes: Record<Role, string> = {
 };
 
 export default function Home({
-  journal = [],
+  journalCount = 0,
+  slides = null,
 }: {
-  journal?: JournalArticle[];
+  journalCount?: number;
+  slides?: ReactNode;
 }) {
   const [entry, setEntry] = useState(false),
     [menu, setMenu] = useState(false),
@@ -89,12 +94,7 @@ export default function Home({
     } | null>(null),
     [trackError, setTrackError] = useState(""),
     [journalPage, setJournalPage] = useState(0);
-  const journalPageSize = 3;
-  const journalPages = Math.max(1, Math.ceil(journal.length / journalPageSize));
-  const journalVisible = journal.slice(
-    journalPage * journalPageSize,
-    journalPage * journalPageSize + journalPageSize,
-  );
+  const journalPages = Math.max(1, Math.ceil(journalCount / 3));
   async function contact(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -259,7 +259,7 @@ export default function Home({
               <article key={s.title} className="service-card">
                 <div className="service-top">
                   <s.icon size={29} strokeWidth={1.3} />
-                  <span>{number(i + 1).padStart(2, "۰")}</span>
+                  <span>{faNum(i + 1).padStart(2, "۰")}</span>
                 </div>
                 <h3>{s.title}</h3>
                 <p>{s.text}</p>
@@ -318,7 +318,7 @@ export default function Home({
                 ],
               ].map(([t, p], i) => (
                 <div key={t}>
-                  <span>{number(i + 1).padStart(2, "۰")}</span>
+                  <span>{faNum(i + 1).padStart(2, "۰")}</span>
                   <div>
                     <h3>{t}</h3>
                     <p>{p}</p>
@@ -405,31 +405,10 @@ export default function Home({
               تازه‌های <em>مقالات.</em>
             </h2>
           </div>
-          {journal.length ? (
+          {journalCount ? (
             <>
-              <div className="journal-deck">
-                {journalVisible.map((item) => (
-                  <Link
-                    className="journal-slide"
-                    href={"/articles/" + item.slug}
-                    key={item.slug}
-                  >
-                    <img src="/alamut-road.jpg" alt="" />
-                    <span>
-                      <small>{item.category}</small>
-                      <strong>{item.title}</strong>
-                      <em>{item.summary}</em>
-                      <b>
-                        مطالعه بیشتر
-                        <i>
-                          {item.publishedLabel}
-                          {" · "}
-                          {number(item.minutes)} دقیقه
-                        </i>
-                      </b>
-                    </span>
-                  </Link>
-                ))}
+              <div className="journal-pages" data-page={journalPage}>
+                {slides}
               </div>
               <div className="journal-controls">
                 <button
