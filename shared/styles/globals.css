@@ -4302,11 +4302,12 @@ textarea[name="body"] {
 .workspace.menu-collapsed .sidebar {
   width: 76px;
   padding-inline: 8px;
+  overflow: hidden;
 }
 .workspace.menu-collapsed .workspace-body {
   margin-right: 76px;
 }
-.workspace.menu-collapsed .sidebar-brand .brand span,
+.workspace.menu-collapsed .sidebar-brand .brand,
 .workspace.menu-collapsed .workspace-label,
 .workspace.menu-collapsed .sidebar nav a span,
 .workspace.menu-collapsed .sidebar nav a small,
@@ -4322,6 +4323,19 @@ textarea[name="body"] {
   justify-content: center;
   padding-inline: 0;
   gap: 0;
+}
+.workspace.menu-collapsed .sidebar-brand {
+  padding-block: 16px;
+}
+.workspace.menu-collapsed .sidebar-toggle {
+  margin: 0;
+}
+.workspace.menu-collapsed .nav-create {
+  width: 44px;
+  min-width: 0;
+  min-height: 44px;
+  margin-inline: auto;
+  padding: 0;
 }
 .workspace.menu-collapsed .sidebar nav a.active i {
   right: 0;
