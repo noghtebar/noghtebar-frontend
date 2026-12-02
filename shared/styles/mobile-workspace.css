@@ -491,8 +491,8 @@
     font-weight: 700;
   }
 
-  .workspace :is(input, select, textarea),
-  .auth-layout :is(input, select, textarea) {
+  .workspace :is(input, select, textarea):not([type="checkbox"], [type="radio"]),
+  .auth-layout :is(input, select, textarea):not([type="checkbox"], [type="radio"]) {
     font-size: 16px;
     min-height: 44px;
   }
