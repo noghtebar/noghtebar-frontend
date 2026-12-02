@@ -1,5 +1,6 @@
 "use client";
 import { api, number, roles, type Role } from "@/lib/api";
+import type { JournalArticle } from "@/lib/articles";
 import { appHref } from "@/lib/deployment-links";
 import {
   ArrowDown,
@@ -60,7 +61,18 @@ const services = [
     note: "هماهنگی در یک سامانه",
   },
 ];
-export default function Home() {
+const roleNotes: Record<Role, string> = {
+  owner: "ثبت، مدیریت و پیگیری محموله‌ها",
+  driver: "اعلام آمادگی، پیشنهاد و مدیریت سفر",
+  operator: "هماهنگی ناوگان و مرکز عملیات",
+  inspector: "بازرسی، پلمب و تأیید سلامت بار",
+};
+
+export default function Home({
+  journal = [],
+}: {
+  journal?: JournalArticle[];
+}) {
   const [entry, setEntry] = useState(false),
     [menu, setMenu] = useState(false),
     [sent, setSent] = useState(""),
@@ -125,6 +137,7 @@ export default function Home() {
                 ["خدمات ما", "#services"],
                 ["روش کار", "#approach"],
                 ["شبکه حمل", "#network"],
+                ["مقالات", "#journal"],
                 ["تماس با ما", "#contact"],
               ].map(([t, h]) => (
                 <a key={h} href={h} onClick={() => setMenu(false)}>
@@ -312,9 +325,9 @@ export default function Home() {
           <div className="editorial-grid">
             <div>
               <h2>
-                از نیشابور،
+                از هر نقطه،
                 <br />
-                تا <em>سراسر ایران.</em>
+                به <em>نقطه‌ای از ایران.</em>
               </h2>
               <p>
                 هر جا که کسب‌وکار شما لازم دارد کالایش برسد، جزئیات شایسته
@@ -371,11 +384,47 @@ export default function Home() {
             )}
           </form>
         </section>
+        <section className="journal section-wrap" id="journal">
+          <div className="kicker">
+            <span />
+            راهنماهایی که به کار می‌آیند <small>/ ۰۵</small>
+          </div>
+          <div className="section-heading">
+            <h2>
+              تازه‌های <em>مقالات.</em>
+            </h2>
+            <Link className="text-link" href="/articles">
+              همه مطالب <ArrowUpLeft size={18} />
+            </Link>
+          </div>
+          {journal.length ? (
+            <div className="journal-grid">
+              {journal.map((item) => (
+                <article className="journal-card" key={item.slug}>
+                  <span className="eyebrow">{item.category}</span>
+                  <h3>
+                    <Link href={"/articles/" + item.slug}>{item.title}</Link>
+                  </h3>
+                  <p>{item.summary}</p>
+                  <div className="meta">
+                    <time dateTime={item.published_at}>{item.publishedLabel}</time>
+                    <span>{number(item.minutes)} دقیقه مطالعه</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="journal-empty">
+              نوشته‌های منتشرشده از مرکز محتوا همین‌جا می‌آیند.{" "}
+              <Link href="/articles">صفحه مقالات</Link>
+            </p>
+          )}
+        </section>
         <section className="contact-section" id="contact">
           <div className="section-wrap">
             <div className="kicker">
               <span />
-              بیایید وارد جزئیات شویم <small>/ ۰۵</small>
+              بیایید وارد جزئیات شویم <small>/ ۰۶</small>
             </div>
             <div className="editorial-grid">
               <div>
@@ -466,17 +515,8 @@ export default function Home() {
             {(Object.keys(roles) as Role[]).map((r) => (
               <Link key={r} href={appHref("/login?role=" + r)}>
                 <span>
-                  {roles[r]}
-                  <small>
-                    {
-                      {
-                        owner: "ثبت، مدیریت و پیگیری محموله‌ها",
-                        driver: "اعلام آمادگی، پیشنهاد و مدیریت سفر",
-                        operator: "هماهنگی ناوگان و مرکز عملیات",
-                        inspector: "بازرسی، پلمب و تأیید سلامت بار",
-                      }[r]
-                    }
-                  </small>
+                  <strong>{roles[r]}</strong>
+                  <small>{roleNotes[r]}</small>
                 </span>
                 <ArrowUpLeft size={22} />
               </Link>

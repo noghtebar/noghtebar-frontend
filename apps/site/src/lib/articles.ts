@@ -16,6 +16,20 @@ type ArticlePage = {
   next: string | null;
   results: PublicArticle[];
 };
+export type JournalArticle = {
+  slug: string;
+  title: string;
+  summary: string;
+  category: string;
+  published_at: string;
+  publishedLabel: string;
+  minutes: number;
+};
+export type ArticleCategory = { name: string };
+export function readingMinutes(text: string) {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 180));
+}
 async function read<T>(path: string): Promise<T | null> {
   const headers = new Headers();
   if (process.env.MULTI_APP !== "0") headers.set("Host", new URL(siteUrl).host);
@@ -31,6 +45,15 @@ async function read<T>(path: string): Promise<T | null> {
 export const article = cache((slug: string) =>
   read<PublicArticle>("articles/" + encodeURIComponent(slug) + "/"),
 );
-export const articles = cache((page = 1, q = "") =>
-  read<ArticlePage>("articles/?page=" + page + "&q=" + encodeURIComponent(q)),
+export const articles = cache(
+  (page = 1, q = "", category = "", sort = "") => {
+    const params = new URLSearchParams({ page: String(page) });
+    if (q) params.set("q", q);
+    if (category) params.set("category", category);
+    if (sort && sort !== "new") params.set("sort", sort);
+    return read<ArticlePage>("articles/?" + params.toString());
+  },
+);
+export const articleCategories = cache(() =>
+  read<ArticleCategory[]>("articles/categories/"),
 );

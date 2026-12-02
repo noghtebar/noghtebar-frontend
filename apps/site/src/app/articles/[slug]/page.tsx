@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { article } from "@/lib/articles";
+import { article, articles, readingMinutes } from "@/lib/articles";
 import { siteUrl } from "@/lib/seo";
 import PublicShell from "@/components/public-shell";
 type Props = { params: Promise<{ slug: string }> };
@@ -51,6 +51,15 @@ export default async function Article({ params }: Props) {
     );
   }
   if (!a) notFound();
+  let related: Awaited<ReturnType<typeof articles>> = null;
+  try {
+    related = await articles(1, "", a.category);
+  } catch {
+    related = null;
+  }
+  const others = (related?.results ?? [])
+    .filter((item) => item.slug !== a.slug)
+    .slice(0, 3);
   const blocks = a.body.split(/\n\s*\n/);
   const schema = {
     "@context": "https://schema.org",
@@ -83,11 +92,7 @@ export default async function Article({ params }: Props) {
               {new Date(a.published_at).toLocaleDateString("fa-IR")}
             </time>
             <span>
-              {Math.max(
-                1,
-                Math.ceil(a.body.split(/\s+/).length / 180),
-              ).toLocaleString("fa-IR")}{" "}
-              دقیقه مطالعه
+              {readingMinutes(a.body).toLocaleString("fa-IR")} دقیقه مطالعه
             </span>
           </div>
         </header>
@@ -99,7 +104,9 @@ export default async function Article({ params }: Props) {
                 {lines[0].startsWith("## ") ? (
                   <>
                     <h2>{lines[0].slice(3)}</h2>
-                    <p>{lines.slice(1).join("\n")}</p>
+                    {lines.slice(1).join("\n").trim() ? (
+                      <p>{lines.slice(1).join("\n")}</p>
+                    ) : null}
                   </>
                 ) : (
                   <p>{block}</p>
@@ -108,6 +115,25 @@ export default async function Article({ params }: Props) {
             );
           })}
         </article>
+        {others.length ? (
+          <section className="guide-related" aria-label="نوشته‌های دیگر">
+            <h2>نوشته‌های دیگر</h2>
+            <div className="article-grid">
+              {others.map((item) => (
+                <article className="card article-card" key={item.slug}>
+                  <span className="eyebrow">{item.category}</span>
+                  <h3>
+                    <Link href={"/articles/" + item.slug}>{item.title}</Link>
+                  </h3>
+                  <p>{item.summary}</p>
+                  <Link className="text-link" href={"/articles/" + item.slug}>
+                    خواندن راهنما ←
+                  </Link>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
         <aside className="content-cta">
           <h2>قدم بعدی شما</h2>
           <Link className="btn" href="/apps">

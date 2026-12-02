@@ -816,16 +816,33 @@ label .required {
 .entry-choices {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 24px 0;
+  gap: 12px;
+  margin: 20px 0 8px;
 }
 .entry-choices a {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
+  min-height: 76px;
   border: 1px solid var(--line);
-  padding: 17px 20px;
-  border-radius: 8px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: #fff;
+  line-height: 1.45;
+}
+.entry-choices a > span {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.entry-choices strong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 .entry-choices a:hover {
   background: #eff6f1;
@@ -833,9 +850,10 @@ label .required {
 }
 .entry-choices small {
   display: block;
+  margin: 0;
   color: var(--muted);
-  font-size: 11px;
-  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.65;
 }
 .modal {
   border: 1px solid #e0e6dc;
@@ -3832,10 +3850,71 @@ th {
   flex-direction: column;
   align-items: flex-start;
 }
-.article-card h2 {
+.article-card h2,
+.article-card h3 {
   font-size: 23px;
   line-height: 1.8;
   margin: 16px 0;
+}
+.library-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+.library-cats,
+.library-sorts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.library-cats a,
+.library-sorts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.library-cats a[aria-current="page"],
+.library-sorts a[aria-current="page"] {
+  background: #173f3c;
+  border-color: #173f3c;
+  color: #f4f6ee;
+}
+.guide-featured {
+  display: grid;
+  gap: 8px;
+  padding: 32px;
+  margin-bottom: 24px;
+}
+.guide-featured h2 {
+  font-size: clamp(26px, 3vw, 36px);
+  line-height: 1.55;
+  margin: 12px 0;
+}
+.guide-featured p {
+  color: #58706a;
+  line-height: 2;
+}
+.guide-featured > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 16px 0;
+  color: #71827a;
+  font-size: 13px;
+}
+.guide-related {
+  margin-top: 48px;
+}
+.guide-related > h2 {
+  margin-bottom: 18px;
+  font-size: 24px;
 }
 .article-card p {
   color: #58706a;

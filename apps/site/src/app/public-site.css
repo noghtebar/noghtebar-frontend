@@ -59,7 +59,7 @@
   line-height: 1.6;
 }
 
-.public-site :is(.info-card, .article-card, .app-card) h2 {
+.public-site :is(.info-card, .article-card, .app-card) :is(h2, h3) {
   font-size: var(--public-card-title);
   line-height: 1.65;
 }
@@ -341,9 +341,56 @@
   }
 }
 
+.journal .section-heading {
+  align-items: flex-end;
+  gap: 24px;
+}
+.journal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.journal-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 12px;
+  padding: 28px;
+  border: 1px solid #dce4db;
+  background: #fff;
+}
+.journal-card h3,
+.journal-card p {
+  margin: 0;
+}
+.journal-card p {
+  flex: 1;
+}
+.journal-card .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: #556b60;
+  font-size: var(--public-note);
+  line-height: 1.6;
+}
+.journal-empty {
+  max-width: 36rem;
+}
+
+@media (max-width: 950px) {
+  .journal-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 560px) {
-  .landing-page .service-grid {
+  .landing-page .service-grid,
+  .journal-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .journal-card {
+    padding: 22px;
   }
 
   .landing-page .hero-foot > span:last-child {
