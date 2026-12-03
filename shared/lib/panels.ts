@@ -54,6 +54,7 @@ export function validPanelRoute(
       "settings",
       "incidents",
       "addresses",
+      "documents",
       "complaints",
     ],
     driver: [

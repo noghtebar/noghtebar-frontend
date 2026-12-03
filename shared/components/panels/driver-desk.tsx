@@ -1,5 +1,7 @@
 "use client";
-import { api, date, money, number, statuses, urgencies, vehicles, type Shipment } from "@/lib/api";
+import { LocalizedInput } from "@/components/input-normalizer";
+import { toPersianDigits } from "@/lib/digits";
+import { api, ApiError, date, money, number, statuses, urgencies, vehicles, type Shipment } from "@/lib/api";
 import Link from "@/lib/navigation";
 import { MapPin, Navigation, Search } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -23,11 +25,13 @@ export default function DriverDesk({
   base,
   section = "shipments",
   onChanged,
+  onDocumentsRequired,
 }: {
   initialTab: "offered" | "active" | "history";
   base: string;
   section?: string;
   onChanged?: () => void;
+  onDocumentsRequired: (message: string) => void;
 }) {
   const [tab, setTab] = useState(initialTab);
   const [mode, setMode] = useState<Mode>("list");
@@ -83,7 +87,9 @@ export default function DriverDesk({
       if (mode === "list") await loadList(tab);
       else setRows((current) => (current || []).filter((row) => row.id !== id));
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ApiError && e.code === "driver_documents_required")
+        onDocumentsRequired(e.message);
+      else setError((e as Error).message);
     } finally {
       setBusy("");
     }
@@ -146,6 +152,9 @@ export default function DriverDesk({
   const provinces = Array.from(new Set(cities.map((city) => city.province)));
   return (
     <section className="driver-desk">
+      <div className="page-heading">
+        <h1>{section === "market" ? "بازار بار" : "سفرهای من"}</h1>
+      </div>
       <div className="segmented" role="tablist" aria-label="مأموریت‌ها">
         {(
           [
@@ -185,7 +194,7 @@ export default function DriverDesk({
           <p className="muted">بر اساس موقعیت فعلی شما، از نزدیک‌ترین باند تا پوشش گسترده‌تر.</p>
           <label>
             استان مقصد (اختیاری)
-            <input list="provinces" value={province} onChange={(e) => setProvince(e.target.value)} placeholder="انتخاب استان مقصد..." />
+            <LocalizedInput list="provinces" value={province} onValueChange={(inputValue) => setProvince(inputValue)} placeholder="انتخاب استان مقصد..." />
             <datalist id="provinces">
               {provinces.map((item) => (
                 <option key={item} value={item} />
@@ -210,11 +219,11 @@ export default function DriverDesk({
           <h2>جست‌وجوی دستی</h2>
           <label>
             مبدأ
-            <input list="cities" value={origin} onChange={(e) => setOrigin(e.target.value)} placeholder="انتخاب مبدأ..." />
+            <LocalizedInput list="cities" value={origin} onValueChange={(inputValue) => setOrigin(inputValue)} placeholder="انتخاب مبدأ..." />
           </label>
           <label>
             مقصد
-            <input list="cities" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="انتخاب مقصد..." />
+            <LocalizedInput list="cities" value={destination} onValueChange={(inputValue) => setDestination(inputValue)} placeholder="انتخاب مقصد..." />
           </label>
           <datalist id="cities">
             {cities.map((city) => (
@@ -258,7 +267,7 @@ export default function DriverDesk({
             <article className="card mission-card" key={mission.id}>
               <div className="card-head">
                 <div>
-                  <b dir="ltr">{mission.code}</b>
+                  <b dir="ltr">{toPersianDigits(mission.code ?? "")}</b>
                   <p>{mission.title}</p>
                 </div>
                 <span className={"badge " + mission.status}>{statuses[mission.status] || mission.status}</span>

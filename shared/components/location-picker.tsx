@@ -1,4 +1,5 @@
 "use client";
+import { LocalizedInput } from "@/components/input-normalizer";
 import "leaflet/dist/leaflet.css";
 import { LocateFixed, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -126,10 +127,10 @@ export default function LocationPicker({
     <div className="map-picker">
       <div className="map-search">
         <Search size={15} />
-        <input
+        <LocalizedInput
           value={query}
           placeholder={placeholder}
-          onChange={(event) => setQuery(event.target.value)}
+          onValueChange={(inputValue) => setQuery(inputValue)}
         />
         <button
           type="button"

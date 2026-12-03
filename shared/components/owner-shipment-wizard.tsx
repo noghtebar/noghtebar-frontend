@@ -1,19 +1,20 @@
 "use client";
+import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
+import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import cargoTypes from "../data/cargo-types.json";
 import cities from "../data/iran-cities.json";
 import LocationPicker from "./location-picker";
 import PersianDate from "./persian-date";
 import {
   api,
+  ApiError,
   handlingMethods,
   pickupWindows,
   trailerTypes,
   vehicles,
   type Shipment,
-  type User,
 } from "@/lib/api";
 import { nationalIdOk } from "@/lib/national-id";
-import Link from "@/lib/navigation";
 import { useSearchParams } from "@/lib/navigation";
 import { ArrowLeft, ArrowRight, Mic } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -113,11 +114,6 @@ const emptyDraft = (): Draft => ({
 });
 const cityRows = cities as { name: string; province: string }[];
 
-function digits(value: string) {
-  return value
-    .replace(/[۰-۹]/g, (char) => String(char.charCodeAt(0) - 1776))
-    .replace(/[٠-٩]/g, (char) => String(char.charCodeAt(0) - 1632));
-}
 function suggestVehicle(weight: number, trailer: string) {
   if (trailer.includes("یخچال")) return "refrigerated";
   if (weight <= 2) return "pickup";
@@ -167,15 +163,11 @@ function fromShipment(shipment: Shipment): Draft {
 }
 
 export default function OwnerShipmentWizard({
-  user,
-  demo,
-  base,
   onDone,
+  onBlocked,
 }: {
-  user: User;
-  demo: boolean;
-  base: string;
   onDone: (shipment: Shipment) => void;
+  onBlocked: (message: string) => void;
 }) {
   const params = useSearchParams();
   const repeat = params.get("repeat");
@@ -186,11 +178,7 @@ export default function OwnerShipmentWizard({
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<File[]>([]);
   const [created, setCreated] = useState<Shipment | null>(null);
-  const postalOk = /^\d{10}$/.test(digits(user.postal_code || ""));
-  const kycOk =
-    user.kyc_status === "approved" ||
-    (demo && (user.kyc_status === "missing" || !user.kyc_status));
-  const weight = Number(digits(draft.weight).replace(/[^\d.]/g, "")) || 0;
+  const weight = Number(toAsciiDecimal(draft.weight).replace(/[^\d.]/g, "")) || 0;
   const suggested = suggestVehicle(weight, draft.trailer_type);
   const cargoMatches = useMemo(
     () =>
@@ -264,7 +252,7 @@ export default function OwnerShipmentWizard({
         return "محدوده تهران را برای مقصد انتخاب کنید.";
     }
     if (index === 3) {
-      if (!draft.recipient_name.trim() || !/^09\d{9}$/.test(digits(draft.recipient_phone)))
+      if (!draft.recipient_name.trim() || !/^09\d{9}$/.test(toAsciiDigits(draft.recipient_phone)))
         return "نام و موبایل گیرنده را کامل کنید.";
       if (
         draft.recipient_national_id &&
@@ -273,15 +261,15 @@ export default function OwnerShipmentWizard({
         return "کد ملی گیرنده معتبر نیست.";
       if (
         draft.recipient_postal_code &&
-        !/^\d{10}$/.test(digits(draft.recipient_postal_code))
+        !/^\d{10}$/.test(toAsciiDigits(draft.recipient_postal_code))
       )
         return "کد پستی گیرنده باید ۱۰ رقم باشد.";
     }
     if (index === 4 && !draft.pickup_date) return "تاریخ بارگیری را انتخاب کنید.";
     if (index === 5 && !draft.vehicle_type) return "نوع خودرو را انتخاب کنید.";
     if (index === 6) {
-      const rial = Number(digits(draft.cargo_value_rial).replace(/\D/g, ""));
-      const fare = Number(digits(draft.price).replace(/\D/g, ""));
+      const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/\D/g, ""));
+      const fare = Number(toAsciiDigits(draft.price).replace(/\D/g, ""));
       if (fare < 1000) return "کرایه پیشنهادی را به تومان وارد کنید.";
       if (rial < 100000000) return "ارزش کالا حداقل ۱۰۰٬۰۰۰٬۰۰۰ ریال است.";
     }
@@ -308,14 +296,14 @@ export default function OwnerShipmentWizard({
     setBusy(true);
     setError("");
     try {
-      const rial = Number(digits(draft.cargo_value_rial).replace(/\D/g, ""));
+      const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/\D/g, ""));
       const shipment = await api<Shipment>("shipments/", "POST", {
         title: draft.title.trim(),
         cargo_type: draft.cargo_type.trim(),
         cargo_note: draft.cargo_note.trim(),
         packaging: draft.packaging.trim(),
-        package_count: draft.package_count ? Number(digits(draft.package_count)) : null,
-        weight: digits(draft.weight),
+        package_count: draft.package_count ? Number(toAsciiDigits(draft.package_count)) : null,
+        weight: toAsciiDecimal(draft.weight),
         length_m: draft.length_m || null,
         width_m: draft.width_m || null,
         height_m: draft.height_m || null,
@@ -330,9 +318,9 @@ export default function OwnerShipmentWizard({
         destination_lat: draft.destination_lat,
         destination_lng: draft.destination_lng,
         recipient_name: draft.recipient_name.trim(),
-        recipient_phone: digits(draft.recipient_phone),
-        recipient_national_id: digits(draft.recipient_national_id),
-        recipient_postal_code: digits(draft.recipient_postal_code),
+        recipient_phone: toAsciiDigits(draft.recipient_phone),
+        recipient_national_id: toAsciiDigits(draft.recipient_national_id),
+        recipient_postal_code: toAsciiDigits(draft.recipient_postal_code),
         pickup_date: draft.pickup_date,
         urgency: draft.urgency,
         pickup_window: draft.pickup_windows.join(","),
@@ -340,7 +328,7 @@ export default function OwnerShipmentWizard({
         unloading_method: draft.unloading_method,
         vehicle_type: draft.vehicle_type,
         trailer_type: draft.trailer_type,
-        price: Number(digits(draft.price).replace(/\D/g, "")),
+        price: Number(toAsciiDigits(draft.price).replace(/\D/g, "")),
         cargo_value: Math.floor(rial / 10),
         insurance_requested: draft.insurance_requested,
         requires_inspector: draft.requires_inspector,
@@ -360,21 +348,6 @@ export default function OwnerShipmentWizard({
     }
   }
 
-  if (!nationalIdOk(user.national_id) || !postalOk || !kycOk) {
-    return (
-      <section className="card form-card">
-        <h1>ثبت بار هنوز باز نیست</h1>
-        <p>
-          {!postalOk
-            ? "کد پستی ۱۰ رقمی حساب را در تنظیمات ذخیره کنید."
-            : "احراز هویت باید تأیید شده باشد. مدرک و سلفی را بارگذاری کنید و منتظر بررسی اپراتور بمانید."}
-        </p>
-        <Link className="btn" href={base + "/settings"}>
-          رفتن به حساب کاربری
-        </Link>
-      </section>
-    );
-  }
   if (!ready) return <p className="muted">در حال آماده‌سازی فرم…</p>;
   if (created) {
     return (
@@ -382,8 +355,7 @@ export default function OwnerShipmentWizard({
         <span className="eyebrow">درخواست ثبت شد</span>
         <h1>{created.title}</h1>
         <p>
-          کد پیگیری <bdi>{created.code}</bdi> است. می‌توانید وضعیت را از جزئیات
-          بار دنبال کنید.
+          کد پیگیری <bdi>{toPersianDigits(created.code ?? "")}</bdi>
         </p>
         <button className="btn" onClick={() => onDone(created)}>
           مشاهده بار
@@ -408,19 +380,19 @@ export default function OwnerShipmentWizard({
         <div className="form-grid">
           <label className="full">
             عنوان محموله *
-            <input
+            <LocalizedInput
               value={draft.title}
               maxLength={140}
-              onChange={(event) => patch({ title: event.target.value })}
+              onValueChange={(inputValue) => patch({ title: inputValue })}
             />
           </label>
           <label className="full">
             نوع کالا *
-            <input
+            <LocalizedInput
               value={draft.cargo_type}
               maxLength={80}
               list="cargo-type-list"
-              onChange={(event) => patch({ cargo_type: event.target.value })}
+              onValueChange={(inputValue) => patch({ cargo_type: inputValue })}
             />
             <datalist id="cargo-type-list">
               {cargoMatches.map((name) => (
@@ -432,35 +404,35 @@ export default function OwnerShipmentWizard({
           {draft.cargo_type.trim() === "سایر" && (
             <label className="full">
               توضیح نوع کالا *
-              <input
+              <LocalizedInput
                 value={draft.cargo_note}
                 maxLength={200}
-                onChange={(event) => patch({ cargo_note: event.target.value })}
+                onValueChange={(inputValue) => patch({ cargo_note: inputValue })}
               />
             </label>
           )}
           <label>
             بسته‌بندی
-            <input
+            <LocalizedInput
               value={draft.packaging}
               maxLength={80}
-              onChange={(event) => patch({ packaging: event.target.value })}
+              onValueChange={(inputValue) => patch({ packaging: inputValue })}
             />
           </label>
           <label>
             تعداد بسته
-            <input
+            <LocalizedInput
               inputMode="numeric"
               value={draft.package_count}
-              onChange={(event) => patch({ package_count: event.target.value })}
+              onValueChange={(inputValue) => patch({ package_count: inputValue })}
             />
           </label>
           <label>
             وزن (تن) *
-            <input
+            <LocalizedInput
               inputMode="decimal"
               value={draft.weight}
-              onChange={(event) => patch({ weight: event.target.value })}
+              onValueChange={(inputValue) => patch({ weight: inputValue })}
             />
           </label>
           <p className="muted">
@@ -490,7 +462,7 @@ export default function OwnerShipmentWizard({
                 recognition.onresult = (event) => {
                   const heard = event.results[0][0].transcript;
                   const found = heard.match(/[0-9۰-۹.]+/);
-                  if (found) patch({ weight: digits(found[0]) });
+                  if (found) patch({ weight: toAsciiDigits(found[0]) });
                   else setError("وزنی در جمله شنیده نشد: " + heard);
                 };
                 recognition.start();
@@ -503,10 +475,10 @@ export default function OwnerShipmentWizard({
             <label key={key}>
               {key === "length_m" ? "طول" : key === "width_m" ? "عرض" : "ارتفاع"}{" "}
               (متر)
-              <input
+              <LocalizedInput
                 inputMode="decimal"
                 value={draft[key]}
-                onChange={(event) => patch({ [key]: event.target.value })}
+                onValueChange={(inputValue) => patch({ [key]: inputValue })}
               />
             </label>
           ))}
@@ -555,42 +527,36 @@ export default function OwnerShipmentWizard({
         <div className="form-grid">
           <label>
             نام گیرنده *
-            <input
+            <LocalizedInput
               value={draft.recipient_name}
               maxLength={100}
-              onChange={(event) => patch({ recipient_name: event.target.value })}
+              onValueChange={(inputValue) => patch({ recipient_name: inputValue })}
             />
           </label>
           <label>
             موبایل گیرنده *
-            <input
+            <LocalizedInput
               dir="ltr"
               value={draft.recipient_phone}
-              onChange={(event) =>
-                patch({ recipient_phone: event.target.value })
-              }
+              onValueChange={(inputValue) => patch({ recipient_phone: inputValue })}
             />
           </label>
           <label>
             کد ملی گیرنده
-            <input
+            <LocalizedInput
               dir="ltr"
               maxLength={10}
               value={draft.recipient_national_id}
-              onChange={(event) =>
-                patch({ recipient_national_id: event.target.value })
-              }
+              onValueChange={(inputValue) => patch({ recipient_national_id: inputValue })}
             />
           </label>
           <label>
             کد پستی گیرنده
-            <input
+            <LocalizedInput
               dir="ltr"
               maxLength={10}
               value={draft.recipient_postal_code}
-              onChange={(event) =>
-                patch({ recipient_postal_code: event.target.value })
-              }
+              onValueChange={(inputValue) => patch({ recipient_postal_code: inputValue })}
             />
           </label>
         </div>
@@ -715,20 +681,18 @@ export default function OwnerShipmentWizard({
         <div className="form-grid">
           <label>
             کرایه پیشنهادی (تومان) *
-            <input
+            <LocalizedInput
               inputMode="numeric"
               value={draft.price}
-              onChange={(event) => patch({ price: event.target.value })}
+              onValueChange={(inputValue) => patch({ price: inputValue })}
             />
           </label>
           <label>
             ارزش کالا (ریال) *
-            <input
+            <LocalizedInput
               inputMode="numeric"
               value={draft.cargo_value_rial}
-              onChange={(event) =>
-                patch({ cargo_value_rial: event.target.value })
-              }
+              onValueChange={(inputValue) => patch({ cargo_value_rial: inputValue })}
             />
           </label>
           <p className="muted full">
@@ -778,11 +742,11 @@ export default function OwnerShipmentWizard({
           )}
           <label className="full">
             توضیحات حمل
-            <textarea
+            <LocalizedTextarea
               rows={4}
               maxLength={2000}
               value={draft.notes}
-              onChange={(event) => patch({ notes: event.target.value })}
+              onValueChange={(inputValue) => patch({ notes: inputValue })}
             />
           </label>
         </div>
@@ -879,13 +843,13 @@ function PlaceFields({
     <div className="form-grid">
       <label className="full">
         شهر {label} *
-        <input
+        <LocalizedInput
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
+          onValueChange={(inputValue) => {
+            setQuery(inputValue);
             onChange({
-              city: event.target.value,
-              zone: event.target.value.trim() === "تهران" ? zone : "",
+              city: inputValue,
+              zone: inputValue.trim() === "تهران" ? zone : "",
               address,
               lat,
               lng,
@@ -937,12 +901,10 @@ function PlaceFields({
       <label className="full">
         نشانی دقیق {label}
         {addressRequired ? " *" : " (اختیاری)"}
-        <textarea
+        <LocalizedTextarea
           rows={3}
           value={address}
-          onChange={(event) =>
-            onChange({ city, zone, address: event.target.value, lat, lng })
-          }
+          onValueChange={(inputValue) => onChange({ city, zone, address: inputValue, lat, lng })}
         />
       </label>
       <div className="full">

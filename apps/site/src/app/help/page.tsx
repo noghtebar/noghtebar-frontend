@@ -54,7 +54,6 @@ export default function Help() {
     <PublicShell>
       <main id="main" className="content-page">
         <section className="content-hero">
-          <span className="eyebrow">از اینجا شروع کنید</span>
           <h1>راهنمای فضای کار شما</h1>
           <p>
             واحد مبالغ تومان، وزن تن و تاریخ فرم‌ها شمسی است. پیش از ثبت،

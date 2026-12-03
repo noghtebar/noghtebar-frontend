@@ -12,7 +12,6 @@ export default function Privacy() {
     <PublicShell>
       <main id="main" className="content-page article-detail">
         <header className="content-hero">
-          <span className="eyebrow">اطلاعات شما، مسئولیت روشن ما</span>
           <h1>حریم خصوصی</h1>
           <p>
             {business.operator

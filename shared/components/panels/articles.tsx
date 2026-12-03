@@ -1,4 +1,5 @@
 "use client";
+import { LocalizedInput } from "@/components/input-normalizer";
 import { useEffect, useState } from "react";
 import { api, date, type Page } from "@/lib/api";
 import { siteHref } from "@/lib/deployment-links";
@@ -48,9 +49,7 @@ export default function Editorial() {
     <>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">مرکز محتوا</span>
           <h1>مقالات و راهنماها</h1>
-          <p>پیش‌نویس، ویرایش و انتشار محتوای عمومی سایت</p>
         </div>
         <button className="btn" onClick={() => setSelected("new")}>
           مقاله جدید
@@ -60,11 +59,11 @@ export default function Editorial() {
         <div className="list-toolbar">
           <label>
             جست‌وجوی عنوان
-            <input
+            <LocalizedInput
               value={search}
-              onChange={(e) => {
+              onValueChange={(inputValue) => {
                 setPage(1);
-                setSearch(e.target.value);
+                setSearch(inputValue);
               }}
             />
           </label>

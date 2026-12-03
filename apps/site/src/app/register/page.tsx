@@ -1,13 +1,10 @@
-export const metadata = {
-  title: "ثبت‌نام در نقطه بار",
-  robots: { index: false, follow: false },
-};
-import Auth from "@/components/auth";
-import { Suspense } from "react";
-export default function Register() {
-  return (
-    <Suspense>
-      <Auth register />
-    </Suspense>
-  );
+import { redirect } from "next/navigation";
+
+export default async function LegacyRegister({
+  searchParams,
+}: {
+  searchParams: Promise<{ role?: string }>;
+}) {
+  const { role } = await searchParams;
+  redirect(role === "driver" ? "/driver/app" : "/owner/app");
 }

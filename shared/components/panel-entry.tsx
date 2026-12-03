@@ -1,21 +1,17 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
-import { useRouter } from "@/lib/navigation";
 import { api, ApiError, type User } from "@/lib/api";
 import { panelApps, type PanelKey } from "@/lib/panels";
 import Auth from "./auth";
 import Workspace from "./workspace";
 import PWA from "./pwa";
 import { Loading } from "./ui";
+import { useNotificationStore } from "./notification-provider";
 export default function PanelEntry({ panel }: { panel: PanelKey }) {
+  const notificationStore = useNotificationStore();
   const [user, setUser] = useState<User | null | undefined>(),
     [error, setError] = useState("");
   const app = panelApps[panel];
-  const router = useRouter();
-  const needsDriverReview =
-    panel === "driver" &&
-    user?.role === "driver" &&
-    !user.driver_market_enabled;
   async function load() {
     setError("");
     try {
@@ -29,9 +25,6 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
   useEffect(() => {
     void load();
   }, [panel]);
-  useEffect(() => {
-    if (needsDriverReview) router.replace("/driver/onboarding");
-  }, [needsDriverReview, router]);
   if (error)
     return (
       <main id="main" className="standalone-state">
@@ -44,7 +37,7 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
         </button>
       </main>
     );
-  if (user === undefined || needsDriverReview)
+  if (user === undefined)
     return (
       <main id="main">
         <Loading />
@@ -68,6 +61,7 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
           onClick={async () => {
             try {
               await api("auth/logout/", "POST", {});
+              await notificationStore.clearUnread();
               setUser(null);
             } catch (e) {
               setError((e as Error).message);
@@ -79,13 +73,12 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
       </main>
     );
   return (
-    <>
-      <div className="app-entry-tools">
-        <PWA panel={panel} />
-      </div>
-      <Suspense fallback={<Loading />}>
-        <Auth fixedRole={app.role} onSignedIn={setUser} />
-      </Suspense>
-    </>
+    <Suspense fallback={<Loading />}>
+      <Auth
+        fixedRole={app.role}
+        onSignedIn={setUser}
+        entryTools={<PWA panel={panel} />}
+      />
+    </Suspense>
   );
 }

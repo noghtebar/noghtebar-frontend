@@ -8,6 +8,7 @@
     "start": "node scripts/serve.mjs",
     "typecheck": "npm run typecheck --workspace=@alamut/site && tsc --project tsconfig.tests.json",
     "test:e2e": "playwright test",
+    "test:notifications": "playwright test notifications.spec.ts",
     "test:mobile": "playwright test -c playwright.mobile.config.ts",
     "build:apps": "npm run build --workspace=@alamut/driver --workspace=@alamut/owner --workspace=@alamut/inspector"
   },
@@ -23,5 +24,13 @@
   },
   "workspaces": [
     "apps/*"
-  ]
+  ],
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^9.6.0",
+    "@reduxjs/toolkit": "^2.16.0",
+    "react-redux": "^9.3.1",
+    "redux-persist": "^6.0.0"
+  }
 }

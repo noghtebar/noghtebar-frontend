@@ -1,4 +1,5 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
 import {
   useState,
   type ReactNode,
@@ -83,7 +84,7 @@ export default function Finance({
                   <tr role="row" key={i.id}>
                     <td role="cell">
                       <Link href={base + "/shipments/" + i.shipment}>
-                        {i.code}
+                        {toPersianDigits(i.code ?? "")}
                       </Link>
                     </td>
                     <td role="cell" data-label="مسیر" data-wide="true">
@@ -136,7 +137,7 @@ export default function Finance({
             selected.payments.map((p) => (
               <div className="list-row" key={p.id}>
                 <b>{money(p.amount)}</b>
-                <span>{p.reference}</span>
+                <span>{toPersianDigits(p.reference ?? "")}</span>
                 <small>{date(p.created_at)}</small>
               </div>
             ))

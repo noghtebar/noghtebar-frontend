@@ -1,4 +1,6 @@
 "use client";
+import { toAsciiDigits } from "@/lib/digits";
+import { LocalizedInput } from "@/components/input-normalizer";
 import {
   BookOpen,
   Calendar,
@@ -27,12 +29,11 @@ const sorts: { id: SortId; label: string }[] = [
 ];
 
 function norm(value: string) {
-  return value
+  return toAsciiDigits(value)
     .replace(/[\u200c\u200d]/g, " ")
     .replace(/[يﻯ]/g, "ی")
     .replace(/ك/g, "ک")
     .replace(/[أإآ]/g, "ا")
-    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
@@ -314,13 +315,13 @@ function SearchField({
     <label className={value ? "library-search has-value" : "library-search"}>
       <Search size={16} aria-hidden="true" />
       <span className="sr-only">جستجو در نوشته‌ها</span>
-      <input
+      <LocalizedInput
         type="search"
         value={value}
         placeholder="جستجو در عنوان و موضوع…"
         aria-label="جستجو در نوشته‌ها"
         autoComplete="off"
-        onChange={(event) => onChange(event.target.value)}
+        onValueChange={(inputValue) => onChange(inputValue)}
       />
       {value ? (
         <button type="button" aria-label="پاک کردن جستجو" onClick={() => onChange("")}>

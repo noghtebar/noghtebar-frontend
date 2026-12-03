@@ -1,4 +1,6 @@
 "use client";
+import { LocalizedTextarea, LocalizedInput } from "@/components/input-normalizer";
+import { toPersianDigits } from "@/lib/digits";
 import {
   api,
   date,
@@ -167,7 +169,7 @@ export default function ShipmentDetail({
           </Link>
           <h1>{shipment.title}</h1>
           <p>
-            <span dir="ltr">{shipment.code}</span> · ثبت در{" "}
+            <span dir="ltr">{toPersianDigits(shipment.code ?? "")}</span> · ثبت در{" "}
             {date(shipment.created_at)}
           </p>
           {role === "owner" && (
@@ -254,11 +256,11 @@ export default function ShipmentDetail({
                 </label>
                 <label className="full">
                   نظر شما
-                  <textarea
+                  <LocalizedTextarea
                     value={comment}
                     maxLength={1000}
                     rows={3}
-                    onChange={(e) => setComment(e.target.value)}
+                    onValueChange={(inputValue) => setComment(inputValue)}
                   />
                 </label>
                 <button className="btn" disabled={busy || !driverScore}>
@@ -400,7 +402,7 @@ export default function ShipmentDetail({
                     </label>
                     {shipment.waybill?.code && (
                       <p className="info-note">
-                        کد بارنامه: <b dir="ltr">{shipment.waybill.code}</b>
+                        کد بارنامه: <b dir="ltr">{toPersianDigits(shipment.waybill.code ?? "")}</b>
                       </p>
                     )}
                   </>
@@ -518,10 +520,10 @@ export default function ShipmentDetail({
                 >
                   <label>
                     قیمت نهایی (تومان)
-                    <input
+                    <LocalizedInput
                       inputMode="numeric"
                       value={offer}
-                      onChange={(event) => setOffer(event.target.value)}
+                      onValueChange={(inputValue) => setOffer(inputValue)}
                       required
                     />
                   </label>
@@ -557,7 +559,7 @@ export default function ShipmentDetail({
                   >
                     ارسال کد بارنامه
                   </button>
-                  {shipment.waybill_code && <p>کد پیامک‌شده: <b>{shipment.waybill_code}</b></p>}
+                  {shipment.waybill_code && <p>کد پیامک‌شده: <b>{toPersianDigits(shipment.waybill_code ?? "")}</b></p>}
                   {shipment.waybill_verified && (
                     <form
                       className="rating-form"
@@ -587,7 +589,7 @@ export default function ShipmentDetail({
                       );
                     }}
                   >
-                    <label>دلیل جایگزینی راننده<input value={replaceReason} onChange={(event) => setReplaceReason(event.target.value)} required /></label>
+                    <label>دلیل جایگزینی راننده<LocalizedInput value={replaceReason} onValueChange={(inputValue) => setReplaceReason(inputValue)} required /></label>
                     <button className="secondary-btn" disabled={busy}>جایگزینی راننده</button>
                   </form>
                 </div>
@@ -604,7 +606,7 @@ export default function ShipmentDetail({
                     );
                   }}
                 >
-                  <label>کد بارنامه<input inputMode="numeric" value={waybillCode} onChange={(event) => setWaybillCode(event.target.value)} required /></label>
+                  <label>کد بارنامه<LocalizedInput inputMode="numeric" value={waybillCode} onValueChange={(inputValue) => setWaybillCode(inputValue)} required /></label>
                   <button className="btn" disabled={busy}>تأیید کد</button>
                 </form>
               )}
@@ -621,9 +623,9 @@ export default function ShipmentDetail({
                     );
                   }}
                 >
-                  <label>دقیقه تأخیر<input inputMode="numeric" value={delayMinutes} onChange={(event) => setDelayMinutes(event.target.value)} /></label>
+                  <label>دقیقه تأخیر<LocalizedInput inputMode="numeric" value={delayMinutes} onValueChange={(inputValue) => setDelayMinutes(inputValue)} /></label>
                   <label>فورس‌ماژور<input name="force" type="checkbox" /></label>
-                  <label>دلیل فورس‌ماژور<input value={penaltyReason} onChange={(event) => setPenaltyReason(event.target.value)} /></label>
+                  <label>دلیل فورس‌ماژور<LocalizedInput value={penaltyReason} onValueChange={(inputValue) => setPenaltyReason(inputValue)} /></label>
                   <button className="secondary-btn" disabled={busy}>ثبت جریمه</button>
                 </form>
               )}
@@ -635,7 +637,7 @@ export default function ShipmentDetail({
                     void mutate("shipments/" + shipment.id + "/note/", { body: opsNote }, "یادداشت ثبت شد.");
                   }}
                 >
-                  <label>یادداشت یا شرح تماس<input value={opsNote} onChange={(event) => setOpsNote(event.target.value)} required /></label>
+                  <label>یادداشت یا شرح تماس<LocalizedInput value={opsNote} onValueChange={(inputValue) => setOpsNote(inputValue)} required /></label>
                   <button className="secondary-btn" disabled={busy}>ثبت یادداشت</button>
                 </form>
               )}
@@ -767,7 +769,7 @@ export default function ShipmentDetail({
                       </label>
                       <label>
                         یادداشت
-                        <input name="note" required minLength={3} placeholder="دلیل تصمیم" />
+                        <LocalizedInput name="note" required minLength={3} placeholder="دلیل تصمیم" />
                       </label>
                       <button className="btn" disabled={busy}>
                         ثبت تصمیم

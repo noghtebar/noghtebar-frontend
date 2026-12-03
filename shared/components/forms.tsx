@@ -1,4 +1,6 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
+import { LocalizedTextarea, LocalizedInput } from "@/components/input-normalizer";
 import PersianDate from "./persian-date";
 import SavedAddressPicker from "./saved-address-picker";
 import cargoTypes from "../data/cargo-types.json";
@@ -30,20 +32,21 @@ export function Fields({ fields }: { fields: Field[] }) {
   return (
     <div className="form-grid">
       {fields.map((f) =>
-        f.type === "date" ? (
+        f.type === "date" || f.type === "datetime-local" ? (
           <PersianDate
             key={f.name}
             name={f.name}
             label={f.label}
             value={f.value}
             required={f.required}
+            includeTime={f.type === "datetime-local"}
           />
         ) : (
           <label className={f.full ? "full" : ""} key={f.name}>
             {f.label}
             {f.required && <span className="required"> *</span>}
             {f.type === "textarea" ? (
-              <textarea
+              <LocalizedTextarea
                 name={f.name}
                 defaultValue={f.value}
                 required={f.required}
@@ -59,12 +62,12 @@ export function Fields({ fields }: { fields: Field[] }) {
                 <option value="">انتخاب کنید</option>
                 {f.options.map((o) => (
                   <option key={o.value} value={o.value}>
-                    {o.label}
+                    {toPersianDigits(o.label)}
                   </option>
                 ))}
               </select>
             ) : (
-              <input
+              <LocalizedInput
                 name={f.name}
                 type={f.type || "text"}
                 defaultValue={f.value}

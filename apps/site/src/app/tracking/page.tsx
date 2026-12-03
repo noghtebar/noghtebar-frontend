@@ -12,12 +12,7 @@ export default function Page() {
     <PublicShell>
       <main id="main" className="content-page">
         <section className="content-hero">
-          <span className="eyebrow">همراه شما در مسیر</span>
           <h1>پیگیری عمومی محموله</h1>
-          <p>
-            با کد پیگیری، وضعیت و شهرهای مسیر حمل را بدون افشای اطلاعات خصوصی
-            ببینید.
-          </p>
         </section>
         <div className="public-tool-wrap">
           <TrackingForm />

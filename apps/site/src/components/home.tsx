@@ -1,4 +1,9 @@
 "use client";
+import {
+  LocalizedInput,
+  LocalizedTextarea,
+} from "@/components/input-normalizer";
+import { toPersianDigits } from "@/lib/digits";
 import { api, roles, type Role } from "@/lib/api";
 import { appHref } from "@/lib/deployment-links";
 import {
@@ -9,7 +14,6 @@ import {
   ChevronRight,
   CheckCircle2,
   Layers3,
-  MapPin,
   Menu,
   PackageCheck,
   PanelsTopLeft,
@@ -25,46 +29,36 @@ import { Badge, Brand, Modal } from "@/components/ui";
 import PublicFooter from "./public-footer";
 import PublicMobileNav from "./public-mobile-nav";
 import SupportPhone from "./support-phone";
-const faDigits = "۰۱۲۳۴۵۶۷۸۹";
-function faNum(value: number) {
-  return String(value).replace(/\d/g, (digit) => faDigits[Number(digit)]);
-}
 const services = [
   {
     icon: Route,
     title: "پیگیری شفاف محموله",
     text: "وضعیت بار و تاریخچه مراحل حمل را در یک صفحه دنبال کنید؛ از تأیید سفارش تا تحویل نهایی.",
-    note: "هر مرحله، روشن و قابل پیگیری",
   },
   {
     icon: ShieldCheck,
     title: "بازرسی در مبدأ و مقصد",
     text: "چک‌لیست بسته‌بندی، وزن، خودرو و شماره پلمب؛ هر تأیید با نام متصدی و زمان ثبت می‌شود.",
-    note: "اطمینان از سلامت بار",
   },
   {
     icon: PackageCheck,
     title: "اسناد در کنار محموله",
     text: "تصاویر، رسید و مدارک حمل را کنار همان سفارش نگه دارید و در زمان لازم دریافت کنید.",
-    note: "جزئیات، در جای درست",
   },
   {
     icon: Truck,
     title: "تأمین و تخصیص ناوگان",
     text: "پیشنهاد رانندگان را بررسی کنید. خودروی متناسب با وزن و نوع بار به مسیر شما تخصیص می‌یابد.",
-    note: "خودروی درست برای بار درست",
   },
   {
     icon: Layers3,
     title: "مالی روشن و منظم",
     text: "کرایه توافق‌شده، صورتحساب و مرجع تسویه؛ یک تصویر روشن از حساب هر محموله.",
-    note: "شفافیت تا آخرین مرحله",
   },
   {
     icon: PanelsTopLeft,
     title: "چهار نقش، یک مسیر",
     text: "صاحب بار، راننده، اپراتور و متصدی، هر کدام ابزارهای متناسب با کار خود را در اختیار دارند.",
-    note: "هماهنگی در یک سامانه",
   },
 ];
 const roleNotes: Record<Role, string> = {
@@ -83,7 +77,7 @@ export default function Home({
 }) {
   const [entry, setEntry] = useState(false),
     [menu, setMenu] = useState(false),
-    [sent, setSent] = useState(""),
+    [sent, setSent] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [tracking, setTracking] = useState<{
@@ -101,8 +95,8 @@ export default function Home({
     setError("");
     try {
       const d = Object.fromEntries(new FormData(e.currentTarget));
-      const result = await api<{ detail: string }>("contact/", "POST", d);
-      setSent(result.detail);
+      await api("contact/", "POST", d);
+      setSent(true);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -168,23 +162,14 @@ export default function Home({
               {menu ? <X /> : <Menu />}
             </button>
           </header>
-          <div className="hero-aside">
-            هر مسیر، یک تعهد است
-            <br />
-            حمل‌ونقل و لجستیک صنعتی
-          </div>
           <div className="hero-content">
-            <p className="eyebrow">
-              <i /> حمل بار، با خیال راحت
-            </p>
             <h1>
               مسیر مطمئن،
               <br />
               <em>حمل هوشمند.</em>
             </h1>
             <p className="hero-description">
-              از ثبت سفارش تا تحویل، در کنار شما. سریع، مطمئن و شفاف تا باری که
-              به ما می‌سپارید بی‌دغدغه به مقصد برسد.
+              ثبت درخواست حمل، تأمین ناوگان و پیگیری بار تا تحویل.
             </p>
             <div className="hero-actions">
               <button className="btn" onClick={() => setEntry(true)}>
@@ -196,24 +181,13 @@ export default function Home({
               </a>
             </div>
           </div>
-          <div className="hero-stamp">
-            مسیر
-            <br />
-            <b>مطمئن</b>
-          </div>
           <div className="hero-foot">
-            <span>الهام از ایران، ساخته برای آینده.</span>
             <a href="#manifesto">
-              ادامه مطلب <ArrowDown size={14} />
+              درباره نقطه بار <ArrowDown size={14} />
             </a>
-            <span>۰۱ — ۰۵</span>
           </div>
         </section>
         <section className="manifesto section-wrap" id="manifesto">
-          <div className="kicker">
-            <span />
-            دستی مطمئن در دنیایی پرتحرک <small>/ ۰۱</small>
-          </div>
           <div className="editorial-grid">
             <h2>
               لجستیک زنجیره‌ای
@@ -226,48 +200,28 @@ export default function Home({
                 گفت‌وگو تا تحویل نهایی، این را از یاد نمی‌بریم.
               </p>
               <p className="muted">
-                نقطه بار کنار کسب‌وکارها می‌ایستد تا جابه‌جایی کالا، رابطه‌ای باشد
-                که بشود به آن تکیه کرد.
+                نقطه بار کنار کسب‌وکارها می‌ایستد تا جابه‌جایی کالا، رابطه‌ای
+                باشد که بشود به آن تکیه کرد.
               </p>
               <a className="text-link" href="#approach">
                 کمی درباره روش کار ما <ArrowUpLeft size={18} />
               </a>
             </div>
           </div>
-          <div className="manifesto-line">
-            <span>کار در جزئیات است</span>
-            <i />
-            <span>و در کسانی که مراقب آن‌ها هستند</span>
-          </div>
         </section>
         <section className="services section-wrap" id="services">
-          <div className="kicker">
-            <span />
-            خدمات ما <small>/ ۰۲</small>
-          </div>
           <div className="section-heading">
-            <h2>
-              راه درست <em>رسیدن.</em>
-            </h2>
-            <p>
-              هر کالا مسیر خودش را می‌خواهد. بگویید چه چیزی را جابه‌جا می‌کنید،
-              به کجا می‌رود و چه چیزی برایتان مهم‌تر است.
-            </p>
+            <h2>خدمات حمل‌ونقل</h2>
           </div>
           <div className="service-grid">
-            {services.map((s, i) => (
+            {services.map((s) => (
               <article key={s.title} className="service-card">
                 <div className="service-top">
                   <s.icon size={29} strokeWidth={1.3} />
-                  <span>{faNum(i + 1).padStart(2, "۰")}</span>
                 </div>
                 <h3>{s.title}</h3>
                 <p>{s.text}</p>
                 <div>
-                  <small>
-                    <i />
-                    {s.note}
-                  </small>
                   <a
                     href="#contact"
                     aria-label={"اطلاعات بیشتر درباره " + s.title}
@@ -282,10 +236,6 @@ export default function Home({
         <section className="approach" id="approach">
           <div className="section-wrap approach-grid">
             <div>
-              <div className="kicker light">
-                <span />
-                روش نقطه بار <small>/ ۰۳</small>
-              </div>
               <h2>
                 سفر خوب با
                 <br />
@@ -298,7 +248,7 @@ export default function Home({
                 می‌چینیم که به بار، آدم‌ها و مقصد بخورد.
               </p>
               <a className="outline-btn" href="#contact">
-                شروع با یک گفت‌وگو
+                تماس با ما
                 <ArrowLeft size={18} />
               </a>
             </div>
@@ -318,7 +268,7 @@ export default function Home({
                 ],
               ].map(([t, p], i) => (
                 <div key={t}>
-                  <span>{faNum(i + 1).padStart(2, "۰")}</span>
+                  <span>{toPersianDigits(i + 1).padStart(2, "۰")}</span>
                   <div>
                     <h3>{t}</h3>
                     <p>{p}</p>
@@ -329,10 +279,6 @@ export default function Home({
           </div>
         </section>
         <section className="network section-wrap" id="network">
-          <div className="kicker">
-            <span />
-            فاصله میان مبدأ و مقصد <small>/ ۰۴</small>
-          </div>
           <div className="editorial-grid">
             <div>
               <h2>
@@ -356,19 +302,15 @@ export default function Home({
                 alt="راه‌های کوهستانی ایران"
                 loading="lazy"
               />
-              <div>
-                <MapPin size={18} /> هر مسیر، یک ارتباط تازه
-              </div>
             </div>
           </div>
           <form className="tracking-box" onSubmit={track}>
             <div>
-              <span className="eyebrow">از مبدأ تا مقصد</span>
-              <h3>بارتان در کدام مرحله است؟</h3>
+              <h3>پیگیری محموله</h3>
             </div>
             <label>
               <span className="sr-only">کد پیگیری</span>
-              <input
+              <LocalizedInput
                 name="code"
                 placeholder="AL-XXXXXXXXXX"
                 required
@@ -386,7 +328,7 @@ export default function Home({
             )}
             {tracking && (
               <div className="track-result full">
-                <b dir="ltr">{tracking.code}</b>
+                <b dir="ltr">{toPersianDigits(tracking.code ?? "")}</b>
                 <span>
                   {tracking.origin} ← {tracking.destination}
                 </span>
@@ -396,10 +338,6 @@ export default function Home({
           </form>
         </section>
         <section className="journal section-wrap" id="journal">
-          <div className="kicker">
-            <span />
-            راهنماهایی که به کار می‌آیند <small>/ ۰۵</small>
-          </div>
           <div className="section-heading">
             <h2>
               تازه‌های <em>مقالات.</em>
@@ -415,7 +353,9 @@ export default function Home({
                   type="button"
                   aria-label="نمونه‌های قبلی"
                   disabled={journalPage === 0}
-                  onClick={() => setJournalPage((page) => Math.max(0, page - 1))}
+                  onClick={() =>
+                    setJournalPage((page) => Math.max(0, page - 1))
+                  }
                 >
                   <ChevronRight size={18} />
                 </button>
@@ -425,7 +365,9 @@ export default function Home({
                   aria-label="نمونه‌های بعدی"
                   disabled={journalPage >= journalPages - 1}
                   onClick={() =>
-                    setJournalPage((page) => Math.min(journalPages - 1, page + 1))
+                    setJournalPage((page) =>
+                      Math.min(journalPages - 1, page + 1),
+                    )
                   }
                 >
                   <ChevronLeft size={18} />
@@ -434,17 +376,12 @@ export default function Home({
             </>
           ) : (
             <p className="journal-empty">
-              مقاله‌ای برای صفحه اول انتخاب نشده. در پنل ادمین، کنار مقاله گزینهٔ
-              «نمایش در صفحه اول» را روشن کنید. <Link href="/articles">همه مقالات</Link>
+              <Link href="/articles">همه مقالات</Link>
             </p>
           )}
         </section>
         <section className="contact-section" id="contact">
           <div className="section-wrap">
-            <div className="kicker">
-              <span />
-              بیایید وارد جزئیات شویم <small>/ ۰۶</small>
-            </div>
             <div className="editorial-grid">
               <div>
                 <h2>
@@ -452,24 +389,12 @@ export default function Home({
                   <br />
                   باید <em>جابه‌جا شود؟</em>
                 </h2>
-                <p>
-                  کمی درباره محموله بگویید. درخواست شما در مرکز عملیات ثبت
-                  می‌شود تا مراحل بعدی هماهنگ شود.
-                </p>
-                <div className="human-note">
-                  <ShieldCheck size={30} strokeWidth={1.2} />
-                  <span>
-                    آدم‌های واقعی. گفت‌وگوی واقعی.
-                    <small>از هر جا که هستید شروع کنید.</small>
-                  </span>
-                </div>
               </div>
               {sent ? (
                 <div className="contact-success" role="status">
                   <CheckCircle2 size={50} />
-                  <h3>شروع یک مسیر تازه</h3>
-                  <p>{sent}</p>
-                  <button className="text-link" onClick={() => setSent("")}>
+                  <h3>درخواست ثبت شد</h3>
+                  <button className="text-link" onClick={() => setSent(false)}>
                     ثبت درخواست دیگر
                   </button>
                 </div>
@@ -477,7 +402,7 @@ export default function Home({
                 <form className="contact-form" onSubmit={contact}>
                   <label>
                     نام و نام خانوادگی
-                    <input
+                    <LocalizedInput
                       name="name"
                       required
                       maxLength={100}
@@ -487,7 +412,7 @@ export default function Home({
                   </label>
                   <label>
                     شماره موبایل
-                    <input
+                    <LocalizedInput
                       name="phone"
                       required
                       pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"
@@ -499,7 +424,7 @@ export default function Home({
                   </label>
                   <label>
                     چه باری را می‌خواهید حمل کنید؟
-                    <textarea
+                    <LocalizedTextarea
                       name="message"
                       required
                       maxLength={2000}
@@ -527,12 +452,12 @@ export default function Home({
       <PublicMobileNav />
       {entry && (
         <Modal title="کدام پنل را می‌خواهید؟" onClose={() => setEntry(false)}>
-          <p className="muted">
-            نقش خود را انتخاب کنید و وارد فضای کارتان شوید.
-          </p>
           <div className="entry-choices">
             {(Object.keys(roles) as Role[]).map((r) => (
-              <Link key={r} href={appHref("/login?role=" + r)}>
+              <Link
+                key={r}
+                href={appHref("/" + (r === "operator" ? "admin" : r) + "/app")}
+              >
                 <span>
                   <strong>{roles[r]}</strong>
                   <small>{roleNotes[r]}</small>
@@ -541,10 +466,6 @@ export default function Home({
               </Link>
             ))}
           </div>
-          <p className="muted small">
-            حساب ندارید؟{" "}
-            <Link href={appHref("/register")}>ثبت‌نام صاحب بار و راننده</Link>
-          </p>
         </Modal>
       )}
     </div>

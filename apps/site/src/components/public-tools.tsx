@@ -1,4 +1,6 @@
 "use client";
+import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
+import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, statuses, date } from "@/lib/api";
 import { faqs } from "@/lib/public-content";
@@ -6,17 +8,17 @@ export function FAQ() {
   const [q, setQ] = useState(""),
     [role, setRole] = useState("همه");
   const rows = faqs.filter(
-    (f) => (role === "همه" || f.role === role) && (f.q + f.a).includes(q),
+    (f) => (role === "همه" || f.role === role) && toAsciiDigits(f.q + f.a).includes(q),
   );
   return (
     <>
       <div className="faq-filter">
         <label>
           جست‌وجوی پرسش
-          <input
+          <LocalizedInput
             type="search"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onValueChange={(inputValue) => setQ(inputValue)}
             placeholder="مدارک، نصب، پیگیری…"
           />
         </label>
@@ -73,10 +75,6 @@ export function ContactForm() {
     return (
       <div className="card info-card" role="status">
         <h2>درخواست شما ثبت شد.</h2>
-        <p>
-          درخواست در مرکز ارتباط با مشتری قرار گرفت. برای موارد مربوط به محموله
-          موجود، پشتیبانی حساب و کد محموله را استفاده کنید.
-        </p>
         <button className="secondary-btn" onClick={() => setSent(false)}>
           ثبت موضوع دیگر
         </button>
@@ -84,14 +82,14 @@ export function ContactForm() {
     );
   return (
     <form className="card public-contact" onSubmit={submit}>
-      <h2>شروع یک گفت‌وگو</h2>
+      <h2>فرم تماس</h2>
       <label>
         نام و نام خانوادگی
-        <input name="name" required maxLength={100} autoComplete="name" />
+        <LocalizedInput name="name" required maxLength={100} autoComplete="name" />
       </label>
       <label>
         شماره موبایل
-        <input
+        <LocalizedInput
           name="phone"
           type="tel"
           required
@@ -103,7 +101,7 @@ export function ContactForm() {
       </label>
       <label>
         موضوع همکاری یا پرسش
-        <textarea
+        <LocalizedTextarea
           name="message"
           required
           rows={6}
@@ -164,7 +162,7 @@ export function TrackingForm() {
     >
       <label>
         کد پیگیری محموله
-        <input
+        <LocalizedInput
           name="code"
           required
           maxLength={30}
@@ -188,7 +186,7 @@ export function TrackingForm() {
           </h2>
           <b>{statuses[result.status] || result.status}</b>
           <p>آخرین تغییر: {date(result.updated_at)}</p>
-          <small dir="ltr">{result.code}</small>
+          <small dir="ltr">{toPersianDigits(result.code ?? "")}</small>
           <p>جزئیات بیشتر در حساب افراد مرتبط با سفر قابل مشاهده است.</p>
         </section>
       )}

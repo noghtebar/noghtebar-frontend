@@ -41,19 +41,24 @@ async function mutate(
     },
   });
 }
-async function register(role: "owner" | "driver", suffix: number) {
+async function enterWithPhone(role: "owner" | "driver", suffix: number) {
   const c = await context(role);
-  const r = await mutate(c, "auth/register/", {
-    username: "e2e-" + role + "-" + unique + "-" + suffix,
-    password: "E2E_Strong!2026",
-    phone:
-      "0912" +
-      String((Number(unique.slice(-7)) + suffix) % 10000000).padStart(7, "0"),
-    first_name: "آزمایش",
-    last_name: "یکپارچه",
-    role,
-  });
-  expect(r.status(), await r.text()).toBe(201);
+  const phone =
+    "0912" +
+    String((Number(unique.slice(-7)) + suffix) % 10000000).padStart(7, "0");
+  const started = await mutate(c, "auth/otp/request/", { phone, role });
+  expect(started.status(), await started.text()).toBe(200);
+  const { demo_code: code } = await started.json();
+  expect(code).toMatch(/^\d{4}$/);
+  const verified = await mutate(c, "auth/otp/verify/", { phone, role, code });
+  expect(verified.status(), await verified.text()).toBe(200);
+  const profile = await mutate(
+    c,
+    "auth/me/",
+    { first_name: "آزمایش", last_name: "یکپارچه" },
+    "PATCH",
+  );
+  expect(profile.status(), await profile.text()).toBe(200);
   return c;
 }
 async function login(role: string) {
@@ -69,9 +74,9 @@ async function login(role: string) {
 test.describe
   .serial("React portals → Django → MySQL freight journey (HTTP, no browser)", () => {
   test.beforeAll(async () => {
-    owner = await register("owner", 1);
-    driver = await register("driver", 2);
-    outsider = await register("owner", 3);
+    owner = await enterWithPhone("owner", 1);
+    driver = await enterWithPhone("driver", 2);
+    outsider = await enterWithPhone("owner", 3);
     operator = await login("operator");
     inspector = await login("inspector");
     driverId = (await (await driver.get("/api/auth/me/")).json()).id;

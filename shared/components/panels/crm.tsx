@@ -1,4 +1,6 @@
 "use client";
+import { LocalizedInput } from "@/components/input-normalizer";
+import { toPersianDigits } from "@/lib/digits";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useEffect, useState } from "react";
 import { api, date, number, type Page } from "@/lib/api";
@@ -91,9 +93,7 @@ export default function CRM() {
     <>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">مدیریت ارتباط با مشتری</span>
-          <h1>از اولین تماس تا همکاری.</h1>
-          <p>درخواست‌های سایت، سرنخ‌ها، تاریخچه تماس و پیگیری‌های تیم</p>
+          <h1>ارتباط با مشتریان</h1>
         </div>
         <div className="shipment-actions">
           <button className="btn" onClick={() => setModal("lead")}>
@@ -137,11 +137,11 @@ export default function CRM() {
             void load();
           }}
         >
-          <input
+          <LocalizedInput
             placeholder="جست‌وجوی نام، شرکت یا شماره"
             aria-label="جستجوی CRM"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onValueChange={(inputValue) => setQ(inputValue)}
           />
           <button className="secondary-btn">جستجو</button>
         </form>
@@ -175,7 +175,7 @@ export default function CRM() {
                   </td>
                   <td role="cell" data-label="شماره تماس">
                     <a href={"tel:" + l.phone} dir="ltr">
-                      {l.phone}
+                      {toPersianDigits(l.phone ?? "")}
                     </a>
                   </td>
                   <td role="cell" data-label="مرحله">

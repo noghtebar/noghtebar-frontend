@@ -9,9 +9,7 @@ export default function Services() {
   return (
     <main id="main" className="content-page">
       <section className="content-hero">
-        <span className="eyebrow">راه درست رسیدن</span>
         <h1>خدمات نقطه بار</h1>
-        <p>از درخواست و تأمین ناوگان تا بازرسی، پیگیری و تحویل.</p>
       </section>
       <div className="article-grid">
         {Object.entries(servicePages).map(([slug, page]) => (

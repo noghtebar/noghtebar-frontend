@@ -1,11 +1,12 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
 import Security from "./security";
 import ThemeToggle from "../theme-toggle";
 import { api, roles, vehicles, type Role, type User } from "@/lib/api";
 import type { Vehicle } from "@/lib/workspace-types";
 import type { Dispatch, SetStateAction } from "react";
 import { ActionForm } from "../forms";
-import { OwnerKycForm } from "../owner-identity";
+import Link from "@/lib/navigation";
 import { PageTitle } from "./shared";
 export default function Account({
   user,
@@ -24,10 +25,7 @@ export default function Account({
 }) {
   return (
     <>
-      <PageTitle
-        title="حساب کاربری شما"
-        text="اطلاعات همکاری و تنظیمات همین دستگاه"
-      />
+      <PageTitle title="حساب کاربری" />
       <div className="settings-grid">
         <section className="card form-card">
           <h2>ظاهر برنامه</h2>
@@ -54,7 +52,7 @@ export default function Account({
                 {roles[role]} ·{" "}
                 {user.verified ? "احراز شده" : "در انتظار احراز"}
               </p>
-              {role === "owner" && <p>موبایل: {user.phone}</p>}
+              {(role === "owner" || role === "driver") && <p>موبایل: {toPersianDigits(user.phone ?? "")}</p>}
               {role !== "driver" && (
                 <label className="text-link">
                   تصویر پروفایل
@@ -132,7 +130,7 @@ export default function Account({
                 value: user.last_name,
                 required: true,
               },
-              ...(role === "owner"
+              ...(["owner", "driver"].includes(role)
                 ? []
                 : [
                     {
@@ -155,24 +153,6 @@ export default function Account({
                 value: user.company,
                 full: true,
               },
-              ...(role === "owner"
-                ? [
-                    {
-                      name: "national_id",
-                      label: "کد ملی",
-                      value: user.national_id,
-                      maxLength: 10,
-                      placeholder: "۱۰ رقم",
-                    },
-                    {
-                      name: "postal_code",
-                      label: "کد پستی",
-                      value: user.postal_code,
-                      maxLength: 10,
-                      placeholder: "۱۰ رقم",
-                    },
-                  ]
-                : []),
             ]}
             onSubmit={async (d) => {
               setUser(await api("auth/me/", "PATCH", d));
@@ -181,7 +161,11 @@ export default function Account({
             />
         </section>
         {role === "owner" && (
-          <OwnerKycForm user={user} onChange={setUser} />
+          <section className="card form-card">
+            <Link className="secondary-btn" href="/owner/documents">
+              پرونده و مدارک من
+            </Link>
+          </section>
         )}
         {!["owner", "driver"].includes(role) && (
         <section className="card form-card">
@@ -220,7 +204,7 @@ export default function Account({
                 ناوگان ثبت‌شده: {vehicle.tractor_type}
                 {vehicle.trailer_type ? " / " + vehicle.trailer_type : ""}
                 {vehicle.smart_card_number
-                  ? " · هوشمند " + vehicle.smart_card_number
+                  ? " · هوشمند " + toPersianDigits(vehicle.smart_card_number)
                   : ""}
                 . تغییر نوع کشنده از پرونده همکاری انجام می‌شود.
               </p>

@@ -25,6 +25,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 export default async function PanelPage({ params }: Props) {
   const { panel, section = [] } = await params;
+  if (
+    (panel === "owner" || panel === "driver") &&
+    section.length === 1 && ["login", "register", "recover"].includes(section[0])
+  ) redirect("/" + panel + "/app");
   if (!validPanelRoute(panel, section)) notFound();
   if (!section.length) redirect("/" + panel + "/app");
   if (section[0] === "app") return <PanelEntry panel={panel as PanelKey} />;

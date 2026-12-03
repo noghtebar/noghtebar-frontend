@@ -1,4 +1,6 @@
 "use client";
+import { LocalizedInput } from "@/components/input-normalizer";
+import { toPersianDigits } from "@/lib/digits";
 import { api } from "@/lib/api";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -58,19 +60,18 @@ export default function InspectorAdmin() {
   return (
     <section className="card detail-section">
       <h2>بازرسی و کیفیت</h2>
-      <p className="muted">تعریف متصدی جدید و فعال یا غیرفعال کردن متصدی‌های میدان.</p>
       <form className="form-grid" onSubmit={(event) => void create(event)}>
         <label>
           نام متصدی
-          <input name="full_name" required placeholder="تعریف متصدی جدید" />
+          <LocalizedInput name="full_name" required placeholder="تعریف متصدی جدید" />
         </label>
         <label>
           موبایل
-          <input name="phone" required dir="ltr" inputMode="tel" placeholder="0912xxxxxxx" />
+          <LocalizedInput name="phone" required dir="ltr" inputMode="tel" placeholder="0912xxxxxxx" />
         </label>
         <label>
           یادداشت
-          <input name="notes" placeholder="شیفت یا پایانه" />
+          <LocalizedInput name="notes" placeholder="شیفت یا پایانه" />
         </label>
         <button className="btn" type="submit">
           تعریف متصدی جدید
@@ -83,7 +84,7 @@ export default function InspectorAdmin() {
           <div className="list-row" key={row.id}>
             <div>
               <b>{row.full_name}</b>
-              <p dir="ltr">{row.phone}</p>
+              <p dir="ltr">{toPersianDigits(row.phone ?? "")}</p>
               {row.notes && <small>{row.notes}</small>}
             </div>
             <button className="secondary-btn" type="button" onClick={() => void toggle(row)}>

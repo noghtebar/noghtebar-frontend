@@ -1,4 +1,6 @@
 "use client";
+import { LocalizedInput } from "@/components/input-normalizer";
+import { ActionForm } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
 import { useEffect, useState, type FormEvent } from "react";
 import { UploadPreview, previewSource } from "./upload-preview";
@@ -104,7 +106,7 @@ export function OwnerKycForm({
         {identity?.note ? " · " + identity.note : ""}
       </p>
       {user.kyc_status === "approved" ? (
-        <p>هویت شما تأیید شده و می‌توانید بار ثبت کنید.</p>
+        <p>هویت شما تأیید شده است.</p>
       ) : (
         <form onSubmit={saveType} className="form-grid">
           <label className="full">
@@ -215,13 +217,11 @@ export function OwnerKycReview() {
           </div>
           {row.status === "pending" && (
             <div className="shipment-actions">
-              <input
+              <LocalizedInput
                 value={note[row.id] || ""}
                 maxLength={500}
                 placeholder="یادداشت بررسی"
-                onChange={(event) =>
-                  setNote((current) => ({ ...current, [row.id]: event.target.value }))
-                }
+                onValueChange={(inputValue) => setNote((current) => ({ ...current, [row.id]: inputValue }))}
               />
               <button className="btn" onClick={() => void review(row.id, "approved")}>
                 تأیید
@@ -240,61 +240,45 @@ export function OwnerKycReview() {
   );
 }
 
-export function NationalIdGate({
-  onSaved,
+export function OwnerDocuments({
+  user,
+  onChange,
 }: {
-  onSaved: (user: User) => void;
+  user: User;
+  onChange: (user: User) => void;
 }) {
-  const [nationalId, setNationalId] = useState("");
-  const [postal, setPostal] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   return (
-    <section className="card form-card">
-      <h1>کد ملی را کامل کنید</h1>
-      <p>
-        تا وقتی کد ملی معتبر نباشد، بقیه پنل صاحب بار بسته است. کد پستی را هم
-        همین‌جا می‌توانید ثبت کنید.
-      </p>
-      <form
-        className="form-grid"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setBusy(true);
-          setError("");
-          void api<User>("auth/me/", "PATCH", {
-            national_id: nationalId,
-            postal_code: postal,
-          })
-            .then(onSaved)
-            .catch((reason) => setError((reason as Error).message))
-            .finally(() => setBusy(false));
-        }}
-      >
-        <label>
-          کد ملی *
-          <input
-            required
-            dir="ltr"
-            maxLength={10}
-            value={nationalId}
-            onChange={(event) => setNationalId(event.target.value)}
+    <>
+      <div className="page-heading">
+        <h1>پرونده و مدارک من</h1>
+      </div>
+      <div className="settings-grid">
+        <section className="card form-card">
+          <h2>اطلاعات هویتی</h2>
+          <ActionForm
+            fields={[
+              {
+                name: "national_id",
+                label: "کد ملی",
+                maxLength: 10,
+                required: true,
+                value: user.national_id,
+              },
+              {
+                name: "postal_code",
+                label: "کد پستی",
+                maxLength: 10,
+                required: true,
+                value: user.postal_code,
+              },
+            ]}
+            onSubmit={async (data) => {
+              onChange(await api<User>("auth/me/", "PATCH", data));
+            }}
           />
-        </label>
-        <label>
-          کد پستی
-          <input
-            dir="ltr"
-            maxLength={10}
-            value={postal}
-            onChange={(event) => setPostal(event.target.value)}
-          />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button className="btn" disabled={busy}>
-          ذخیره و ورود به پنل
-        </button>
-      </form>
-    </section>
+        </section>
+        <OwnerKycForm user={user} onChange={onChange} />
+      </div>
+    </>
   );
 }

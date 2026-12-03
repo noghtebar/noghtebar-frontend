@@ -1,3 +1,4 @@
+import { toPersianDigits } from "@/lib/digits";
 import Link from "next/link";
 import PublicShell from "@/components/public-shell";
 import { ContactForm } from "@/components/public-tools";
@@ -12,9 +13,7 @@ export default function Page() {
     <PublicShell>
       <main id="main" className="content-page">
         <section className="content-hero">
-          <span className="eyebrow">همراه شما در مسیر</span>
           <h1>تماس با ما</h1>
-          <p>درخواست همکاری و پرسش خود را برای تیم عملیات نقطه بار ثبت کنید.</p>
         </section>
         <div className="public-contact-grid">
           <ContactForm />
@@ -26,7 +25,7 @@ export default function Page() {
             </p>
             <p>
               <a className="text-link" href={"tel:" + supportPhone} dir="ltr">
-                {supportPhone}
+                {toPersianDigits(supportPhone ?? "")}
               </a>
             </p>
             {business.operator && <p>بهره‌بردار سامانه، {business.operator}</p>}
@@ -46,8 +45,7 @@ export default function Page() {
             </Link>
             <h2>برای همکاری تازه</h2>
             <p>
-              نوع بار، مبدأ، مقصد و زمان مورد نظر را بنویسید. فرم به مرکز ارتباط
-              با مشتری متصل است و از همین شماره هم می‌توانید تماس بگیرید.
+              نوع بار، مبدأ، مقصد و زمان حمل را بنویسید.
             </p>
           </aside>
         </div>

@@ -1,4 +1,6 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
+import { LocalizedInput } from "@/components/input-normalizer";
 import { useState } from "react";
 import IranPlate from "./iran-plate";
 import {
@@ -99,7 +101,7 @@ export default function VehicleWizard({
   return (
     <div className="vehicle-wizard">
       <p className="muted">
-        مرحله {step + 1} از ۴ · {["نوع کشنده", "نوع گاری", "مشخصات", "بازبینی"][step]}
+        مرحله {toPersianDigits(step + 1)} از ۴ · {["نوع کشنده", "نوع گاری", "مشخصات", "بازبینی"][step]}
       </p>
       {step === 0 && (
         <div className="option-grid">
@@ -146,13 +148,13 @@ export default function VehicleWizard({
           </label>
           <label>
             شماره هوشمند (۷ رقم)
-            <input
+            <LocalizedInput
               value={smart}
               inputMode="numeric"
               maxLength={7}
               dir="ltr"
               placeholder="مثال: ۴۱۲۱۳۹۴"
-              onChange={(e) => setSmart(e.target.value.replace(/\D/g, "").slice(0, 7))}
+              onValueChange={(inputValue) => setSmart(inputValue.replace(/\D/g, "").slice(0, 7))}
             />
           </label>
           <p className="info-note">
@@ -160,12 +162,12 @@ export default function VehicleWizard({
           </p>
           <label>
             شماره گواهینامه (۱۰ رقم)
-            <input
+            <LocalizedInput
               value={license}
               inputMode="numeric"
               maxLength={10}
               dir="ltr"
-              onChange={(e) => setLicense(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              onValueChange={(inputValue) => setLicense(inputValue.replace(/\D/g, "").slice(0, 10))}
             />
           </label>
           {fields.map((field) => (

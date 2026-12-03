@@ -1,4 +1,6 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
+import { LocalizedInput } from "@/components/input-normalizer";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/lib/navigation";
@@ -231,7 +233,7 @@ export default function Onboarding({
         <div>
           <span className="eyebrow">پرونده همکاری راننده</span>
           <h1>
-            {review ? "بررسی مدارک " + data.user.name : "تکمیل ثبت‌نام راننده"}
+            {review ? "بررسی مدارک " + data.user.name : "پرونده همکاری راننده"}
           </h1>
           <p>
             {review
@@ -456,17 +458,15 @@ export default function Onboarding({
                       </label>
                       <label>
                         دلیل رد / یادداشت
-                        <input
+                        <LocalizedInput
                           value={decisions[doc.id]?.note || ""}
-                          onChange={(e) =>
-                            setDecisions({
+                          onValueChange={(inputValue) => setDecisions({
                               ...decisions,
                               [doc.id]: {
                                 status: decisions[doc.id]?.status || doc.status,
-                                note: e.target.value,
+                                note: inputValue,
                               },
-                            })
-                          }
+                            })}
                         />
                       </label>
                     </>
@@ -540,12 +540,12 @@ export default function Onboarding({
                         ).summary
                       : vehicles[data.vehicle.kind]) +
                     " · " +
-                    data.vehicle.plate +
+                    toPersianDigits(data.vehicle.plate) +
                     " · " +
                     number(data.vehicle.capacity) +
                     " تن" +
                     (data.vehicle.smart_card_number
-                      ? " · هوشمند " + data.vehicle.smart_card_number
+                      ? " · هوشمند " + toPersianDigits(data.vehicle.smart_card_number)
                       : "")
                   : "ثبت نشده"}
               </dd>

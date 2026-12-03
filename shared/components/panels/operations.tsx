@@ -1,4 +1,5 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
 import { date } from "@/lib/api";
 import type { Ops } from "@/lib/workspace-types";
 import { Empty } from "../ui";
@@ -6,10 +7,7 @@ import { PageTitle } from "./shared";
 export default function Operations({ ops }: { ops: Ops }) {
   return (
     <>
-      <PageTitle
-        title="مرکز رویدادها"
-        text="درخواست‌های وب‌سایت و سابقه قابل پیگیری عملیات"
-      />
+      <PageTitle title="رویدادهای عملیات" />
       <section className="card detail-section">
         <h2>درخواست‌های تماس</h2>
         {ops.contacts.length ? (
@@ -21,7 +19,7 @@ export default function Operations({ ops }: { ops: Ops }) {
                 <small>{date(c.created_at)}</small>
               </div>
               <a href={"tel:" + c.phone} dir="ltr">
-                {c.phone}
+                {toPersianDigits(c.phone ?? "")}
               </a>
             </div>
           ))

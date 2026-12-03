@@ -74,8 +74,8 @@ export default async function Service({
         className="btn"
         href={appHref(
           slug === "driver-cooperation"
-            ? "/register?role=driver"
-            : "/register?role=owner",
+            ? "/driver/app"
+            : "/owner/app",
         )}
       >
         شروع همکاری

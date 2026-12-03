@@ -1,4 +1,6 @@
 "use client";
+import { LocalizedInput } from "@/components/input-normalizer";
+import { toPersianDigits } from "@/lib/digits";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useState } from "react";
 import Link from "@/lib/navigation";
@@ -51,7 +53,7 @@ export default function Alerts() {
           <span> {row.severity === "critical" ? "بحرانی" : "هشدار"}</span>
           <p>{row.message}</p>
           <p>
-            <Link href={"/admin/shipments/" + row.shipment}>{row.code}</Link>
+            <Link href={"/admin/shipments/" + row.shipment}>{toPersianDigits(row.code ?? "")}</Link>
             {" · "}
             {date(row.created_at)}
           </p>
@@ -68,9 +70,9 @@ export default function Alerts() {
           >
             <label>
               شرح اقدام
-              <input
+              <LocalizedInput
                 value={note[row.id] || ""}
-                onChange={(event) => setNote({ ...note, [row.id]: event.target.value })}
+                onValueChange={(inputValue) => setNote({ ...note, [row.id]: inputValue })}
                 required
               />
             </label>

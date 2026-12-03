@@ -1,4 +1,5 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useEffect, useState } from "react";
 import { api, date, type Page, type Shipment, type Role } from "@/lib/api";
@@ -74,7 +75,7 @@ export default function Incidents({ role }: { role: Role }) {
             <article className="notice incident" key={i.id}>
               <div>
                 <b>
-                  {i.code} · {kinds[i.kind]} ·{" "}
+                  {toPersianDigits(i.code ?? "")} · {kinds[i.kind]} ·{" "}
                   {i.severity === "critical" ? "بحرانی" : "عادی"}
                 </b>
                 <p>{i.description}</p>

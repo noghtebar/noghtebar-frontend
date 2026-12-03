@@ -141,7 +141,7 @@
 .landing-page .hero-foot {
   position: relative;
   inset: auto;
-  gap: 1rem;
+  justify-content: center;
   margin-inline: var(--public-gutter);
   padding-bottom: 1.25rem;
   font-size: var(--public-note);
