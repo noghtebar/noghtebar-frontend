@@ -3,6 +3,7 @@ import { Suspense, useEffect, useState } from "react";
 import { api, ApiError, type User } from "@/lib/api";
 import { panelApps, type PanelKey } from "@/lib/panels";
 import Auth from "./auth";
+import LogoutConfirmation from "./logout-confirmation";
 import Workspace from "./workspace";
 import PWA from "./pwa";
 import { Loading } from "./ui";
@@ -10,7 +11,8 @@ import { useNotificationStore } from "./notification-provider";
 export default function PanelEntry({ panel }: { panel: PanelKey }) {
   const notificationStore = useNotificationStore();
   const [user, setUser] = useState<User | null | undefined>(),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [confirmingLogout, setConfirmingLogout] = useState(false);
   const app = panelApps[panel];
   async function load() {
     setError("");
@@ -56,20 +58,22 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
           حساب فعلی به نقش دیگری تعلق دارد. برای استفاده، از حساب فعلی خارج و با
           حساب {app.short} وارد شوید.
         </p>
-        <button
-          className="btn"
-          onClick={async () => {
-            try {
-              await api("auth/logout/", "POST", {});
-              await notificationStore.clearUnread();
-              setUser(null);
-            } catch (e) {
-              setError((e as Error).message);
-            }
-          }}
-        >
+        <button className="btn" onClick={() => setConfirmingLogout(true)}>
           خروج و ورود با نقش {app.short}
         </button>
+        {confirmingLogout && (
+          <LogoutConfirmation
+            onClose={() => setConfirmingLogout(false)}
+            onLogout={async () => {
+              await api("auth/logout/", "POST", {});
+              try {
+                await notificationStore.clearUnread();
+              } finally {
+                setUser(null);
+              }
+            }}
+          />
+        )}
       </main>
     );
   return (

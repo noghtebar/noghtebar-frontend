@@ -11,7 +11,7 @@ export const panelApps = {
     role: "driver",
     name: "نقطه بار · راننده",
     short: "راننده",
-    description: "پرونده همکاری، بازار بار و مدیریت سفر",
+    description: "پرونده همکاری، محموله‌ها و مدیریت سفر",
     color: "#265e45",
   },
   admin: {

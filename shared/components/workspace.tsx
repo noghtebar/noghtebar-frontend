@@ -22,7 +22,6 @@ import type {
   Notice,
   Ops,
   Ticket,
-  Vehicle,
 } from "@/lib/workspace-types";
 import DriverDesk from "./panels/driver-desk";
 import InspectorAdmin from "./panels/inspector-admin";
@@ -51,7 +50,8 @@ import {
   X,
 } from "lucide-react";
 import Link from "@/lib/navigation";
-import { useRouter } from "@/lib/navigation";
+import { useRouter, useSearchParams } from "@/lib/navigation";
+import { driverShipmentHref, driverShipmentTab } from "@/lib/driver-shipments";
 import {
   useCallback,
   useEffect,
@@ -73,6 +73,8 @@ import {
 import Operations from "./panels/operations";
 import Reports from "./panels/reports";
 import Account from "./panels/settings";
+import LogoutConfirmation from "./logout-confirmation";
+import SupportContact from "./support-contact";
 import ShipmentDetail from "./panels/shipment-detail";
 import Team from "./panels/team";
 import Support from "./panels/tickets";
@@ -121,7 +123,6 @@ const nav = [
   { key: "addresses", label: "دفترچه نشانی", icon: Package, only: ["owner"] },
   { key: "dashboard", label: "نمای کلی", icon: LayoutDashboard },
   { key: "shipments", label: "محموله‌ها", icon: Package },
-  { key: "market", label: "بازار بار", icon: Route, only: ["driver"] },
   { key: "team", label: "کاربران و ناوگان", icon: Users, only: ["operator"] },
   {
     key: "inspections",
@@ -158,7 +159,7 @@ const nav = [
 ];
 const appTabOrder: Record<Role, string[]> = {
   owner: ["shipments", "new", "invoices"],
-  driver: ["market", "shipments", "notifications"],
+  driver: ["shipments", "onboarding", "notifications"],
   operator: [
     "shipments",
     "control",
@@ -172,7 +173,7 @@ const appTabOrder: Record<Role, string[]> = {
 };
 const appPrimary: Record<Role, string> = {
   owner: "new",
-  driver: "market",
+  driver: "shipments",
   operator: "control",
   inspector: "inspections",
 };
@@ -202,8 +203,7 @@ export default function Workspace({
   const unreadCount = useUnreadCount();
   const router = useRouter(),
     base = "/" + panelPaths[role];
-  const [demo, setDemo] = useState(false),
-    [user, setUser] = useState<User | null>(null),
+  const [user, setUser] = useState<User | null>(null),
     [dash, setDash] = useState<Dash | null>(null),
     [shipments, setShipments] = useState<Page<Shipment> | null>(null),
     [shipment, setShipment] = useState<Shipment | null>(null),
@@ -213,10 +213,10 @@ export default function Workspace({
     [notices, setNotices] = useState<Page<Notice> | null>(null),
     [team, setTeam] = useState<User[]>([]),
     [ops, setOps] = useState<Ops | null>(null),
-    [vehicle, setVehicle] = useState<Vehicle | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [toast, setToast] = useState(""),
+    [confirmingLogout, setConfirmingLogout] = useState(false),
     [documentsNotice, setDocumentsNotice] = useState(""),
     [page, setPage] = useState(1),
     [query, setQuery] = useState(""),
@@ -239,23 +239,64 @@ export default function Workspace({
         : section === "driver-review"
           ? "بررسی پرونده راننده"
           : "نمای کلی");
-  const backSection = section === "driver-review" ? "team" : section;
-  const shipmentSection = ["market", "inspections"].includes(section)
-    ? section
-    : "shipments";
+  const searchParams = useSearchParams();
+  const driverTab = driverShipmentTab(searchParams.get("tab"));
+  const shipmentSection = section === "inspections" ? section : "shipments";
+  const detailTab = driverTab === "offered" && shipment && user && shipment.driver === user.id
+    ? ["delivered", "completed", "cancelled"].includes(shipment.status) ? "history" : "active"
+    : driverTab;
+  const shipmentBackHref = role === "driver"
+    ? driverShipmentHref(detailTab)
+    : base + "/" + shipmentSection;
+  const backHref = section === "shipments"
+    ? shipmentBackHref
+    : base + "/" + (section === "driver-review" ? "team" : section);
   const refreshDriverAccess = useCallback((updated: User) => {
     setUser((current) =>
-      current?.driver_market_enabled === updated.driver_market_enabled
+      current?.driver_market_enabled === updated.driver_market_enabled &&
+      current?.driver_onboarding_status === updated.driver_onboarding_status &&
+      current?.name === updated.name
         ? current
         : updated,
     );
   }, []);
+  const awaitingOwnerReview = role === "owner" && user?.kyc_status === "pending";
+  const awaitingDriverReview = role === "driver" && user?.driver_onboarding_status === "submitted" && section !== "onboarding";
+  useEffect(() => {
+    if (!awaitingOwnerReview && !awaitingDriverReview) return;
+    const controller = new AbortController();
+    let checking = false;
+    async function refreshReview() {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const updated = await api<User>("auth/me/", "GET", undefined, controller.signal);
+        if (controller.signal.aborted) return;
+        setUser((current) => {
+          if (current?.id !== updated.id) return current;
+          return current.kyc_status === updated.kyc_status &&
+            current.driver_onboarding_status === updated.driver_onboarding_status &&
+            current.owner_shipment_block === updated.owner_shipment_block
+            ? current
+            : updated;
+        });
+      } catch {
+        // Keep the current session view and retry on the next poll.
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = window.setInterval(() => void refreshReview(), 15000);
+    window.addEventListener("focus", refreshReview);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshReview);
+    };
+  }, [awaitingOwnerReview, awaitingDriverReview]);
   useEffect(() => {
     let alive = true;
     setAuthError(null);
-    api<{ demo_enabled: boolean }>("auth/csrf/")
-      .then((d) => setDemo(d.demo_enabled))
-      .catch(() => {});
     api<User>("auth/me/")
       .then((u) => {
         if (!alive) return;
@@ -298,14 +339,14 @@ export default function Workspace({
         }
       }),
     );
-    if (["shipments", "market", "inspections"].includes(section) && !isNew) {
+    if (["shipments", "inspections"].includes(section) && !isNew) {
       if (detailId)
         jobs.push(
           api<Shipment>("shipments/" + detailId + "/").then((data) => {
             if (current()) setShipment(data);
           }),
         );
-      else
+      else if (role !== "driver")
         jobs.push(
           api<Page<Shipment>>(
             "shipments/?page=" +
@@ -313,8 +354,7 @@ export default function Workspace({
               "&q=" +
               encodeURIComponent(search) +
               "&status=" +
-              encodeURIComponent(section === "market" ? "approved" : status) +
-              (role === "driver" && section === "shipments" ? "&mine=1" : ""),
+              encodeURIComponent(status),
           ).then((data) => {
             if (current()) setShipments(data);
           }),
@@ -360,12 +400,6 @@ export default function Workspace({
       jobs.push(
         api<User[]>("team/").then((data) => {
           if (current()) setTeam(data);
-        }),
-      );
-    if (section === "settings" && role === "driver")
-      jobs.push(
-        api<Vehicle>("vehicle/").then((data) => {
-          if (current()) setVehicle(data);
         }),
       );
     try {
@@ -450,13 +484,12 @@ export default function Workspace({
     await load();
   }
   async function logout() {
+    await api("auth/logout/", "POST", {});
+    requestVersion.current++;
     try {
-      await api("auth/logout/", "POST", {});
-      requestVersion.current++;
       await notificationStore.clearUnread();
+    } finally {
       window.location.assign(base + "/app");
-    } catch (e) {
-      setToast((e as Error).message);
     }
   }
   function pager(count: number) {
@@ -579,11 +612,7 @@ export default function Workspace({
       </div>
     ) : (
       <Empty
-        title={
-          section === "market"
-            ? "فعلاً باری آماده تخصیص نیست"
-            : "محموله‌ای پیدا نشد"
-        }
+        title="محموله‌ای پیدا نشد"
         text="با ثبت درخواست جدید یا تغییر فیلترها، مسیر تازه‌ای شروع کنید."
       />
     );
@@ -615,8 +644,7 @@ export default function Workspace({
   );
   const links: WorkspaceLink[] = visibleNav.map((item) => ({
     key: item.key,
-    label:
-      item.key === "shipments" && role === "driver" ? "سفرهای من" : item.label,
+    label: item.label,
     icon: item.icon,
     href: base + (item.key === "dashboard" ? "/app" : "/" + item.key),
     active: item.key === section && !(role === "owner" && isNew),
@@ -654,7 +682,7 @@ export default function Workspace({
       />
     );
 
-  if (["shipments", "market", "inspections"].includes(section)) {
+  if (["shipments", "inspections"].includes(section)) {
     if (isNew) {
       content = (
         <section className="card form-card request-form-card">
@@ -705,7 +733,7 @@ export default function Workspace({
           shipment={shipment}
           user={user}
           role={role}
-          backHref={base + "/" + shipmentSection}
+          backHref={shipmentBackHref}
           busy={busy}
           setBusy={setBusy}
           setToast={setToast}
@@ -714,16 +742,8 @@ export default function Workspace({
           reload={() => load()}
         />
       );
-    else if (role === "driver" && ["market", "shipments"].includes(section))
-      content = (
-        <DriverDesk
-          initialTab={section === "market" ? "offered" : "active"}
-          base={base}
-          section={section}
-          onChanged={() => void load()}
-          onDocumentsRequired={setDocumentsNotice}
-        />
-      );
+    else if (!detailId && role === "driver" && section === "shipments")
+      content = <DriverDesk tab={driverTab} counts={dash?.driver} />;
     else if (shipments)
       content = (
         <>
@@ -733,13 +753,7 @@ export default function Workspace({
           <div className="page-heading">
             <div>
               <h1>
-                {section === "market"
-                  ? "فرصت‌های تازه در مسیر شما"
-                  : section === "inspections"
-                    ? "مأموریت‌های بازرسی"
-                    : role === "driver"
-                      ? "سفرهای من"
-                      : "مدیریت محموله‌ها"}
+                {section === "inspections" ? "مأموریت‌های بازرسی" : "مدیریت محموله‌ها"}
               </h1>
               <p>از اولین هماهنگی تا تحویل نهایی، جزئیات در دسترس شماست.</p>
             </div>
@@ -771,33 +785,28 @@ export default function Workspace({
                   جستجو
                 </button>
               </form>
-              {section !== "market" && (
-                <select
-                  aria-label="فیلتر وضعیت"
-                  value={status}
-                  onChange={(e) => {
-                    setPage(1);
-                    setStatus(e.target.value);
-                  }}
-                >
-                  <option value="">همه وضعیت‌ها</option>
-                  {Object.entries(statuses).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <select
+                aria-label="فیلتر وضعیت"
+                value={status}
+                onChange={(e) => {
+                  setPage(1);
+                  setStatus(e.target.value);
+                }}
+              >
+                <option value="">همه وضعیت‌ها</option>
+                {Object.entries(statuses).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
               <a
                 className="secondary-btn"
                 href={
                   "/api/shipments/export/?q=" +
                   encodeURIComponent(search) +
                   "&status=" +
-                  encodeURIComponent(status) +
-                  (role === "driver" && section === "shipments"
-                    ? "&mine=1"
-                    : "")
+                  encodeURIComponent(status)
                 }
               >
                 <Download size={16} />
@@ -875,8 +884,6 @@ export default function Workspace({
       <Account
         user={user}
         role={role}
-        vehicle={vehicle}
-        setVehicle={setVehicle}
         setUser={setUser}
         setToast={setToast}
       />
@@ -896,8 +903,9 @@ export default function Workspace({
     content = <Complaints role={role} />;
   if (section === "owner-kyc" && role === "operator")
     content = <OwnerKycReview />;
-  if (section === "documents" && role === "owner" && user)
-    content = <OwnerDocuments user={user} onChange={setUser} />;
+  const showOwnerDocuments = section === "documents" && role === "owner" && user;
+  if (showOwnerDocuments)
+    content = <OwnerDocuments user={showOwnerDocuments} onChange={setUser} />;
   return (
     <div
       className={"workspace" + (collapsed ? " menu-collapsed" : "")}
@@ -974,7 +982,7 @@ export default function Workspace({
               گفت‌وگو با پشتیبانی <ArrowLeft size={15} />
             </Link>
           </div>
-          <button className="logout" onClick={() => void logout()}>
+          <button className="logout" onClick={() => setConfirmingLogout(true)}>
             <LogOut size={18} />
             <span>خروج از حساب</span>
           </button>
@@ -991,7 +999,7 @@ export default function Workspace({
             {detailId ? (
               <Link
                 className="icon-btn app-back"
-                href={base + "/" + backSection}
+                href={backHref}
                 aria-label="بازگشت به فهرست"
               >
                 <ChevronRight size={24} />
@@ -1046,12 +1054,7 @@ export default function Workspace({
               retry={() => setAuthVersion((v) => v + 1)}
             />
           ) : null}
-          {demo && (
-            <p className="demo-banner">
-              محیط آزمایشی · حساب‌ها و محموله‌های اولیه، داده نمونه هستند.
-            </p>
-          )}
-          {authError ? null : error ? (
+          {authError ? null : error && !showOwnerDocuments ? (
             <div className="error-state">
               <h2>دریافت اطلاعات انجام نشد</h2>
               <p className="error" role="alert">
@@ -1061,7 +1064,7 @@ export default function Workspace({
                 تلاش مجدد
               </button>
             </div>
-          ) : loading ? (
+          ) : loading && !showOwnerDocuments ? (
             <Loading />
           ) : (
             <PanelBoundary key={section + String(detailId)}>
@@ -1089,8 +1092,12 @@ export default function Workspace({
           tabs={tabs}
           links={links}
           help={siteHref("/help#" + role)}
-          onLogout={logout}
+          onLogout={() => setConfirmingLogout(true)}
         />
+      )}
+      <SupportContact />
+      {confirmingLogout && (
+        <LogoutConfirmation onClose={() => setConfirmingLogout(false)} onLogout={logout} />
       )}
       {documentsNotice ? (
         <div className="toast documents-notice" role="alert">

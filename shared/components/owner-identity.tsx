@@ -1,9 +1,13 @@
 "use client";
+import { fullName, splitFullName } from "@/lib/personal-name";
 import { LocalizedInput } from "@/components/input-normalizer";
-import { ActionForm } from "./forms";
+import { ActionForm, type Field } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
-import { useEffect, useState, type FormEvent } from "react";
-import { UploadPreview, previewSource } from "./upload-preview";
+import { useEffect, useState } from "react";
+import { IdentityDetails, IdentityPhoto } from "./identity-photo";
+import Link from "@/lib/navigation";
+import { Loading } from "./ui";
+import { IdCard, ShieldCheck } from "lucide-react";
 
 type IdentityFile = { id: number; slot: string; url: string };
 type Identity = {
@@ -11,161 +15,20 @@ type Identity = {
   id_type: string;
   status: string;
   note: string;
+  updated_at: string;
   user_name: string;
   files: IdentityFile[];
 };
 const labels: Record<string, string> = {
-  missing: "ناقص",
+  missing: "ارسال نشده",
   pending: "در انتظار بررسی",
   approved: "تأیید شد",
-  rejected: "رد شد",
+  rejected: "نیازمند اصلاح",
 };
-
-export function OwnerKycForm({
-  user,
-  onChange,
-}: {
-  user: User;
-  onChange: (user: User) => void;
-}) {
-  const [identity, setIdentity] = useState<Identity | null>(null);
-  const [idType, setIdType] = useState("national_card");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{
-    slot: "document" | "selfie";
-    file: File;
-    url: string;
-  } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void api<Page<Identity>>("owner-identity/")
-      .then((page) => {
-        const current = page.results[0];
-        if (!alive || !current) return;
-        setIdentity(current);
-        setIdType(current.id_type || "national_card");
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, []);
-  async function saveType(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const saved = await api<Identity>("owner-identity/", "POST", {
-        id_type: idType,
-      });
-      setIdentity(saved);
-      onChange(await api<User>("auth/me/"));
-    } catch (reason) {
-      setError((reason as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  function stage(slot: "document" | "selfie", file: File) {
-    if (pending?.url) URL.revokeObjectURL(pending.url);
-    setPending({ slot, file, url: previewSource(file) });
-  }
-  function clearPending() {
-    if (pending?.url) URL.revokeObjectURL(pending.url);
-    setPending(null);
-  }
-  async function upload() {
-    if (!identity || !pending) return;
-    setBusy(true);
-    setError("");
-    try {
-      const data = new FormData();
-      data.set("slot", pending.slot);
-      data.set("file", pending.file);
-      setIdentity(
-        await api<Identity>(
-          "owner-identity/" + identity.id + "/files/",
-          "POST",
-          data,
-        ),
-      );
-      clearPending();
-      onChange(await api<User>("auth/me/"));
-    } catch (reason) {
-      setError((reason as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <section className="card form-card">
-      <h2>احراز هویت صاحب بار</h2>
-      <p className="muted">
-        وضعیت: {labels[user.kyc_status || identity?.status || "missing"]}
-        {identity?.note ? " · " + identity.note : ""}
-      </p>
-      {user.kyc_status === "approved" ? (
-        <p>هویت شما تأیید شده است.</p>
-      ) : (
-        <form onSubmit={saveType} className="form-grid">
-          <label className="full">
-            نوع مدرک
-            <select value={idType} onChange={(event) => setIdType(event.target.value)}>
-              <option value="national_card">کارت ملی</option>
-              <option value="birth_certificate">شناسنامه</option>
-            </select>
-          </label>
-          <button className="btn" disabled={busy}>
-            ذخیره نوع مدرک
-          </button>
-          {identity && pending && (
-            <div className="full">
-              <UploadPreview
-                file={pending.file}
-                url={pending.url}
-                busy={busy}
-                onConfirm={() => void upload()}
-                onCancel={clearPending}
-              />
-            </div>
-          )}
-          {identity && !pending && (
-            <>
-              <label>
-                تصویر مدرک
-                <input
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                  disabled={busy}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) stage("document", file);
-                    event.target.value = "";
-                  }}
-                />
-              </label>
-              <label>
-                سلفی با مدرک
-                <input
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                  disabled={busy}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) stage("selfie", file);
-                    event.target.value = "";
-                  }}
-                />
-              </label>
-            </>
-          )}
-          {error && <p className="error">{error}</p>}
-        </form>
-      )}
-    </section>
-  );
-}
+const identityTypes = [
+  { value: "birth_certificate", label: "شناسنامه" },
+  { value: "national_card", label: "کارت ملی" },
+];
 
 export function OwnerKycReview() {
   const [rows, setRows] = useState<Identity[]>([]);
@@ -182,7 +45,11 @@ export function OwnerKycReview() {
       const saved = await api<Identity>(
         "owner-identity/" + id + "/review/",
         "POST",
-        { status, note: note[id] || "" },
+        {
+          status,
+          note: note[id] || "",
+          submission: rows.find((row) => row.id === id)?.updated_at,
+        },
       );
       setRows((current) => current.map((row) => (row.id === id ? saved : row)));
     } catch (reason) {
@@ -215,15 +82,20 @@ export function OwnerKycReview() {
               ))}
             </p>
           </div>
-          {row.status === "pending" && (
+          {row.status === "pending" && row.files.length === 2 && (
             <div className="shipment-actions">
               <LocalizedInput
                 value={note[row.id] || ""}
                 maxLength={500}
                 placeholder="یادداشت بررسی"
-                onValueChange={(inputValue) => setNote((current) => ({ ...current, [row.id]: inputValue }))}
+                onValueChange={(inputValue) =>
+                  setNote((current) => ({ ...current, [row.id]: inputValue }))
+                }
               />
-              <button className="btn" onClick={() => void review(row.id, "approved")}>
+              <button
+                className="btn"
+                onClick={() => void review(row.id, "approved")}
+              >
                 تأیید
               </button>
               <button
@@ -247,38 +119,280 @@ export function OwnerDocuments({
   user: User;
   onChange: (user: User) => void;
 }) {
+  const [identity, setIdentity] = useState<Identity | null | undefined>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const userKycStatus = user.kyc_status;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<Page<Identity>>(
+      "owner-identity/",
+      "GET",
+      undefined,
+      controller.signal,
+    )
+      .then((page) => {
+        if (!controller.signal.aborted) setIdentity(page.results[0] ?? null);
+      })
+      .catch((reason: Error) => {
+        if (!controller.signal.aborted) setError(reason.message);
+      });
+    return () => controller.abort();
+  }, [userKycStatus]);
+
+  const approved =
+    userKycStatus === "approved" || identity?.status === "approved";
+  const pending =
+    identity?.status === "pending" &&
+    identity.files.length === 2 &&
+    Boolean(
+      user.first_name && user.last_name && user.national_id && user.postal_code,
+    );
+  const locked = approved || pending;
+  const status = approved
+    ? "approved"
+    : pending
+      ? "pending"
+      : identity?.status === "rejected"
+        ? "rejected"
+        : "missing";
+  const type = identityTypes.find(
+    (option) => option.value === identity?.id_type,
+  );
+
+  const fields: Field[] = [
+    {
+      name: "full_name",
+      label: "نام و نام خانوادگی",
+      value: fullName(user),
+      required: true,
+      maxLength: 301,
+    },
+    {
+      name: "national_id",
+      label: "کد ملی",
+      value: user.national_id,
+      required: true,
+      maxLength: 10,
+    },
+    {
+      name: "postal_code",
+      label: "کد پستی",
+      value: user.postal_code,
+      required: true,
+      maxLength: 10,
+    },
+  ];
+  const complete = Boolean(
+    user.first_name && user.last_name && user.national_id && user.postal_code,
+  );
+
+  async function saveProfile({
+    full_name,
+    ...details
+  }: Record<string, string>) {
+    onChange(
+      await api<User>("auth/me/", "PATCH", {
+        ...details,
+        ...splitFullName(full_name, user),
+      }),
+    );
+    setMessage("اطلاعات هویتی ذخیره شد.");
+  }
+
+  async function refreshUser() {
+    onChange(await api<User>("auth/me/"));
+  }
+
+  async function chooseType(idType: string) {
+    if (idType === identity?.id_type || busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      setIdentity(
+        await api<Identity>("owner-identity/", "POST", { id_type: idType }),
+      );
+      await refreshUser();
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function upload(slot: string, file: File) {
+    if (!identity) return;
+    const body = new FormData();
+    body.set("file", file);
+    body.set("slot", slot);
+    body.set("id_type", identity.id_type);
+    // Serialize the two slots so an older response cannot overwrite the newer status.
+    setBusy(true);
+    try {
+      setIdentity(
+        await api<Identity>(
+          "owner-identity/" + identity.id + "/files/",
+          "POST",
+          body,
+        ),
+      );
+      await refreshUser();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resubmit() {
+    if (!identity) return;
+    setBusy(true);
+    setError("");
+    try {
+      setIdentity(
+        await api<Identity>(
+          "owner-identity/" + identity.id + "/submit/",
+          "POST",
+          {},
+        ),
+      );
+      await refreshUser();
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <>
+    <div className="owner-documents">
       <div className="page-heading">
         <h1>پرونده و مدارک من</h1>
       </div>
-      <div className="settings-grid">
-        <section className="card form-card">
-          <h2>اطلاعات هویتی</h2>
-          <ActionForm
-            fields={[
-              {
-                name: "national_id",
-                label: "کد ملی",
-                maxLength: 10,
-                required: true,
-                value: user.national_id,
-              },
-              {
-                name: "postal_code",
-                label: "کد پستی",
-                maxLength: 10,
-                required: true,
-                value: user.postal_code,
-              },
-            ]}
-            onSubmit={async (data) => {
-              onChange(await api<User>("auth/me/", "PATCH", data));
-            }}
-          />
+      <div className="owner-documents-sections">
+        <section
+          className="card form-card"
+          aria-labelledby="owner-profile-title"
+        >
+          <div className="owner-documents-heading">
+            <span className="owner-documents-icon">
+              <IdCard size={20} aria-hidden="true" />
+            </span>
+            <h2 id="owner-profile-title">اطلاعات هویتی</h2>
+          </div>
+          {identity === undefined && userKycStatus === "pending" ? (
+            <Loading />
+          ) : locked ? (
+            <IdentityDetails
+              fields={[
+                ...fields.map((field) => ({
+                  label: field.label,
+                  value: String(field.value || ""),
+                })),
+                { label: "موبایل", value: user.phone },
+              ]}
+            />
+          ) : (
+            <ActionForm fields={fields} onSubmit={saveProfile} />
+          )}
+          {message && (
+            <p className="muted" role="status">
+              {message}
+            </p>
+          )}
         </section>
-        <OwnerKycForm user={user} onChange={onChange} />
+        <section
+          className="card form-card"
+          aria-labelledby="owner-verification-title"
+        >
+          <div className="owner-documents-heading">
+            <span className="owner-documents-icon">
+              <ShieldCheck size={20} aria-hidden="true" />
+            </span>
+            <h2 id="owner-verification-title">احراز هویت صاحب بار</h2>
+            <span className={"badge " + status} role="status">
+              <i aria-hidden="true" />
+              {labels[status]}
+            </span>
+          </div>
+          {identity === undefined && !error && <Loading />}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {identity?.note && <p className="info-note">{identity.note}</p>}
+          {identity !== undefined && !locked && (
+            <>
+              <p className={complete ? "muted" : "info-note"}>
+                {complete
+                  ? "یک مدرک و سلفی با همان مدرک را بارگذاری کنید."
+                  : "ابتدا اطلاعات هویتی را ذخیره کنید."}
+              </p>
+              {complete && (
+                <div
+                  className="owner-documents-types"
+                  role="group"
+                  aria-label="نوع مدرک"
+                >
+                  {identityTypes.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className="secondary-btn"
+                      aria-pressed={type?.value === option.value}
+                      disabled={busy}
+                      onClick={() => void chooseType(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          {type && identity && (complete || locked) && (
+            <div className="credential-grid identity-photos">
+              {["document", "selfie"].map((slot) => (
+                <IdentityPhoto
+                  key={type.value + slot}
+                  label={
+                    slot === "document"
+                      ? type.value === "birth_certificate"
+                        ? "صفحهٔ اول شناسنامه"
+                        : "روی کارت ملی"
+                      : "سلفی با " + type.label
+                  }
+                  url={identity.files.find((file) => file.slot === slot)?.url}
+                  status={status === "missing" ? undefined : labels[status]}
+                  locked={Boolean(locked)}
+                  disabled={busy}
+                  keepUploadInView
+                  onUpload={(file) => upload(slot, file)}
+                />
+              ))}
+            </div>
+          )}
+          {identity?.status === "rejected" &&
+            complete &&
+            identity.files.length === 2 && (
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() => void resubmit()}
+              >
+                ارسال دوباره برای بررسی
+              </button>
+            )}
+          {approved && (
+            <p className="info-note">
+              <Link className="text-link" href="/owner/shipments/new">
+                ثبت بار جدید
+              </Link>
+            </p>
+          )}
+        </section>
       </div>
-    </>
+    </div>
   );
 }

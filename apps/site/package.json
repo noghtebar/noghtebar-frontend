@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "predev": "node ../../scripts/prepare-site-assets.mjs",
-    "dev": "next dev --hostname 127.0.0.1 --port 3001",
+    "dev": "next dev --webpack --hostname 127.0.0.1 --port 3001",
     "prebuild": "node ../../scripts/prepare-site-assets.mjs",
     "build": "next build",
     "postbuild": "node ../../scripts/prepare-standalone.mjs",

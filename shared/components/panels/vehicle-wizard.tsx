@@ -1,8 +1,9 @@
 "use client";
 import { toPersianDigits } from "@/lib/digits";
 import { LocalizedInput } from "@/components/input-normalizer";
-import { useState } from "react";
-import IranPlate from "./iran-plate";
+import { Pencil } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import IranPlate, { PlatePreview } from "./iran-plate";
 import {
   TRAILER_TYPES,
   TRACTOR_TYPES,
@@ -11,6 +12,14 @@ import {
   tractorLabel,
   trailerLabel,
 } from "@/lib/vehicle-config";
+
+type VehicleDraft = {
+  tractor: string;
+  trailer: string;
+  plate: string;
+  smart: string;
+  specs: Record<string, string>;
+};
 
 function coarseKind(tractor: string, trailer: string) {
   if (trailer === "refrigerated") return "refrigerated";
@@ -29,7 +38,9 @@ function capacityOf(tractor: string, specs: Record<string, string>) {
 export default function VehicleWizard({
   initial,
   onSubmit,
+  identityLicense,
 }: {
+  identityLicense?: string;
   initial?: {
     tractor_type?: string;
     trailer_type?: string;
@@ -50,31 +61,118 @@ export default function VehicleWizard({
     specs: Record<string, string>;
   }) => Promise<void>;
 }) {
+  const smartHelpId = useId();
   const [step, setStep] = useState(0);
   const [tractor, setTractor] = useState(initial?.tractor_type || "");
   const [trailer, setTrailer] = useState(initial?.trailer_type || "");
   const [plate, setPlate] = useState(initial?.plate || "");
   const [smart, setSmart] = useState(initial?.smart_card_number || "");
-  const [license, setLicense] = useState(initial?.license_number || "");
-  const [specs, setSpecs] = useState<Record<string, string>>(initial?.specs || {});
+  const license = identityLicense || initial?.license_number || "";
+  const [specs, setSpecs] = useState<Record<string, string>>(
+    initial?.specs || {},
+  );
+  const [edit, setEdit] = useState<{
+    field: string;
+    original: VehicleDraft;
+  } | null>(null);
+  const wizard = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const fields = getVehicleFields(tractor, trailer);
   const trailers =
-    (TRAILER_TYPES as Record<string, { value: string; label: string }[]>)[tractor] ||
-    [];
+    (TRAILER_TYPES as Record<string, { value: string; label: string }[]>)[
+      tractor
+    ] || [];
+
+  useEffect(() => {
+    const container = wizard.current;
+    if (!container) return;
+    const fieldName = step === 3 ? returnFocus.current : edit?.field;
+    const attribute = step === 3 ? "data-review-field" : "data-vehicle-field";
+    const field = fieldName
+      ? container.querySelector<HTMLElement>(
+          "[" + attribute + '="' + CSS.escape(fieldName) + '"]',
+        )
+      : null;
+    if (step === 3) returnFocus.current = null;
+    if (!field) return;
+    const target = field.matches("button, input, select")
+      ? field
+      : field.querySelector<HTMLElement>("input, select, button");
+    target?.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [edit, step]);
+
+  function startEdit(field: string) {
+    setEdit({ field, original: { tractor, trailer, plate, smart, specs } });
+    setError("");
+    setStep(field === "tractor" ? 0 : field === "trailer" ? 1 : 2);
+  }
+
+  function returnToReview() {
+    returnFocus.current = edit?.field ?? null;
+    setEdit(null);
+    setError("");
+    setStep(3);
+  }
+
+  function cancelEdit() {
+    if (!edit) return;
+    const original = edit.original;
+    setTractor(original.tractor);
+    setTrailer(original.trailer);
+    setPlate(original.plate);
+    setSmart(original.smart);
+    setSpecs(original.specs);
+    returnToReview();
+  }
+
+  function chooseTractor(value: string) {
+    if (value === tractor && edit) {
+      returnToReview();
+      return;
+    }
+    if (value !== tractor) {
+      setTractor(value);
+      setTrailer("");
+      setSpecs({});
+    }
+    setStep(1);
+  }
+
+  function chooseTrailer(value: string) {
+    const nextFields = getVehicleFields(tractor, value);
+    const nextSpecs = Object.fromEntries(
+      nextFields
+        .filter((field) =>
+          field.options.some((option) => option.value === specs[field.key]),
+        )
+        .map((field) => [field.key, specs[field.key]]),
+    );
+    setTrailer(value);
+    setSpecs(nextSpecs);
+    if (edit && nextFields.every((field) => nextSpecs[field.key])) {
+      returnToReview();
+      return;
+    }
+    setStep(2);
+  }
+
+  function validationMessage() {
+    if (!tractor || !trailer) return "اول نوع کشنده و گاری را انتخاب کنید.";
+    if (!/^\d{2} \S+ \d{3} ایران \d{2}$/.test(plate))
+      return "پلاک خودرو را کامل وارد کنید.";
+    if (!/^\d{7}$/.test(smart)) return "شماره هوشمند باید دقیقاً ۷ رقم باشد.";
+    if (fields.some((field) => !specs[field.key]))
+      return "همه مشخصات نمایش‌داده‌شده را انتخاب کنید.";
+    return "";
+  }
 
   async function save() {
-    if (!/^\d{2} \S+ \d{3} ایران \d{2}$/.test(plate)) {
-      setError("پلاک خودرو را کامل وارد کنید.");
-      return;
-    }
-    if (smart && !/^\d{7}$/.test(smart)) {
-      setError("شماره هوشمند باید دقیقاً ۷ رقم باشد.");
-      return;
-    }
-    if (!/^\d{10}$/.test(license)) {
-      setError("شماره گواهینامه باید دقیقاً ۱۰ رقم باشد.");
+    const problem = validationMessage();
+    if (problem || !/^\d{10}$/.test(license)) {
+      setError(problem || "شماره گواهینامه باید دقیقاً ۱۰ رقم باشد.");
       return;
     }
     setBusy(true);
@@ -99,23 +197,36 @@ export default function VehicleWizard({
   }
 
   return (
-    <div className="vehicle-wizard">
-      <p className="muted">
-        مرحله {toPersianDigits(step + 1)} از ۴ · {["نوع کشنده", "نوع گاری", "مشخصات", "بازبینی"][step]}
-      </p>
+    <div className="vehicle-wizard" ref={wizard}>
+      <div className="vehicle-wizard-progress">
+        <div>
+          <h3>
+            {
+              ["نوع کشنده", "نوع گاری", "پلاک و مشخصات", "بازبینی اطلاعات"][
+                step
+              ]
+            }
+          </h3>
+          <span className="muted">مرحلهٔ {toPersianDigits(step + 1)} از ۴</span>
+        </div>
+        <progress
+          aria-label="پیشرفت ثبت اطلاعات خودرو"
+          max={4}
+          value={step + 1}
+        />
+      </div>
       {step === 0 && (
-        <div className="option-grid">
+        <div className="vehicle-options">
           {TRACTOR_TYPES.map((item) => (
             <button
               type="button"
               key={item.value}
               className={tractor === item.value ? "btn" : "secondary-btn"}
-              onClick={() => {
-                setTractor(item.value);
-                setTrailer("");
-                setSpecs({});
-                setStep(1);
-              }}
+              aria-pressed={tractor === item.value}
+              data-vehicle-field={
+                tractor === item.value ? "tractor" : undefined
+              }
+              onClick={() => chooseTractor(item.value)}
             >
               {item.label}
             </button>
@@ -123,17 +234,17 @@ export default function VehicleWizard({
         </div>
       )}
       {step === 1 && (
-        <div className="option-grid">
+        <div className="vehicle-options">
           {trailers.map((item) => (
             <button
               type="button"
               key={item.value}
               className={trailer === item.value ? "btn" : "secondary-btn"}
-              onClick={() => {
-                setTrailer(item.value);
-                setSpecs({});
-                setStep(2);
-              }}
+              aria-pressed={trailer === item.value}
+              data-vehicle-field={
+                trailer === item.value ? "trailer" : undefined
+              }
+              onClick={() => chooseTrailer(item.value)}
             >
               {item.label}
             </button>
@@ -141,116 +252,153 @@ export default function VehicleWizard({
         </div>
       )}
       {step === 2 && (
-        <div className="stack">
-          <label>
-            پلاک
-            <IranPlate value={plate} onChange={setPlate} />
-          </label>
-          <label>
-            شماره هوشمند (۷ رقم)
-            <LocalizedInput
-              value={smart}
-              inputMode="numeric"
-              maxLength={7}
-              dir="ltr"
-              placeholder="مثال: ۴۱۲۱۳۹۴"
-              onValueChange={(inputValue) => setSmart(inputValue.replace(/\D/g, "").slice(0, 7))}
-            />
-          </label>
-          <p className="info-note">
-            شماره هوشمند خودرو باید با شماره پلاک شما تطابق داشته باشد.
-          </p>
-          <label>
-            شماره گواهینامه (۱۰ رقم)
-            <LocalizedInput
-              value={license}
-              inputMode="numeric"
-              maxLength={10}
-              dir="ltr"
-              onValueChange={(inputValue) => setLicense(inputValue.replace(/\D/g, "").slice(0, 10))}
-            />
-          </label>
-          {fields.map((field) => (
-            <label key={field.key}>
-              {field.title}
-              <select
-                value={specs[field.key] || ""}
-                onChange={(e) => setSpecs({ ...specs, [field.key]: e.target.value })}
-              >
-                <option value="">یک گزینه را انتخاب کنید</option>
-                {field.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+        <div className="vehicle-fields">
+          <div className="vehicle-identifiers">
+            <fieldset
+              className="vehicle-plate-field"
+              data-vehicle-field="plate"
+            >
+              <legend>پلاک خودرو</legend>
+              <IranPlate value={plate} onChange={setPlate} />
+            </fieldset>
+            <label className="vehicle-smart-field">
+              شماره هوشمند
+              <LocalizedInput
+                value={smart}
+                inputMode="numeric"
+                maxLength={7}
+                dir="ltr"
+                placeholder="مثال: ۴۱۲۱۳۹۴"
+                aria-describedby={smartHelpId}
+                data-vehicle-field="smart"
+                onValueChange={(inputValue) =>
+                  setSmart(inputValue.replace(/\D/g, "").slice(0, 7))
+                }
+              />
             </label>
-          ))}
+            <p className="info-note" id={smartHelpId}>
+              شماره هوشمند خودرو باید با شماره پلاک شما تطابق داشته باشد.
+            </p>
+          </div>
+          {fields.length > 0 && (
+            <fieldset className="vehicle-specifications">
+              <legend>مشخصات اتاق و بارگیر</legend>
+              <div className="form-grid">
+                {fields.map((field) => (
+                  <label key={field.key}>
+                    {field.title}
+                    <select
+                      data-vehicle-field={field.key}
+                      value={specs[field.key] || ""}
+                      onChange={(event) =>
+                        setSpecs({ ...specs, [field.key]: event.target.value })
+                      }
+                    >
+                      <option value="">یک گزینه را انتخاب کنید</option>
+                      {field.options.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
         </div>
       )}
       {step === 3 && (
-        <dl className="detail-grid">
-          <div>
-            <dt>نوع کشنده</dt>
-            <dd>{tractorLabel(tractor)}</dd>
-          </div>
-          <div>
-            <dt>نوع گاری</dt>
-            <dd>{trailerLabel(tractor, trailer)}</dd>
-          </div>
-          <div>
-            <dt>پلاک</dt>
-            <dd dir="ltr">{plate || "انتخاب نشده"}</dd>
-          </div>
-          <div>
-            <dt>شماره هوشمند</dt>
-            <dd dir="ltr">{smart || "ثبت نشده"}</dd>
-          </div>
-          {describeVehicle(tractor, trailer, specs).fields.map((field) => (
-            <div key={field.key}>
-              <dt>{field.title}</dt>
-              <dd>{field.value}</dd>
-            </div>
+        <div className="vehicle-review-fields">
+          {[
+            {
+              key: "tractor",
+              label: "نوع کشنده",
+              value: tractorLabel(tractor),
+            },
+            {
+              key: "trailer",
+              label: "نوع گاری",
+              value: trailerLabel(tractor, trailer),
+            },
+            {
+              key: "plate",
+              label: "پلاک",
+              value: <PlatePreview value={plate} />,
+            },
+            {
+              key: "smart",
+              label: "شماره هوشمند",
+              value: <bdi dir="ltr">{toPersianDigits(smart)}</bdi>,
+            },
+            ...describeVehicle(tractor, trailer, specs).fields.map((field) => ({
+              key: field.key,
+              label: field.title,
+              value: field.value,
+            })),
+          ].map(({ key, label, value }) => (
+            <button
+              key={key}
+              type="button"
+              className="vehicle-review-field"
+              aria-label={"ویرایش " + label}
+              data-review-field={key}
+              disabled={busy}
+              onClick={() => startEdit(key)}
+            >
+              <span className="muted">{label}</span>
+              <span>{value}</span>
+              <Pencil size={15} aria-hidden="true" />
+            </button>
           ))}
-        </dl>
+        </div>
       )}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <div className="wizard-actions">
-        {step > 0 && (
-          <button type="button" className="secondary-btn" onClick={() => setStep(step - 1)}>
-            مرحله قبل
-          </button>
-        )}
-        {step === 2 && (
+      {(step > 0 || edit) && (
+        <div className="wizard-actions">
           <button
             type="button"
-            className="btn"
+            className="secondary-btn"
+            disabled={busy}
             onClick={() => {
-              if (fields.some((field) => !specs[field.key])) {
-                setError("همه مشخصات نمایش‌داده‌شده را انتخاب کنید.");
-                return;
+              if (edit) cancelEdit();
+              else {
+                setError("");
+                setStep(step - 1);
               }
-              if (!tractor || !trailer) {
-                setError("اول نوع کشنده و گاری را انتخاب کنید.");
-                return;
-              }
-              setError("");
-              setStep(3);
             }}
           >
-            بازبینی
+            {edit ? "انصراف از ویرایش" : "مرحله قبل"}
           </button>
-        )}
-        {step === 3 && (
-          <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
-            {busy ? "در حال ثبت..." : "تأیید و ذخیره خودرو"}
-          </button>
-        )}
-      </div>
+          {step === 2 && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                const problem = validationMessage();
+                if (problem) setError(problem);
+                else returnToReview();
+              }}
+            >
+              {edit ? "ذخیره و بازگشت به بازبینی" : "بازبینی"}
+            </button>
+          )}
+          {step === 3 && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void save()}
+            >
+              {busy ? "در حال ثبت..." : "تأیید و ذخیره خودرو"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

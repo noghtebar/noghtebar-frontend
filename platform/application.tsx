@@ -44,6 +44,13 @@ function Application({ panel }: { panel: Panel }) {
         </a>
       </main>
     );
+  if (panel === "driver" && section === "market")
+    return (
+      <Navigate
+        to={"/driver/shipments" + (detailId ? "/" + detailId : "") + location.search}
+        replace
+      />
+    );
   if (section === "app") return <PanelEntry panel={panel} />;
   return <Workspace role={panel} section={section} detailId={detailId} />;
 }

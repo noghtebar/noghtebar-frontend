@@ -8,7 +8,7 @@ test.use({
 });
 
 const ownerMessage =
-  "برای ثبت بار، کد ملی و کد پستی معتبر را در «پرونده و مدارک من» تکمیل کنید.";
+  "برای ثبت بار، پروفایل خود را در «پرونده و مدارک من» تکمیل کنید.";
 const driverMessage =
   "برای قبول بار، ابتدا «پرونده و مدارک من» را تکمیل کنید و منتظر تأیید مدارک بمانید.";
 const offer = {
@@ -66,6 +66,7 @@ async function setup(page: Page, role: "driver" | "owner") {
           recent: [],
           notifications: 0,
           open_tickets: 0,
+          driver: role === "driver" ? { offered: 1, active: 1, history: 1 } : null,
         },
       });
     }
@@ -75,6 +76,21 @@ async function setup(page: Page, role: "driver" | "owner") {
         status: 403,
         json: { code: "driver_documents_required", detail: driverMessage },
       });
+    }
+    const active = { ...offer, id: 26, title: "سفر فعال تهران", driver: 1, status: "assigned" };
+    const history = { ...offer, id: 27, title: "سفر لغوشده قزوین", driver: 1, status: "cancelled", cancel_reason: "لغو توسط عملیات" };
+    if (url.pathname === "/api/shipments/25/") return route.fulfill({ json: offer });
+    if (url.pathname === "/api/shipments/27/") return route.fulfill({ json: history });
+    if (url.pathname === "/api/shipments/route-search/") {
+      return route.fulfill({ json: url.searchParams.get("destination") ? [offer] : [] });
+    }
+    if (url.pathname === "/api/shipments/nearby/") {
+      return route.fulfill({ json: [{ ...offer, distance_km: Number(url.searchParams.get("band")) / 2 }] });
+    }
+    if (url.pathname === "/api/shipments/" && role === "driver") {
+      const shipment = url.searchParams.get("tab") === "active" ? active
+        : url.searchParams.get("tab") === "history" ? history : null;
+      if (shipment) return route.fulfill({ json: { ...empty, count: 1, results: [shipment] } });
     }
     if (
       url.pathname === "/api/shipments/" &&
@@ -124,19 +140,66 @@ test("phone-only owner can open account sections but new freight requires docume
   await expect(page.getByRole("textbox", { name: /کد ملی/ })).toBeVisible();
 });
 
-test("phone-only driver sees the market and gets the documents message when accepting freight", async ({
+test("phone-only driver sees shipments and gets the documents message when accepting freight", async ({
   page,
 }) => {
   const menu = await setup(page, "driver");
-  await menu.getByRole("link", { name: "بازار بار", exact: true }).click();
-  await expect(page).toHaveURL(roleOrigin("driver") + "/driver/market");
-  await expect(page.getByText(offer.title)).toBeVisible();
+  await expect(menu.getByRole("link", { name: "بازار بار", exact: true })).toHaveCount(0);
+  await menu.getByRole("link", { name: "محموله‌ها", exact: true }).click();
+  await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments");
+  await page.getByRole("link", { name: new RegExp(offer.title) }).click();
+  await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments/25");
+  await expect(page.getByRole("heading", { name: offer.title })).toBeVisible();
+  await expect(page.getByText("آدرس دقیق پس از صدور بارنامه نمایش داده می‌شود.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "اسناد و پیوست‌ها" })).toHaveCount(0);
   await page.getByRole("button", { name: "قبول مأموریت", exact: true }).click();
   const notice = page.getByRole("alert").filter({ hasText: driverMessage });
   await expect(notice).toBeVisible();
   await expect(
     notice.getByRole("link", { name: "پرونده و مدارک من" }),
   ).toHaveAttribute("href", "/driver/onboarding");
-  await expect(page).toHaveURL(roleOrigin("driver") + "/driver/market");
+  await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments/25");
   await expect(page.getByText(offer.title)).toBeVisible();
+});
+
+test("driver shipments tabs, searches and old links work on a compact screen", async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await context.grantPermissions(["geolocation"], { origin: roleOrigin("driver") });
+  await context.setGeolocation({ latitude: 35.7, longitude: 51.4 });
+  await setup(page, "driver");
+  const sections = page.getByRole("navigation", { name: "دسته‌های محموله" });
+
+  await page.goto(roleOrigin("driver") + "/driver/market");
+  await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments");
+  await expect(sections.getByRole("link", { name: "پیشنهادها ۱" })).toHaveAttribute("aria-current", "page");
+
+  await page.getByRole("button", { name: "جست‌وجوی دستی" }).click();
+  await expect(page.getByRole("heading", { name: "مبدأ یا مقصد را وارد کنید" })).toBeVisible();
+  await expect(page.getByText(offer.title)).toHaveCount(0);
+  await page.getByRole("combobox", { name: "مبدأ" }).fill("تهران");
+  await expect(page.getByRole("heading", { name: "باری در این مسیر پیدا نشد" })).toBeVisible();
+  await page.getByRole("combobox", { name: "مقصد" }).fill("قزوین");
+  await expect(page.getByText(offer.title)).toBeVisible();
+
+  await page.getByRole("button", { name: "بارهای اطراف من" }).click();
+  await page.getByRole("button", { name: "فعال‌سازی موقعیت مکانی" }).click();
+  await expect(page.getByText("۲۵ کیلومتر تا مبدأ")).toBeVisible();
+  await page.getByRole("button", { name: "۱۰۰ کیلومتر", exact: true }).click();
+  await expect(page.getByText("۵۰ کیلومتر تا مبدأ")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+  await sections.getByRole("link", { name: "فعال ۱", exact: true }).click();
+  await expect(page).toHaveURL(/shipments\?tab=active$/);
+  await expect(page.getByText("سفر فعال تهران")).toBeVisible();
+  await expect(page.getByRole("button", { name: "بارهای اطراف من" })).toHaveCount(0);
+  await sections.getByRole("link", { name: "سوابق ۱", exact: true }).click();
+  await page.getByRole("link", { name: /سفر لغوشده قزوین/ }).click();
+  await expect(page).toHaveURL(/shipments\/27\?tab=history$/);
+  await expect(page.getByText("لغو توسط عملیات")).toBeVisible();
+  await page.getByRole("link", { name: "بازگشت به فهرست" }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(/shipments\?tab=history$/);
+
+  await page.goto(roleOrigin("driver") + "/driver/market/25");
+  await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments/25");
+  await expect(page.getByRole("heading", { name: offer.title })).toBeVisible();
 });

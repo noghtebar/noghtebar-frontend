@@ -156,7 +156,7 @@ export default function DriverTrip({
       {shipment.status === "near_destination" && (
         <div className="pod-box">
           <h3>تحویل بار</h3>
-          <p>حداقل ۳ عکس از پلمب و بار، سپس کد چهار رقمی گیرنده.</p>
+          <p>حداقل ۳ عکس از پلمب و بار، سپس کد تحویل گیرنده.</p>
           <label className="secondary-btn upload-btn">
             افزودن عکس ({photos} از ۳)
             <input

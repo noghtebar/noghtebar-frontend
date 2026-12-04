@@ -531,11 +531,6 @@
   .workspace .request-form-card {
     padding-inline: 12px;
   }
-  .workspace .demo-banner {
-    font-size: 11px;
-    padding: 7px 10px;
-    margin-bottom: 12px;
-  }
   .workspace .pwa-toolbar {
     gap: 0 10px;
     padding: 2px 9px;

@@ -2,6 +2,7 @@
 import { toPersianDigits } from "@/lib/digits";
 import { LocalizedTextarea, LocalizedInput } from "@/components/input-normalizer";
 import PersianDate from "./persian-date";
+import SuggestedInput from "./suggested-input";
 import SavedAddressPicker from "./saved-address-picker";
 import cargoTypes from "../data/cargo-types.json";
 import {
@@ -41,6 +42,18 @@ export function Fields({ fields }: { fields: Field[] }) {
             required={f.required}
             includeTime={f.type === "datetime-local"}
           />
+        ) : f.suggestions ? (
+          <SuggestedInput
+            key={f.name}
+            className={f.full ? "full" : undefined}
+            name={f.name}
+            label={f.label}
+            options={f.suggestions}
+            defaultValue={String(f.value ?? "")}
+            required={f.required}
+            maxLength={f.maxLength || 140}
+            placeholder={f.placeholder}
+          />
         ) : (
           <label className={f.full ? "full" : ""} key={f.name}>
             {f.label}
@@ -74,7 +87,6 @@ export function Fields({ fields }: { fields: Field[] }) {
                 required={f.required}
                 min={f.min}
                 max={f.max}
-                list={f.suggestions ? f.name + "-list" : undefined}
                 maxLength={f.maxLength || 140}
                 step={
                   f.type === "number"
@@ -95,13 +107,6 @@ export function Fields({ fields }: { fields: Field[] }) {
                   f.type === "tel" ? "[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}" : undefined
                 }
               />
-            )}
-            {f.suggestions && (
-              <datalist id={f.name + "-list"}>
-                {f.suggestions.map((item) => (
-                  <option key={item} value={item} />
-                ))}
-              </datalist>
             )}
           </label>
         ),

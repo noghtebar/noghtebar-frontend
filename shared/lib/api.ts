@@ -16,6 +16,7 @@ export type User = {
   capabilities: string[];
   avatar_url?: string;
   kyc_status?: string;
+  driver_onboarding_status?: string;
   owner_shipment_block?: string;
   vehicle?: {
     kind: string;

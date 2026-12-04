@@ -102,7 +102,7 @@ export default function Security() {
             fields={[
               {
                 name: "code",
-                label: "کد ۶ رقمی برنامه",
+                label: "کد برنامهٔ رمزساز",
                 required: true,
                 maxLength: 6,
                 full: true,

@@ -262,14 +262,14 @@ export default function Overview({
               (role === "owner"
                 ? "/shipments/new"
                 : role === "driver"
-                  ? "/market"
+                  ? "/shipments"
                   : "/" + nextSection)
             }
           >
             {role === "owner"
               ? "ثبت درخواست حمل"
               : role === "driver"
-                ? "مشاهده بازار بار"
+                ? "مشاهده محموله‌ها"
                 : canDispatch
                   ? "بررسی محموله‌ها"
                   : "ورود به بخش کاری"}

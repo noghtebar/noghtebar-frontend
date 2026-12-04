@@ -2,27 +2,146 @@
 import { toPersianDigits } from "@/lib/digits";
 import Security from "./security";
 import ThemeToggle from "../theme-toggle";
-import { api, roles, vehicles, type Role, type User } from "@/lib/api";
-import type { Vehicle } from "@/lib/workspace-types";
-import type { Dispatch, SetStateAction } from "react";
+import { api, roles, type Role, type User } from "@/lib/api";
+import { useState, type Dispatch, type SetStateAction } from "react";
+import { Camera, UserRound } from "lucide-react";
 import { ActionForm } from "../forms";
-import Link from "@/lib/navigation";
 import { PageTitle } from "./shared";
 export default function Account({
   user,
   role,
-  vehicle,
-  setVehicle,
   setUser,
   setToast,
 }: {
   user: User;
   role: Role;
-  vehicle: Vehicle | null;
-  setVehicle: Dispatch<SetStateAction<Vehicle | null>>;
   setUser: Dispatch<SetStateAction<User | null>>;
   setToast: Dispatch<SetStateAction<string>>;
 }) {
+  const [savingPhoto, setSavingPhoto] = useState(false);
+
+  async function updatePhoto(file?: File) {
+    setSavingPhoto(true);
+    try {
+      const body = file ? new FormData() : undefined;
+      if (file) body?.set("file", file);
+      if (role === "driver") {
+        const saved = await api<{ user: User }>(
+          "onboarding/avatar/",
+          file ? "POST" : "DELETE",
+          body,
+        );
+        setUser(saved.user);
+      } else if (body) {
+        setUser(await api<User>("auth/avatar/", "POST", body));
+      }
+      setToast(file ? "تصویر پروفایل ذخیره شد." : "تصویر پروفایل حذف شد.");
+    } catch (reason) {
+      setToast((reason as Error).message);
+    } finally {
+      setSavingPhoto(false);
+    }
+  }
+
+  const personal = role === "owner" || role === "driver";
+  const avatarPicker = (
+    <label
+      className={
+        personal ? "secondary-btn upload-btn account-photo-picker" : "text-link"
+      }
+    >
+      {personal && <Camera size={19} aria-hidden="true" />}
+      {savingPhoto
+        ? "در حال ذخیره…"
+        : personal
+          ? "تغییر عکس پروفایل"
+          : "تصویر پروفایل"}
+      <input
+        className="sr-only"
+        type="file"
+        accept=".jpg,.jpeg,.png"
+        disabled={savingPhoto}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void updatePhoto(file);
+        }}
+      />
+    </label>
+  );
+  if (personal) {
+    const review =
+      role === "owner" ? user.kyc_status : user.driver_onboarding_status;
+    const approved = review === "approved" || (!review && user.verified);
+    const inReview = review === "pending" || review === "submitted";
+    const status = approved
+      ? "approved"
+      : inReview
+        ? "pending"
+        : review === "rejected"
+          ? "rejected"
+          : "missing";
+    const labels = {
+      approved: "احراز هویت تأیید شد",
+      pending: "در انتظار بررسی",
+      rejected: "نیازمند اصلاح",
+      missing: "احراز هویت تکمیل نشده",
+    };
+    return (
+      <div className="personal-account">
+        <PageTitle title="حساب کاربری" />
+        <section
+          className="card form-card personal-account-card"
+          aria-label="اطلاعات شخصی"
+        >
+          <div className="personal-account-heading">
+            {user.avatar_url ? (
+              <img
+                className="personal-account-avatar"
+                src={user.avatar_url}
+                alt=""
+              />
+            ) : (
+              <span className="personal-account-avatar" aria-hidden="true">
+                {user.first_name?.[0] || <UserRound size={34} />}
+              </span>
+            )}
+            <div>
+              <p className="personal-account-role">{roles[role]}</p>
+              <h2>{user.name || "اطلاعات شخصی"}</h2>
+              <span className={"personal-account-status " + status}>
+                {labels[status]}
+              </span>
+            </div>
+          </div>
+          <dl className="personal-account-details">
+            <div>
+              <dt>شماره موبایل</dt>
+              <dd>
+                <bdi dir="ltr">
+                  {user.phone ? toPersianDigits(user.phone) : "—"}
+                </bdi>
+              </dd>
+            </div>
+          </dl>
+          <div className="personal-account-actions">
+            {avatarPicker}
+            {role === "driver" && user.avatar_url && (
+              <button
+                type="button"
+                className="text-link"
+                disabled={savingPhoto}
+                onClick={() => void updatePhoto()}
+              >
+                حذف عکس
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <>
       <PageTitle title="حساب کاربری" />
@@ -37,14 +156,16 @@ export default function Account({
             <ThemeToggle />
           </div>
         </section>
-        {!["owner", "driver"].includes(role) && <Security />}
+        <Security />
         <section className="card form-card">
           <h2>اطلاعات شخصی</h2>
           <div className="profile-summary">
             {user.avatar_url ? (
               <img className="avatar large" src={user.avatar_url} alt="" />
             ) : (
-              <span className="avatar large">{user.first_name?.[0] || "م"}</span>
+              <span className="avatar large">
+                {user.first_name?.[0] || "م"}
+              </span>
             )}
             <div>
               <b>{user.name || user.username}</b>
@@ -52,68 +173,7 @@ export default function Account({
                 {roles[role]} ·{" "}
                 {user.verified ? "احراز شده" : "در انتظار احراز"}
               </p>
-              {(role === "owner" || role === "driver") && <p>موبایل: {toPersianDigits(user.phone ?? "")}</p>}
-              {role !== "driver" && (
-                <label className="text-link">
-                  تصویر پروفایل
-                  <input
-                    className="sr-only"
-                    type="file"
-                    accept=".jpg,.jpeg,.png"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (!file) return;
-                      const data = new FormData();
-                      data.set("file", file);
-                      void api<User>("auth/avatar/", "POST", data)
-                        .then(setUser)
-                        .then(() => setToast("تصویر پروفایل ذخیره شد."))
-                        .catch((reason) => setToast((reason as Error).message));
-                    }}
-                  />
-                </label>
-              )}
-              {role === "driver" && (
-                <>
-                  <label className="secondary-btn upload-btn">
-                    عکس پروفایل
-                    <input
-                      className="sr-only"
-                      type="file"
-                      accept=".jpg,.jpeg,.png"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const body = new FormData();
-                        body.set("file", file);
-                        const saved = await api<{ user: User }>(
-                          "onboarding/avatar/",
-                          "POST",
-                          body,
-                        );
-                        setUser(saved.user);
-                        setToast("عکس پروفایل ذخیره شد.");
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  {user.avatar_url && (
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={async () => {
-                        const saved = await api<{ user: User }>(
-                          "onboarding/avatar/",
-                          "DELETE",
-                        );
-                        setUser(saved.user);
-                      }}
-                    >
-                      حذف عکس
-                    </button>
-                  )}
-                </>
-              )}
+              {avatarPicker}
             </div>
           </div>
           <ActionForm
@@ -130,17 +190,13 @@ export default function Account({
                 value: user.last_name,
                 required: true,
               },
-              ...(["owner", "driver"].includes(role)
-                ? []
-                : [
-                    {
-                      name: "phone",
-                      label: "موبایل",
-                      type: "tel",
-                      value: user.phone,
-                      required: true,
-                    },
-                  ]),
+              {
+                name: "phone",
+                label: "موبایل",
+                type: "tel",
+                value: user.phone,
+                required: true,
+              },
               {
                 name: "email",
                 label: "ایمیل",
@@ -158,16 +214,8 @@ export default function Account({
               setUser(await api("auth/me/", "PATCH", d));
               setToast("اطلاعات حساب ذخیره شد.");
             }}
-            />
+          />
         </section>
-        {role === "owner" && (
-          <section className="card form-card">
-            <Link className="secondary-btn" href="/owner/documents">
-              پرونده و مدارک من
-            </Link>
-          </section>
-        )}
-        {!["owner", "driver"].includes(role) && (
         <section className="card form-card">
           <h2>تغییر رمز عبور</h2>
           <p className="muted">از رمز طولانی و غیرتکراری استفاده کنید.</p>
@@ -195,77 +243,6 @@ export default function Account({
             }}
           />
         </section>
-        )}
-        {role === "driver" && (
-          <section className="card form-card full">
-            <h2>خودرو و آمادگی حمل</h2>
-            {vehicle?.tractor_type && (
-              <p className="muted">
-                ناوگان ثبت‌شده: {vehicle.tractor_type}
-                {vehicle.trailer_type ? " / " + vehicle.trailer_type : ""}
-                {vehicle.smart_card_number
-                  ? " · هوشمند " + toPersianDigits(vehicle.smart_card_number)
-                  : ""}
-                . تغییر نوع کشنده از پرونده همکاری انجام می‌شود.
-              </p>
-            )}
-            <ActionForm
-              fields={[
-                {
-                  name: "kind",
-                  label: "نوع خودرو",
-                  value: vehicle?.kind,
-                  options: Object.entries(vehicles).map(([value, label]) => ({
-                    value,
-                    label,
-                  })),
-                  required: true,
-                },
-                {
-                  name: "plate",
-                  label: "شماره پلاک",
-                  value: vehicle?.plate,
-                  required: true,
-                  maxLength: 25,
-                },
-                {
-                  name: "capacity",
-                  label: "ظرفیت (تن)",
-                  type: "number",
-                  min: 0.1,
-                  value: vehicle?.capacity,
-                  required: true,
-                },
-                {
-                  name: "license_number",
-                  label: "شماره گواهینامه",
-                  value: vehicle?.license_number,
-                  required: true,
-                  maxLength: 40,
-                },
-                {
-                  name: "available",
-                  label: "آمادگی حمل",
-                  value: String(vehicle?.available ?? true),
-                  required: true,
-                  options: [
-                    { value: "true", label: "آماده دریافت بار" },
-                    { value: "false", label: "فعلاً در دسترس نیستم" },
-                  ],
-                },
-              ]}
-              onSubmit={async (d) => {
-                setVehicle(
-                  await api("vehicle/", "PUT", {
-                    ...d,
-                    available: d.available === "true",
-                  }),
-                );
-                setToast("اطلاعات خودرو ذخیره شد.");
-              }}
-            />
-          </section>
-        )}
       </div>
     </>
   );

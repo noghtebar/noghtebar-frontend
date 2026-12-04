@@ -1,4 +1,5 @@
 "use client";
+import SuggestedInput from "./suggested-input";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import cargoTypes from "../data/cargo-types.json";
@@ -386,21 +387,15 @@ export default function OwnerShipmentWizard({
               onValueChange={(inputValue) => patch({ title: inputValue })}
             />
           </label>
-          <label className="full">
-            نوع کالا *
-            <LocalizedInput
-              value={draft.cargo_type}
-              maxLength={80}
-              list="cargo-type-list"
-              onValueChange={(inputValue) => patch({ cargo_type: inputValue })}
-            />
-            <datalist id="cargo-type-list">
-              {cargoMatches.map((name) => (
-                <option value={name} key={name} />
-              ))}
-              <option value="سایر" />
-            </datalist>
-          </label>
+          <SuggestedInput
+            className="full"
+            label="نوع کالا"
+            required
+            value={draft.cargo_type}
+            maxLength={80}
+            options={[...cargoMatches, "سایر"]}
+            onValueChange={(inputValue) => patch({ cargo_type: inputValue })}
+          />
           {draft.cargo_type.trim() === "سایر" && (
             <label className="full">
               توضیح نوع کالا *

@@ -8,6 +8,7 @@ import Link from "@/lib/navigation";
 import { useRouter, useSearchParams } from "@/lib/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Brand } from "./ui";
+import SupportContact from "./support-contact";
 
 const phoneRoles: Role[] = ["owner", "driver", "inspector"];
 const demoPhones: Partial<Record<Role, string>> = {
@@ -40,7 +41,17 @@ export default function Auth({
     [phone, setPhone] = useState(""),
     [remember, setRemember] = useState(true);
   const phoneLogin = phoneRoles.includes(role);
-  const publicPanel = role === "owner" || role === "driver";
+  const rememberDevice = (
+    <label className="check-line">
+      <input
+        type="checkbox"
+        checked={remember}
+        disabled={busy}
+        onChange={(event) => setRemember(event.target.checked)}
+      />
+      منو در این دستگاه به خاطر بسپار
+    </label>
+  );
   useEffect(() => {
     api<{ demo_enabled: boolean }>("auth/csrf/")
       .then((r) => setDemo(r.demo_enabled))
@@ -65,7 +76,11 @@ export default function Auth({
     setError("");
     try {
       const values = Object.fromEntries(new FormData(e.currentTarget));
-      const user = await api<User>("auth/login/", "POST", { ...values, role });
+      const user = await api<User>("auth/login/", "POST", {
+        ...values,
+        role,
+        remember,
+      });
       enter(user);
     } catch (reason) {
       setError((reason as Error).message);
@@ -184,6 +199,7 @@ export default function Auth({
                   />
                 </label>
               )}
+              {!sent && rememberDevice}
               {demoCode && (
                 <p className="demo-note">
                   کد آزمایشی: <code>{toPersianDigits(demoCode)}</code>
@@ -193,16 +209,6 @@ export default function Auth({
                 <p className="error" role="alert">
                   {error}
                 </p>
-              )}
-              {!publicPanel && (
-                <label className="check-line">
-                  <input
-                    type="checkbox"
-                    checked={remember}
-                    onChange={(event) => setRemember(event.target.checked)}
-                  />
-                  مرا روی این دستگاه به خاطر بسپار
-                </label>
               )}
               <button className="btn block" disabled={busy}>
                 {sent ? "تأیید و ورود" : "دریافت کد"}
@@ -277,6 +283,7 @@ export default function Auth({
                   {error}
                 </p>
               )}
+              {rememberDevice}
               <button className="btn block" disabled={busy}>
                 {busy ? "لطفاً صبر کنید…" : "ورود به پنل " + roles[role]}
                 <ArrowLeft size={18} />
@@ -285,7 +292,6 @@ export default function Auth({
           )}
           {demo && !phoneLogin && (
             <div className="demo-note">
-              <b>محیط آزمایشی با داده‌های نمونه</b>
               <p>
                 نام کاربری: <code>{role}.demo</code>
                 <br />
@@ -304,6 +310,7 @@ export default function Auth({
         <img src="/alamut-road.jpg" alt="جاده‌ای میان کوهستان" />
         <div className="auth-photo-overlay" />
       </aside>
+      <SupportContact />
     </main>
   );
 }

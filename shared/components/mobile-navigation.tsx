@@ -31,7 +31,7 @@ export default function MobileNavigation({
   tabs: WorkspaceLink[];
   links: WorkspaceLink[];
   help: string;
-  onLogout: () => Promise<void>;
+  onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -110,7 +110,7 @@ export default function MobileNavigation({
               className="app-menu-logout"
               onClick={() => {
                 setOpen(false);
-                void onLogout();
+                onLogout();
               }}
             >
               <span className="app-menu-icon">

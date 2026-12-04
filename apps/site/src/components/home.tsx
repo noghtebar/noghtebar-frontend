@@ -29,6 +29,7 @@ import { Badge, Brand, Modal } from "@/components/ui";
 import PublicFooter from "./public-footer";
 import PublicMobileNav from "./public-mobile-nav";
 import SupportPhone from "./support-phone";
+import SupportContact from "@/components/support-contact";
 const services = [
   {
     icon: Route,
@@ -152,15 +153,18 @@ export default function Home({
                 ورود <ArrowUpLeft size={16} />
               </button>
             </nav>
-            <SupportPhone />
-            <button
-              className="menu-toggle icon-btn"
-              aria-label="منو"
-              aria-expanded={menu}
-              onClick={() => setMenu(!menu)}
-            >
-              {menu ? <X /> : <Menu />}
-            </button>
+            <div className="landing-header-actions">
+              <SupportPhone />
+              <button
+                type="button"
+                className="menu-toggle icon-btn"
+                aria-label="منو"
+                aria-expanded={menu}
+                onClick={() => setMenu(!menu)}
+              >
+                {menu ? <X /> : <Menu />}
+              </button>
+            </div>
           </header>
           <div className="hero-content">
             <h1>
@@ -450,6 +454,7 @@ export default function Home({
       </main>
       <PublicFooter />
       <PublicMobileNav />
+      <SupportContact />
       {entry && (
         <Modal title="کدام پنل را می‌خواهید؟" onClose={() => setEntry(false)}>
           <div className="entry-choices">
