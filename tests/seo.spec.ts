@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { multiApp } from "./targets";
+import { multiApp, siteOrigin } from "./targets";
 test("public pages provide canonical, social metadata and structured content", async ({
   request,
 }) => {
@@ -45,14 +45,58 @@ test("private pages and API responses cannot be indexed or cached", async ({
   expect(csrf.headers()["cache-control"]).toContain("no-store");
   expect(csrf.headers()["x-robots-tag"]).toContain("noindex");
 });
-test("sitemap and downloaded WOFF2 fonts are available", async ({
+test("sitemap lists exactly the canonical public pages and published articles", async ({
   request,
 }) => {
-  const sitemap = await request.get("/sitemap.xml");
-  expect(sitemap.status()).toBe(200);
-  const xml = await sitemap.text();
-  expect(xml).toContain("/services/driver-cooperation");
-  expect(xml).not.toContain("/admin");
+  const response = await request.get("/sitemap.xml");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("xml");
+  const xml = await response.text();
+  const expected = [
+    "/",
+    "/about",
+    "/services",
+    "/how-it-works",
+    "/articles",
+    "/faq",
+    "/contact",
+    "/tracking",
+    "/help",
+    "/apps",
+    "/security",
+    "/terms",
+    "/privacy",
+    "/status",
+    "/services/freight-management",
+    "/services/driver-cooperation",
+    "/services/tracking-inspection",
+  ];
+  for (let page = 1; ; page++) {
+    const r = await request.get("/api/articles/?page=" + page);
+    expect(r.status()).toBe(200);
+    const data = await r.json();
+    for (const article of data.results) {
+      expected.push("/articles/" + encodeURIComponent(article.slug));
+    }
+    if (!data.next) break;
+  }
+  const locations = Array.from(
+    xml.matchAll(/<loc>([^<]+)<\/loc>/g),
+    (m) => m[1],
+  );
+  expect(locations.sort()).toEqual(
+    expected.map((p) => new URL(p, siteOrigin).href).sort(),
+  );
+});
+
+test("local robots policy disallows crawling", async ({ request }) => {
+  const response = await request.get("/robots.txt");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("text/plain");
+  expect((await response.text()).trim()).toBe("User-Agent: *\nDisallow: /");
+});
+
+test("downloaded WOFF2 fonts are available", async ({ request }) => {
   for (const name of ["Regular", "Medium", "Bold"]) {
     const r = await request.get("/fonts/Vazirmatn-" + name + ".woff2");
     expect(r.status()).toBe(200);

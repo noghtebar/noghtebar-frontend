@@ -1,4 +1,5 @@
 "use client";
+import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/lib/navigation";
@@ -283,20 +284,36 @@ export default function Onboarding({
               </button>
             )}
           </div>
-          <div className="onboarding-steps">
+          <Stepper
+            activeStep={step}
+            nonLinear
+            alternativeLabel
+            connector={null}
+            aria-label="مراحل تکمیل پرونده"
+            sx={{
+              paddingBlock: 2,
+              "& .MuiStep-root": { minWidth: 0, px: 0.5 },
+              "& .MuiStepLabel-label": {
+                fontFamily: "inherit",
+                fontSize: "0.8rem",
+              },
+            }}
+          >
             {steps.map((title, i) => (
-              <button
+              <Step
                 key={title}
-                onClick={() => setStep(i)}
-                className={step === i ? "active" : ""}
-                aria-current={step === i ? "step" : undefined}
+                completed={reviewState || i < savedStep}
                 disabled={editable ? !reviewState && i > savedStep : i < 2}
               >
-                <b>{number(i + 1)}</b>
-                {title}
-              </button>
+                <StepButton
+                  onClick={() => setStep(i)}
+                  aria-current={step === i ? "step" : undefined}
+                >
+                  <StepLabel>{title}</StepLabel>
+                </StepButton>
+              </Step>
             ))}
-          </div>
+          </Stepper>
         </>
       )}
       {editable && step === 0 && (
@@ -404,14 +421,31 @@ export default function Onboarding({
                           : "اختیاری"}
                     </small>
                   </div>
+                  <Chip
+                    size="small"
+                    label={
+                      doc
+                        ? doc.status === "approved"
+                          ? "تأیید شده"
+                          : labels[doc.status] || doc.status
+                        : "ارسال نشده"
+                    }
+                    color={
+                      doc?.status === "approved"
+                        ? "success"
+                        : doc?.status === "rejected"
+                          ? "error"
+                          : doc
+                            ? "warning"
+                            : "default"
+                    }
+                    sx={{ alignSelf: "start", fontFamily: "inherit" }}
+                  />
                   {doc ? (
                     <>
                       <a className="text-link" href={doc.url}>
                         دریافت {doc.name}
                       </a>
-                      <p className="muted">
-                        {labels[doc.status] || doc.status}
-                      </p>
                       {doc.note && <p className="error">{doc.note}</p>}
                       {editable && !(doc.status === "approved" && !editing) && (
                         <label className="secondary-btn upload-btn">

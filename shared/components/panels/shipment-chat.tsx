@@ -1,7 +1,8 @@
 "use client";
-import { api } from "@/lib/api";
+import { useChatSubscription, usePortalRefresh } from "@/lib/realtime";
+import { ApiError, api } from "@/lib/api";
 import { Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Note = {
   id: number;
@@ -27,24 +28,36 @@ export default function ShipmentChat({
     role === "driver" ? "driver_operator" : "owner_operator",
   );
 
+  const version = useRef(0);
+  useEffect(() => {
+    setRows([]);
+    return () => { version.current++; };
+  }, [shipmentId, channel]);
+
   async function load() {
+    const request = ++version.current;
     try {
-      setRows(
-        await api<Note[]>(
-          "shipments/" + shipmentId + "/messages/?channel=" + channel,
-        ),
+      const messages = await api<Note[]>(
+        "shipments/" + shipmentId + "/messages/?channel=" + channel,
       );
+      if (request !== version.current) return;
+      setRows(messages);
       setError("");
     } catch (e) {
+      if (request !== version.current) return;
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) setRows([]);
       setError((e as Error).message);
     }
   }
 
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), 15000);
-    return () => clearInterval(timer);
-  }, [shipmentId, channel]);
+  useChatSubscription(shipmentId, channel);
+  usePortalRefresh(true, (event) =>
+    event.resource_id === shipmentId && (
+      event.type === "shipment.access.changed" ||
+      ((event.type === "shipment.messages.changed" || event.type === "chat.subscribed") &&
+        event.channel === channel)
+    ),
+    load, shipmentId + ":" + channel);
 
   return (
     <section className="card detail-section">

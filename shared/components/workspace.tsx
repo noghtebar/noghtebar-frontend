@@ -1,4 +1,6 @@
 "use client";
+import Snackbar from "@mui/material/Snackbar";
+import { usePortalRefresh, usePortalSocket } from "@/lib/realtime";
 import {
   api,
   ApiError,
@@ -42,7 +44,6 @@ import {
   PanelRight,
   RefreshCw,
   Route,
-  Search,
   ShieldAlert,
   ShieldCheck,
   Users,
@@ -60,6 +61,7 @@ import {
 } from "react";
 import { ActionForm, ShipmentForm } from "./forms";
 import { NationalIdGate, OwnerKycReview } from "./owner-identity";
+import ShipmentFilters from "./panels/shipment-filters";
 import OwnerShipmentWizard from "./owner-shipment-wizard";
 import { nationalIdOk } from "@/lib/national-id";
 import Overview from "./panels/dashboard";
@@ -204,7 +206,6 @@ export default function Workspace({
     [error, setError] = useState(""),
     [toast, setToast] = useState(""),
     [page, setPage] = useState(1),
-    [query, setQuery] = useState(""),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
     [busy, setBusy] = useState(false),
@@ -229,6 +230,25 @@ export default function Workspace({
     ? section
     : "shipments";
   const marketLocked = role === "driver" && !user?.driver_market_enabled;
+  const [unread, setUnread] = useState(0);
+  const userId = user?.id;
+  usePortalSocket(userId);
+  const latestNotice = useRef<number | undefined>(undefined);
+  const [incomingNotice, setIncomingNotice] = useState<number | null>(null);
+  useEffect(() => {
+    latestNotice.current = undefined;
+    setIncomingNotice(null);
+    setUnread(0);
+  }, [userId]);
+  usePortalRefresh(!!userId, (event) => event.type === "notifications.changed", async (signal) => {
+    const result = await api<{ unread: number; latest_unread_id: number | null }>("notifications/summary/", "GET", undefined, signal);
+    if (signal.aborted) return;
+    const newest = result.latest_unread_id ?? 0;
+    if (latestNotice.current !== undefined && newest > latestNotice.current) setIncomingNotice(newest);
+    latestNotice.current = Math.max(latestNotice.current ?? 0, newest);
+    if (!result.unread) setIncomingNotice(null);
+    setUnread(result.unread);
+  }, String(userId));
   const refreshDriverAccess = useCallback((updated: User) => {
     setUser((current) =>
       current?.driver_market_enabled === updated.driver_market_enabled
@@ -264,7 +284,6 @@ export default function Workspace({
   }, [user, section, marketLocked, router, base]);
   useEffect(() => {
     setPage(1);
-    setQuery("");
     setSearch("");
     setStatus("");
     setTicket(null);
@@ -381,6 +400,22 @@ export default function Workspace({
   useEffect(() => {
     void load();
   }, [load]);
+  usePortalRefresh(!!userId && section === "notifications", (event) => event.type === "notifications.changed", async (signal) => {
+    const version = requestVersion.current;
+    const data = await api<Page<Notice>>("notifications/?page=" + page, "GET", undefined, signal);
+    if (version === requestVersion.current) setNotices(data);
+  }, userId + ":" + page);
+  usePortalRefresh(!!userId && section === "tickets", (event) => event.type === "ticket.changed", async (signal) => {
+    const version = requestVersion.current;
+    const [items, detail] = await Promise.all([
+      api<Page<Ticket>>("tickets/?page=" + page, "GET", undefined, signal),
+      ticket ? api<Ticket>("tickets/" + ticket.id + "/", "GET", undefined, signal) : Promise.resolve(null),
+    ]);
+    if (version !== requestVersion.current) return;
+    setTickets(items);
+    if (detail) setTicket((previous) => previous?.id === detail.id ? detail : previous);
+  }, userId + ":" + page + ":" + (ticket?.id || ""));
+
   useEffect(() => {
     const storedTheme = localStorage.getItem("alamut-theme") === "dark";
     const storedMenu = localStorage.getItem("alamut-sidebar") === "collapsed";
@@ -588,7 +623,7 @@ export default function Workspace({
     active: item.key === section && !(role === "owner" && isNew),
     shortLabel: appTabLabels[item.key],
     primary: item.key === (marketLocked ? "onboarding" : appPrimary[role]),
-    badge: item.key === "notifications" ? dash?.notifications || 0 : 0,
+    badge: item.key === "notifications" ? unread : 0,
   }));
   const newRequest: WorkspaceLink = {
     key: "new",
@@ -708,42 +743,13 @@ export default function Workspace({
           </div>
           <div className="card">
             <div className="list-toolbar">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
+              <ShipmentFilters search={search} status={status} showStatus={section !== "market"}
+                apply={(term, nextStatus) => {
                   setPage(1);
-                  setSearch(query);
+                  setSearch(term);
+                  setStatus(nextStatus);
                 }}
-                className="search-field"
-              >
-                <Search size={18} />
-                <input
-                  aria-label="جستجوی محموله"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="کد، نام محموله یا شهر…"
-                />
-                <button type="submit" className="text-link">
-                  جستجو
-                </button>
-              </form>
-              {section !== "market" && (
-                <select
-                  aria-label="فیلتر وضعیت"
-                  value={status}
-                  onChange={(e) => {
-                    setPage(1);
-                    setStatus(e.target.value);
-                  }}
-                >
-                  <option value="">همه وضعیت‌ها</option>
-                  {Object.entries(statuses).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              )}
+              />
               <a
                 className="secondary-btn"
                 href={
@@ -914,8 +920,8 @@ export default function Workspace({
             >
               <n.icon size={20} strokeWidth={1.7} />
               <span>{n.label}</span>
-              {n.key === "notifications" && !!dash?.notifications && (
-                <small>{number(dash.notifications)}</small>
+              {n.key === "notifications" && !!unread && (
+                <small>{number(unread)}</small>
               )}
               {section === n.key && !(n.key === "shipments" && isNew) && <i />}
             </Link>
@@ -975,7 +981,7 @@ export default function Workspace({
             </button>
             <NotificationBell
               base={base}
-              count={dash?.notifications || 0}
+              count={unread}
             />
             <span className="header-divider" />
             <Link
@@ -1051,6 +1057,15 @@ export default function Workspace({
           links={links}
           help={siteHref("/help#" + role)}
           onLogout={logout}
+        />
+      )}
+      {incomingNotice !== null && (
+        <Snackbar key={incomingNotice} open autoHideDuration={6000}
+          anchorOrigin={{vertical:"top", horizontal:"center"}}
+          onClose={(_, reason) => { if (reason !== "clickaway") setIncomingNotice(null); }}
+          message="اعلان تازه دارید."
+          action={<Link href={base + "/notifications"} onClick={() => setIncomingNotice(null)}>مشاهده اعلان‌ها</Link>}
+          sx={{"& .MuiSnackbarContent-root": {fontFamily:"inherit", gap:1}}}
         />
       )}
       {toast && (

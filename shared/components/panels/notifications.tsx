@@ -1,4 +1,7 @@
 "use client";
+import Badge from "@mui/material/Badge";
+import PushPreferences from "./push-preferences";
+import { usePortalRefresh } from "@/lib/realtime";
 import { ago, api, type Page } from "@/lib/api";
 import type { Mutate, Notice } from "@/lib/workspace-types";
 import { ArrowLeft, Bell, Check } from "lucide-react";
@@ -19,24 +22,23 @@ export function NotificationBell({
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    let alive = true;
-    setError("");
-    void api<Page<Notice>>("notifications/?page=1")
-      .then((page) => {
-        if (alive) setItems(page.results.slice(0, 5));
-      })
-      .catch((reason) => {
-        if (alive) setError((reason as Error).message);
-      });
     const close = (event: MouseEvent) => {
       if (!box.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", close);
     return () => {
-      alive = false;
       document.removeEventListener("mousedown", close);
     };
   }, [open]);
+  usePortalRefresh(open, (event) => event.type === "notifications.changed", async () => {
+    try {
+      const page = await api<Page<Notice>>("notifications/?page=1");
+      setItems(page.results.slice(0, 5));
+      setError("");
+    } catch (reason) {
+      setError((reason as Error).message);
+    }
+  });
   return (
     <div className="notice-menu" ref={box}>
       <button
@@ -44,11 +46,13 @@ export function NotificationBell({
         className="icon-btn notification-btn"
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label="اعلان‌ها"
+        aria-label={count ? `اعلان‌ها، ${count.toLocaleString("fa-IR")} خوانده‌نشده` : "اعلان‌ها"}
         onClick={() => setOpen((value) => !value)}
       >
-        <Bell size={20} />
-        {!!count && <i />}
+        <Badge invisible={!count} badgeContent={count > 99 ? "۹۹+" : count.toLocaleString("fa-IR")}
+          sx={{"& .MuiBadge-badge": {backgroundColor:"var(--teal-dark)", color:"white", fontFamily:"inherit"}}}>
+          <Bell size={20} />
+        </Badge>
       </button>
       {open && (
         <div className="notice-popover" role="dialog" aria-label="اعلان‌های اخیر">
@@ -96,6 +100,7 @@ export default function Notifications({
   }, [notices]);
   return (
     <>
+      <PushPreferences />
       <div className="page-heading">
         <div>
           <h1>اعلان‌های شما</h1>
@@ -121,6 +126,11 @@ export default function Notifications({
                 <b>{n.title}</b>
                 {n.body && <p>{n.body}</p>}
                 <small>{ago(n.created_at)}</small>
+                {n.acknowledged_at ? (
+                  <p>دریافت تأیید شد.</p>
+                ) : n.acknowledge_by && (
+                  <p>مهلت تأیید: {new Date(n.acknowledge_by).toLocaleString("fa-IR")}</p>
+                )}
               </div>
               <div className="wizard-actions">
                 {!n.read && (
@@ -130,6 +140,15 @@ export default function Notifications({
                     onClick={() => void mutate("notifications/" + n.id + "/read/", {})}
                   >
                     خواندم
+                  </button>
+                )}
+                {!!n.acknowledge_by && !n.acknowledged_at && (
+                  <button
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => void mutate("notifications/" + n.id + "/acknowledge/", {}, "دریافت تأیید شد.")}
+                  >
+                    دریافت شد
                   </button>
                 )}
                 {n.kind === "offer" && n.shipment && (

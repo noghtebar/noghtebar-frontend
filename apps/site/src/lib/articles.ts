@@ -58,3 +58,11 @@ export const articles = cache(
 export const articleCategories = cache(() =>
   read<ArticleCategory[]>("articles/categories/"),
 );
+
+export async function articleSitemapEntries() {
+  const entries = await read<Pick<PublicArticle, "slug" | "updated_at">[]>(
+    "articles/sitemap/entries/",
+  );
+  if (!entries) throw new Error("Article sitemap unavailable");
+  return entries;
+}
