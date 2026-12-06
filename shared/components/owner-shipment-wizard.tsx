@@ -1,4 +1,6 @@
 "use client";
+import Autocomplete from "@mui/material/Autocomplete";
+import TextField from "@mui/material/TextField";
 import cargoTypes from "../data/cargo-types.json";
 import cities from "../data/iran-cities.json";
 import LocationPicker from "./location-picker";
@@ -241,6 +243,26 @@ export default function OwnerShipmentWizard({
   function patch(partial: Partial<Draft>) {
     setDraft((current) => ({ ...current, ...partial }));
   }
+  function placeProblem(side: "origin" | "destination") {
+    const label = side === "origin" ? "مبدأ" : "مقصد";
+    if (!draft[side].trim())
+      return {
+        field: "city",
+        message: "شهر " + label + " را از فهرست انتخاب کنید.",
+      };
+    if (!draft[`${side}_lat`] || !draft[`${side}_lng`])
+      return {
+        field: "map",
+        message: "نقطهٔ " + label + " را روی نقشه ثبت کنید.",
+      };
+    if (draft[side] === "تهران" && !draft[`${side}_zone`])
+      return { field: "zone", message: "محدوده تهران را انتخاب کنید." };
+    if (side === "origin" && !draft.origin_address.trim())
+      return {
+        field: "address",
+        message: "نشانی دقیق بارگیری را بنویسید یا از نقشه پر کنید.",
+      };
+  }
   function problem(index: number) {
     if (index === 0) {
       if (!draft.title.trim() || !draft.cargo_type.trim())
@@ -249,22 +271,15 @@ export default function OwnerShipmentWizard({
         return "برای کالای سایر، توضیح نوع کالا لازم است.";
       if (!(weight > 0)) return "وزن را به تن وارد کنید.";
     }
-    if (index === 1) {
-      if (!draft.origin.trim() || !draft.origin_lat)
-        return "شهر مبدأ را انتخاب کنید و نقطه را روی نقشه بگذارید.";
-      if (draft.origin.trim() === "تهران" && !draft.origin_zone)
-        return "محدوده تهران را برای مبدأ انتخاب کنید.";
-      if (!draft.origin_address.trim())
-        return "نشانی دقیق بارگیری را بنویسید یا از نقشه پر کنید.";
-    }
-    if (index === 2) {
-      if (!draft.destination.trim() || !draft.destination_lat)
-        return "شهر مقصد را انتخاب کنید و نقطه را روی نقشه بگذارید.";
-      if (draft.destination.trim() === "تهران" && !draft.destination_zone)
-        return "محدوده تهران را برای مقصد انتخاب کنید.";
-    }
+    if (index === 1 || index === 2)
+      return (
+        placeProblem(index === 1 ? "origin" : "destination")?.message || ""
+      );
     if (index === 3) {
-      if (!draft.recipient_name.trim() || !/^09\d{9}$/.test(digits(draft.recipient_phone)))
+      if (
+        !draft.recipient_name.trim() ||
+        !/^09\d{9}$/.test(digits(draft.recipient_phone))
+      )
         return "نام و موبایل گیرنده را کامل کنید.";
       if (
         draft.recipient_national_id &&
@@ -277,7 +292,8 @@ export default function OwnerShipmentWizard({
       )
         return "کد پستی گیرنده باید ۱۰ رقم باشد.";
     }
-    if (index === 4 && !draft.pickup_date) return "تاریخ بارگیری را انتخاب کنید.";
+    if (index === 4 && !draft.pickup_date)
+      return "تاریخ بارگیری را انتخاب کنید.";
     if (index === 5 && !draft.vehicle_type) return "نوع خودرو را انتخاب کنید.";
     if (index === 6) {
       const rial = Number(digits(draft.cargo_value_rial).replace(/\D/g, ""));
@@ -514,6 +530,7 @@ export default function OwnerShipmentWizard({
       )}
       {step === 1 && (
         <PlaceFields
+          issue={error ? placeProblem("origin") : undefined}
           label="مبدأ"
           city={draft.origin}
           zone={draft.origin_zone}
@@ -534,6 +551,7 @@ export default function OwnerShipmentWizard({
       )}
       {step === 2 && (
         <PlaceFields
+          issue={error ? placeProblem("destination") : undefined}
           label="مقصد"
           city={draft.destination}
           zone={draft.destination_zone}
@@ -812,7 +830,7 @@ export default function OwnerShipmentWizard({
             ))}
         </dl>
       )}
-      {error && (
+      {error && step !== 1 && step !== 2 && (
         <p className="error" role="alert">
           {error}
         </p>
@@ -840,6 +858,7 @@ export default function OwnerShipmentWizard({
 }
 
 function PlaceFields({
+  issue,
   label,
   city,
   zone,
@@ -849,6 +868,7 @@ function PlaceFields({
   addressRequired,
   onChange,
 }: {
+  issue?: { field: string; message: string };
   label: string;
   city: string;
   zone: string;
@@ -865,57 +885,72 @@ function PlaceFields({
   }) => void;
 }) {
   const [query, setQuery] = useState(city);
-  const matches =
-    query.trim().length < 1
-      ? []
-      : cityRows
-          .filter(
-            (item) =>
-              item.name.includes(query.trim()) ||
-              item.province.includes(query.trim()),
-          )
-          .slice(0, 8);
+  const [province, setProvince] = useState("");
+  const selected =
+    cityRows.find(
+      (item) => item.name === city && (!province || item.province === province),
+    ) ?? (city ? { name: city, province: "" } : null);
   return (
     <div className="form-grid">
-      <label className="full">
-        شهر {label} *
-        <input
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            onChange({
-              city: event.target.value,
-              zone: event.target.value.trim() === "تهران" ? zone : "",
-              address,
-              lat,
-              lng,
-            });
-          }}
-        />
-      </label>
-      {matches.length > 0 && query.trim() !== city.trim() && (
-        <ul className="map-results full">
-          {matches.map((item) => (
-            <li key={item.name + item.province}>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery(item.name);
-                  onChange({
-                    city: item.name,
-                    zone: item.name === "تهران" ? zone : "",
-                    address,
-                    lat: "",
-                    lng: "",
-                  });
-                }}
-              >
-                {item.name} · {item.province}
-              </button>
+      <Autocomplete
+        className="full"
+        options={cityRows}
+        value={selected}
+        inputValue={query}
+        getOptionKey={(item) => item.province + "-" + item.name}
+        getOptionLabel={(item) => item.name}
+        isOptionEqualToValue={(a, b) =>
+          a.name === b.name && a.province === b.province
+        }
+        noOptionsText="شهری پیدا نشد."
+        clearText="پاک کردن"
+        openText="نمایش شهرها"
+        closeText="بستن"
+        filterOptions={(rows, { inputValue }) => {
+          const text = inputValue.trim().replace(/ي/g, "ی").replace(/ك/g, "ک");
+          if (!text) return rows.slice(0, 30);
+          return [
+            ...rows.filter((row) => row.name === text),
+            ...rows.filter(
+              (row) => row.name !== text && row.name.includes(text),
+            ),
+            ...rows.filter(
+              (row) => !row.name.includes(text) && row.province.includes(text),
+            ),
+          ].slice(0, 30);
+        }}
+        renderOption={(props, item) => {
+          const { key, ...rest } = props;
+          return (
+            <li key={key} {...rest}>
+              {item.name} · {item.province}
             </li>
-          ))}
-        </ul>
-      )}
+          );
+        }}
+        onInputChange={(_, value, reason) => {
+          if (reason === "input" || reason === "clear") {
+            setQuery(value);
+            if (city)
+              onChange({ city: "", zone: "", address, lat: "", lng: "" });
+          }
+        }}
+        onChange={(_, item) => {
+          const name = item?.name || "";
+          setProvince(item?.province || "");
+          setQuery(name);
+          if (name !== city || item?.province !== selected?.province)
+            onChange({ city: name, zone: "", address, lat: "", lng: "" });
+        }}
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            required
+            label={"شهر " + label}
+            error={issue?.field === "city"}
+            helperText={issue?.field === "city" && issue.message}
+          />
+        )}
+      />
       {city.trim() === "تهران" && (
         <label className="full">
           محدوده تهران *
@@ -932,6 +967,11 @@ function PlaceFields({
               </option>
             ))}
           </select>
+          {issue?.field === "zone" && (
+            <span className="error" role="alert">
+              {issue.message}
+            </span>
+          )}
         </label>
       )}
       <label className="full">
@@ -945,12 +985,22 @@ function PlaceFields({
           }
         />
       </label>
+      {issue?.field === "address" && (
+        <span className="full error" role="alert">
+          {issue.message}
+        </span>
+      )}
       <div className="full">
+        {issue?.field === "map" && (
+          <p className="error" role="alert">
+            {issue.message}
+          </p>
+        )}
         <LocationPicker
-          key={label}
+          key={label + city}
           lat={lat}
           lng={lng}
-          focus={city}
+          focus={[city, selected?.province].filter(Boolean).join("، ")}
           placeholder={"جستجوی نشانی " + label}
           onPick={(nextLat, nextLng, found) =>
             onChange({

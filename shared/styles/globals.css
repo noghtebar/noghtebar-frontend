@@ -4643,3 +4643,11 @@ html[data-theme="dark"] textarea {
   color: var(--ink);
   border-color: var(--line);
 }
+.shipment-filters { flex: 1; min-width: 0; }
+.shipment-filter-form, .shipment-filter-chips { display: flex; gap: 8px; align-items: center; }
+.shipment-filter-chips { flex-wrap: wrap; margin-block-start: 8px; }
+.shipment-filter-chips .MuiChip-root { max-width: 100%; font-family: inherit; }
+.shipment-filter-form input { flex: 1; }
+@media (max-width: 767px) {
+  .shipment-filter-form { flex-direction: column; align-items: stretch; }
+}

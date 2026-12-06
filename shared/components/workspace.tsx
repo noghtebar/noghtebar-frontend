@@ -44,7 +44,6 @@ import {
   PanelRight,
   RefreshCw,
   Route,
-  Search,
   ShieldAlert,
   ShieldCheck,
   Users,
@@ -62,6 +61,7 @@ import {
 } from "react";
 import { ActionForm, ShipmentForm } from "./forms";
 import { NationalIdGate, OwnerKycReview } from "./owner-identity";
+import ShipmentFilters from "./panels/shipment-filters";
 import OwnerShipmentWizard from "./owner-shipment-wizard";
 import { nationalIdOk } from "@/lib/national-id";
 import Overview from "./panels/dashboard";
@@ -206,7 +206,6 @@ export default function Workspace({
     [error, setError] = useState(""),
     [toast, setToast] = useState(""),
     [page, setPage] = useState(1),
-    [query, setQuery] = useState(""),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
     [busy, setBusy] = useState(false),
@@ -285,7 +284,6 @@ export default function Workspace({
   }, [user, section, marketLocked, router, base]);
   useEffect(() => {
     setPage(1);
-    setQuery("");
     setSearch("");
     setStatus("");
     setTicket(null);
@@ -745,42 +743,13 @@ export default function Workspace({
           </div>
           <div className="card">
             <div className="list-toolbar">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
+              <ShipmentFilters search={search} status={status} showStatus={section !== "market"}
+                apply={(term, nextStatus) => {
                   setPage(1);
-                  setSearch(query);
+                  setSearch(term);
+                  setStatus(nextStatus);
                 }}
-                className="search-field"
-              >
-                <Search size={18} />
-                <input
-                  aria-label="جستجوی محموله"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="کد، نام محموله یا شهر…"
-                />
-                <button type="submit" className="text-link">
-                  جستجو
-                </button>
-              </form>
-              {section !== "market" && (
-                <select
-                  aria-label="فیلتر وضعیت"
-                  value={status}
-                  onChange={(e) => {
-                    setPage(1);
-                    setStatus(e.target.value);
-                  }}
-                >
-                  <option value="">همه وضعیت‌ها</option>
-                  {Object.entries(statuses).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              )}
+              />
               <a
                 className="secondary-btn"
                 href={

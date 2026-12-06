@@ -55,10 +55,12 @@ export default function LocationPicker({
   >([]);
   const [busy, setBusy] = useState("");
 
+  const selectionVersion = useRef(0);
   async function choose(nextLat: number, nextLng: number) {
+    if (!mapRef.current) return;
+    const version = ++selectionVersion.current;
     onPickRef.current(nextLat, nextLng, null);
-    const address = await reverseGeocode(nextLat, nextLng).catch(() => null);
-    onPickRef.current(nextLat, nextLng, address);
+
     const current = mapRef.current;
     if (!current) return;
     if (!current.marker) {
@@ -67,7 +69,10 @@ export default function LocationPicker({
         color: "#087f8c",
       }).addTo(current.map);
     } else current.marker.setLatLng([nextLat, nextLng]);
-    current.map.flyTo([nextLat, nextLng], 15);
+    current.map.setView([nextLat, nextLng], 15);
+    const address = await reverseGeocode(nextLat, nextLng).catch(() => null);
+    if (address && selectionVersion.current === version)
+      onPickRef.current(nextLat, nextLng, address);
   }
 
   useEffect(() => {
@@ -91,6 +96,7 @@ export default function LocationPicker({
     });
     return () => {
       alive = false;
+      selectionVersion.current++;
       mapRef.current?.map.remove();
       mapRef.current = null;
     };
@@ -98,12 +104,16 @@ export default function LocationPicker({
 
   useEffect(() => {
     if (!focus || (lat && lng)) return;
+    const version = selectionVersion.current;
     const timer = setTimeout(() => {
-      void searchAddress(focus + "، ایران").then((items) => {
-        const first = items[0];
-        if (!first || !mapRef.current) return;
-        mapRef.current.map.flyTo([Number(first.lat), Number(first.lon)], 12);
-      });
+      void searchAddress(focus + "، ایران")
+        .then((items) => {
+          const first = items[0];
+          if (!first || !mapRef.current || version !== selectionVersion.current)
+            return;
+          mapRef.current.map.flyTo([Number(first.lat), Number(first.lon)], 12);
+        })
+        .catch(() => {});
     }, 400);
     return () => clearTimeout(timer);
   }, [focus]);
@@ -117,6 +127,7 @@ export default function LocationPicker({
       setBusy("search");
       void searchAddress(query)
         .then(setResults)
+        .catch(() => setResults([]))
         .finally(() => setBusy(""));
     }, 450);
     return () => clearTimeout(timer);
@@ -141,7 +152,10 @@ export default function LocationPicker({
             navigator.geolocation.getCurrentPosition(
               (position) => {
                 setBusy("");
-                void choose(position.coords.latitude, position.coords.longitude);
+                void choose(
+                  position.coords.latitude,
+                  position.coords.longitude,
+                );
               },
               () => setBusy(""),
               { timeout: 8000 },
@@ -170,7 +184,29 @@ export default function LocationPicker({
           ))}
         </ul>
       )}
-      <div ref={holder} className="map-canvas" />
+      <div
+        ref={holder}
+        className="map-canvas"
+        aria-label="نقشه؛ با کلیدهای جهت‌دار حرکت کنید"
+      />
+      <button
+        type="button"
+        className="secondary-btn"
+        onClick={() => {
+          const center = mapRef.current?.map.getCenter();
+          if (center) void choose(center.lat, center.lng);
+        }}
+      >
+        ثبت مرکز نقشه
+      </button>
+      {lat && lng && (
+        <small role="status">
+          نقطه ثبت شد{" "}
+          <bdi>
+            {lat}, {lng}
+          </bdi>
+        </small>
+      )}
     </div>
   );
 }
