@@ -101,6 +101,10 @@
   gap: 8px;
 }
 
+.public-nav > .landing-sign-in {
+  display: none;
+}
+
 .landing-header-actions > .support-phone {
   display: grid;
   grid-template-areas: "icon label" "icon number";
@@ -408,6 +412,14 @@
 
   .landing-header-actions {
     gap: 6px;
+  }
+
+  .landing-header-actions > .landing-sign-in {
+    display: none;
+  }
+
+  .public-nav > .landing-sign-in {
+    display: inline-flex;
   }
 
   .landing-header-actions > .support-phone {

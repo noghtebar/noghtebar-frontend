@@ -440,7 +440,7 @@ label .required {
 .site-footer-bottom small a {
   color: inherit;
 }
-.public-nav .outline-btn {
+.public-header .landing-sign-in {
   padding: 10px 16px;
   gap: 16px;
   font-size: 12px;

@@ -149,11 +149,22 @@ export default function Home({
                   {t}
                 </a>
               ))}
-              <button className="outline-btn" onClick={() => setEntry(true)}>
+              <button
+                type="button"
+                className="outline-btn landing-sign-in"
+                onClick={() => setEntry(true)}
+              >
                 ورود <ArrowUpLeft size={16} />
               </button>
             </nav>
             <div className="landing-header-actions">
+              <button
+                type="button"
+                className="outline-btn landing-sign-in"
+                onClick={() => setEntry(true)}
+              >
+                ورود <ArrowUpLeft size={16} />
+              </button>
               <SupportPhone landing />
               <button
                 type="button"
