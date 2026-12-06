@@ -82,7 +82,7 @@
 
 .landing-page .hero {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template: auto 1fr auto / minmax(0, 1fr);
   height: auto;
   min-height: min(49rem, 100svh);
   max-height: none;
@@ -99,6 +99,51 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
+}
+
+.landing-header-actions > .support-phone {
+  display: grid;
+  grid-template-areas: "icon label" "icon number";
+  align-content: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  min-block-size: 52px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid #dbe8e2;
+  border-radius: 12px;
+  background: #f3f7f5;
+  color: var(--teal-dark);
+  box-shadow: 0 4px 14px #102e2940;
+}
+
+.landing-header-actions > .support-phone:hover {
+  background: #e8f4f0;
+  border-color: #a9d4cc;
+}
+
+.landing-header-actions .support-phone-icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 8px;
+  background: #e3f3f2;
+}
+
+.landing-header-actions .support-phone-label {
+  grid-area: label;
+  color: #465d56;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+
+.landing-header-actions .support-phone > b {
+  grid-area: number;
+  justify-self: start;
+  font-size: 1rem;
+  line-height: 1.25;
+  letter-spacing: 0;
 }
 
 .landing-page .hero-content {
@@ -342,7 +387,7 @@
   }
 }
 
-@media (max-width: 760px), (max-width: 950px) and (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 950px) {
   .landing-page .public-header {
     gap: 8px;
   }
@@ -365,9 +410,24 @@
     gap: 6px;
   }
 
-  .landing-header-actions .support-phone {
-    min-height: 44px;
-    padding-inline: 8px;
+  .landing-header-actions > .support-phone {
+    grid-template-areas: "icon number";
+    column-gap: 6px;
+    min-block-size: 44px;
+    padding-inline: 6px 8px;
+  }
+
+  .landing-header-actions .support-phone-icon {
+    inline-size: 26px;
+    block-size: 26px;
+  }
+
+  .landing-header-actions .support-phone-label {
+    display: none;
+  }
+
+  .landing-header-actions .support-phone > b {
+    font-size: clamp(0.8125rem, 3.6vw, 0.9375rem);
   }
 
   .landing-header-actions .menu-toggle {
@@ -377,6 +437,30 @@
   .landing-page .public-header .menu-toggle,
   .landing-page .public-nav.open > :is(a, button) {
     min-height: 44px;
+  }
+}
+
+@media (max-width: 380px) {
+  .landing-page .public-header {
+    padding-inline: 12px;
+  }
+
+  .landing-page .public-header .brand small {
+    white-space: normal;
+  }
+
+  .landing-header-actions > .support-phone {
+    column-gap: 4px;
+    padding-inline: 5px 6px;
+  }
+
+  .landing-header-actions .support-phone-icon {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+
+  .landing-header-actions .support-phone > b {
+    font-size: 0.75rem;
   }
 }
 

@@ -1,5 +1,5 @@
 "use client";
-import { toPersianDigits } from "@/lib/digits";
+import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { api, panelPaths, roles, type Role, type User } from "@/lib/api";
 import { siteHref } from "@/lib/deployment-links";
@@ -36,11 +36,17 @@ export default function Auth({
     [error, setError] = useState(""),
     [show, setShow] = useState(false),
     [demo, setDemo] = useState(false),
+    [localLoginCodes, setLocalLoginCodes] = useState(false),
+    [usePassword, setUsePassword] = useState(false),
     [demoCode, setDemoCode] = useState(""),
     [sent, setSent] = useState(false),
     [phone, setPhone] = useState(""),
     [remember, setRemember] = useState(true);
-  const phoneLogin = phoneRoles.includes(role);
+  const localOperatorLogin = localLoginCodes && role === "operator";
+  const phoneLogin =
+    phoneRoles.includes(role) || (localOperatorLogin && !usePassword);
+  const staffPhoneLogin =
+    localLoginCodes && (role === "inspector" || role === "operator");
   const rememberDevice = (
     <label className="check-line">
       <input
@@ -53,8 +59,11 @@ export default function Auth({
     </label>
   );
   useEffect(() => {
-    api<{ demo_enabled: boolean }>("auth/csrf/")
-      .then((r) => setDemo(r.demo_enabled))
+    api<{ demo_enabled: boolean; local_login_codes: boolean }>("auth/csrf/")
+      .then((r) => {
+        setDemo(r.demo_enabled);
+        setLocalLoginCodes(r.local_login_codes);
+      })
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -62,6 +71,7 @@ export default function Auth({
     setPhone("");
     setDemoCode("");
     setError("");
+    setUsePassword(false);
   }, [role]);
   function enter(user: User) {
     if (onSignedIn) {
@@ -110,6 +120,7 @@ export default function Auth({
           await api<User>("auth/otp/verify/", "POST", {
             phone: mobile,
             code,
+            mfa: toAsciiDigits(String(data.get("mfa") || "")),
             remember,
             role,
           }),
@@ -138,7 +149,9 @@ export default function Auth({
         <div className="auth-box">
           <h1>
             {sent
-              ? "تأیید کد پیامکی"
+              ? localLoginCodes
+                ? "تأیید کد ورود"
+                : "تأیید کد پیامکی"
               : fixedRole
                 ? "ورود به برنامهٔ " + roles[fixedRole]
                 : "ورود به نقطه بار"}
@@ -171,7 +184,7 @@ export default function Auth({
             >
               {sent ? (
                 <label key="code">
-                  کد پیامک
+                  {localLoginCodes ? "کد ورود" : "کد پیامک"}
                   <LocalizedInput
                     name="code"
                     dir="ltr"
@@ -198,6 +211,24 @@ export default function Auth({
                     defaultValue={phone || (demo ? demoPhones[role] : "")}
                   />
                 </label>
+              )}
+              {sent && staffPhoneLogin && (
+                <label>
+                  کد دومرحله‌ای (اگر فعال کرده‌اید)
+                  <LocalizedInput
+                    name="mfa"
+                    inputMode="numeric"
+                    maxLength={6}
+                    dir="ltr"
+                    pattern="[0-9۰-۹٠-٩]{6}"
+                  />
+                </label>
+              )}
+              {sent && localLoginCodes && (
+                <p className="muted" role="status">
+                  اگر شماره برای این پنل مجاز باشد، کد چهاررقمی در ترمینال
+                  بک‌اند نمایش داده می‌شود.
+                </p>
               )}
               {!sent && rememberDevice}
               {demoCode && (
@@ -289,6 +320,24 @@ export default function Auth({
                 <ArrowLeft size={18} />
               </button>
             </form>
+          )}
+          {localOperatorLogin && (
+            <div className="auth-form-links">
+              <button
+                type="button"
+                className="text-link"
+                disabled={busy}
+                onClick={() => {
+                  setUsePassword(!usePassword);
+                  setSent(false);
+                  setError("");
+                }}
+              >
+                {phoneLogin
+                  ? "ورود با نام کاربری و رمز عبور"
+                  : "ورود با شماره موبایل"}
+              </button>
+            </div>
           )}
           {demo && !phoneLogin && (
             <div className="demo-note">
