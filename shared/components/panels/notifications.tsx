@@ -126,6 +126,11 @@ export default function Notifications({
                 <b>{n.title}</b>
                 {n.body && <p>{n.body}</p>}
                 <small>{ago(n.created_at)}</small>
+                {n.acknowledged_at ? (
+                  <p>دریافت تأیید شد.</p>
+                ) : n.acknowledge_by && (
+                  <p>مهلت تأیید: {new Date(n.acknowledge_by).toLocaleString("fa-IR")}</p>
+                )}
               </div>
               <div className="wizard-actions">
                 {!n.read && (
@@ -135,6 +140,15 @@ export default function Notifications({
                     onClick={() => void mutate("notifications/" + n.id + "/read/", {})}
                   >
                     خواندم
+                  </button>
+                )}
+                {!!n.acknowledge_by && !n.acknowledged_at && (
+                  <button
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => void mutate("notifications/" + n.id + "/acknowledge/", {}, "دریافت تأیید شد.")}
+                  >
+                    دریافت شد
                   </button>
                 )}
                 {n.kind === "offer" && n.shipment && (

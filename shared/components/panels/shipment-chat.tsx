@@ -1,6 +1,6 @@
 "use client";
 import { useChatSubscription, usePortalRefresh } from "@/lib/realtime";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -44,14 +44,19 @@ export default function ShipmentChat({
       setRows(messages);
       setError("");
     } catch (e) {
-      if (request === version.current) setError((e as Error).message);
+      if (request !== version.current) return;
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) setRows([]);
+      setError((e as Error).message);
     }
   }
 
   useChatSubscription(shipmentId, channel);
   usePortalRefresh(true, (event) =>
-    (event.type === "shipment.messages.changed" || event.type === "chat.subscribed") &&
-    event.resource_id === shipmentId && event.channel === channel,
+    event.resource_id === shipmentId && (
+      event.type === "shipment.access.changed" ||
+      ((event.type === "shipment.messages.changed" || event.type === "chat.subscribed") &&
+        event.channel === channel)
+    ),
     load, shipmentId + ":" + channel);
 
   return (

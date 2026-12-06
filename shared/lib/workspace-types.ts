@@ -37,6 +37,9 @@ export type Notice = {
   title: string;
   body?: string;
   kind?: string;
+  priority?: "routine" | "operational" | "urgent";
+  acknowledge_by?: string | null;
+  acknowledged_at?: string | null;
   shipment: number | null;
   read: boolean;
   created_at: string;
