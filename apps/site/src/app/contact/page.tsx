@@ -1,6 +1,6 @@
 import Link from "next/link";
 import PublicShell from "@/components/public-shell";
-import { ContactForm } from "@/components/public-tools";
+import ContactForm from "@/components/contact-form";
 import { business, supportPhone } from "@/lib/business";
 export const metadata = {
   title: "تماس با ما",

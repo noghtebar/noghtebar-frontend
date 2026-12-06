@@ -1,4 +1,5 @@
 "use client";
+import Snackbar from "@mui/material/Snackbar";
 import { usePortalRefresh, usePortalSocket } from "@/lib/realtime";
 import {
   api,
@@ -233,9 +234,20 @@ export default function Workspace({
   const [unread, setUnread] = useState(0);
   const userId = user?.id;
   usePortalSocket(userId);
-  useEffect(() => setUnread(0), [userId]);
+  const latestNotice = useRef<number | undefined>(undefined);
+  const [incomingNotice, setIncomingNotice] = useState<number | null>(null);
+  useEffect(() => {
+    latestNotice.current = undefined;
+    setIncomingNotice(null);
+    setUnread(0);
+  }, [userId]);
   usePortalRefresh(!!userId, (event) => event.type === "notifications.changed", async (signal) => {
-    const result = await api<{ unread: number }>("notifications/summary/", "GET", undefined, signal);
+    const result = await api<{ unread: number; latest_unread_id: number | null }>("notifications/summary/", "GET", undefined, signal);
+    if (signal.aborted) return;
+    const newest = result.latest_unread_id ?? 0;
+    if (latestNotice.current !== undefined && newest > latestNotice.current) setIncomingNotice(newest);
+    latestNotice.current = Math.max(latestNotice.current ?? 0, newest);
+    if (!result.unread) setIncomingNotice(null);
     setUnread(result.unread);
   }, String(userId));
   const refreshDriverAccess = useCallback((updated: User) => {
@@ -1076,6 +1088,15 @@ export default function Workspace({
           links={links}
           help={siteHref("/help#" + role)}
           onLogout={logout}
+        />
+      )}
+      {incomingNotice !== null && (
+        <Snackbar key={incomingNotice} open autoHideDuration={6000}
+          anchorOrigin={{vertical:"top", horizontal:"center"}}
+          onClose={(_, reason) => { if (reason !== "clickaway") setIncomingNotice(null); }}
+          message="اعلان تازه دارید."
+          action={<Link href={base + "/notifications"} onClick={() => setIncomingNotice(null)}>مشاهده اعلان‌ها</Link>}
+          sx={{"& .MuiSnackbarContent-root": {fontFamily:"inherit", gap:1}}}
         />
       )}
       {toast && (

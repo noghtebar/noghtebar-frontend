@@ -1,4 +1,5 @@
 "use client";
+import Badge from "@mui/material/Badge";
 import PushPreferences from "./push-preferences";
 import { usePortalRefresh } from "@/lib/realtime";
 import { ago, api, type Page } from "@/lib/api";
@@ -45,11 +46,13 @@ export function NotificationBell({
         className="icon-btn notification-btn"
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label="اعلان‌ها"
+        aria-label={count ? `اعلان‌ها، ${count.toLocaleString("fa-IR")} خوانده‌نشده` : "اعلان‌ها"}
         onClick={() => setOpen((value) => !value)}
       >
-        <Bell size={20} />
-        {!!count && <i />}
+        <Badge invisible={!count} badgeContent={count > 99 ? "۹۹+" : count.toLocaleString("fa-IR")}
+          sx={{"& .MuiBadge-badge": {backgroundColor:"var(--teal-dark)", color:"white", fontFamily:"inherit"}}}>
+          <Bell size={20} />
+        </Badge>
       </button>
       {open && (
         <div className="notice-popover" role="dialog" aria-label="اعلان‌های اخیر">

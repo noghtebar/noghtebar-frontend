@@ -1,6 +1,6 @@
 import Link from "next/link";
 import PublicShell from "@/components/public-shell";
-import { FAQ } from "@/components/public-tools";
+import FAQ from "@/components/faq";
 export const metadata = {
   title: "پرسش‌های متداول",
   description:
