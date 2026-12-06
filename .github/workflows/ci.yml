@@ -25,3 +25,27 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run build:apps
+
+  deploy_request:
+    name: Request production deploy
+    needs: frontend
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production-dispatch
+    steps:
+      - name: Start backend production workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKEND_DISPATCH_TOKEN: ${{ secrets.BACKEND_DISPATCH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ $current != "$GITHUB_SHA" ]]; then
+            echo 'Frontend main has moved. The latest CI run will request deployment.'
+            exit 0
+          fi
+          : "${BACKEND_DISPATCH_TOKEN:?Set the production-dispatch environment secret}"
+          GH_TOKEN="$BACKEND_DISPATCH_TOKEN" gh workflow run deploy-production.yml \
+            --repo noghtebar/noghtebar-backend --ref main -f "frontend_sha=$GITHUB_SHA"
