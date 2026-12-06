@@ -154,7 +154,7 @@ export default function Home({
               </button>
             </nav>
             <div className="landing-header-actions">
-              <SupportPhone />
+              <SupportPhone landing />
               <button
                 type="button"
                 className="menu-toggle icon-btn"

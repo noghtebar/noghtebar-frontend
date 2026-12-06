@@ -429,16 +429,6 @@ label .required {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.03em;
 }
-.landing-header-actions > .support-phone {
-  color: #f7f8f2;
-  background: rgba(8, 32, 34, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.38);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(10px);
-}
-.landing-header-actions > .support-phone b {
-  color: #fff;
-}
 .site-header .support-phone {
   color: var(--ink);
   background: rgba(8, 127, 140, 0.08);
@@ -2545,7 +2535,7 @@ dd {
     font-size: 13px;
   }
 }
-@media (max-width: 760px), (max-width: 950px) and (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 950px) {
   .public-header {
     padding: 22px 25px;
   }
@@ -2554,9 +2544,6 @@ dd {
   }
   .public-header .brand b {
     font-size: 18px;
-  }
-  .landing-header-actions > .support-phone span {
-    display: none;
   }
   .menu-toggle {
     display: flex;
