@@ -1,3 +1,4 @@
+import { LocalizedInput } from "@/components/input-normalizer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -133,7 +134,7 @@ export default async function Article({ params }: Props) {
             <form className="read-side-search" action="/articles">
               <label>
                 جستجو در نوشته‌ها
-                <input
+                <LocalizedInput
                   type="search"
                   name="q"
                   placeholder="جستجو در نوشته‌ها"

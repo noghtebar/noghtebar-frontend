@@ -12,7 +12,6 @@ export default function Privacy() {
     <PublicShell>
       <main id="main" className="content-page article-detail">
         <header className="content-hero">
-          <span className="eyebrow">اطلاعات شما، مسئولیت روشن ما</span>
           <h1>حریم خصوصی</h1>
           <p>
             {business.operator
@@ -93,9 +92,9 @@ export default function Privacy() {
             </p>
           </section>
           <section>
-            <h2>خدمات بیرونی و محیط آزمایشی</h2>
+            <h2>خدمات بیرونی</h2>
             <p>
-              {!business.operator && "داده‌های محیط آزمایشی ساختگی‌اند. "}
+              {!business.operator && "داده‌های نمونه ساختگی‌اند. "}
               ثبت پرداخت برای ثبت حسابداری پرداخت انجام‌شده بیرون سامانه است.
               انتقال بانکی، صدور بیمه، پیامک و استعلام دولتی در این سامانه ارائه
               نمی‌شوند.

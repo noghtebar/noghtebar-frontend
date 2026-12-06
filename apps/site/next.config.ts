@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
       process.env.ADMIN_URL || "http://admin.localhost:8001",
   },
   output: "standalone",
+  // Leave the landing contact shortcut clear in local development.
+  devIndicators: false,
   experimental: {
     // Allow a 10 MiB file plus multipart headers through to Django's file limit.
     proxyClientMaxBodySize: 12 * 1024 * 1024,
@@ -31,6 +33,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     if (process.env.MULTI_APP !== "0") return [];
     return [
+      {
+        source: "/ws/v1/events/",
+        destination: `${process.env.API_INTERNAL_URL || "http://127.0.0.1:8001"}/ws/v1/events/`,
+      },
       {
         source: "/api/:path*",
         destination: `${process.env.API_INTERNAL_URL || "http://127.0.0.1:8001"}/api/:path*/`,

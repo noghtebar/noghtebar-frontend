@@ -48,14 +48,18 @@ export function proxy(request: NextRequest) {
     if (role && destinations[role]) {
       if (!["GET", "HEAD"].includes(request.method))
         return reject(404, "مسیر در دسترس نیست.");
+      const section = request.nextUrl.pathname.split("/")[2];
+      const panelEntry =
+        (role === "owner" || role === "driver") &&
+        (authPages.has(part) || (part === role && authPages.has(section)));
       const path = ["admin", "operator"].includes(role)
         ? "/django-admin/"
-        : request.nextUrl.pathname;
-      return redirect(
-        new URL(destinations[role]!),
-        path,
-        request.nextUrl.search,
-      );
+        : panelEntry
+          ? "/" + role + "/app"
+          : request.nextUrl.pathname;
+      const params = new URLSearchParams(request.nextUrl.searchParams);
+      if (panelEntry) params.delete("role");
+      return redirect(new URL(destinations[role]!), path, params.toString());
     }
     if (authPages.has(part))
       return reject(404, "برنامهٔ درخواستی در دسترس نیست.");

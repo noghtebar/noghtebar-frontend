@@ -1,4 +1,8 @@
 "use client";
+import Snackbar from "@mui/material/Snackbar";
+import { toPersianDigits } from "@/lib/digits";
+import { usePortalRefresh, usePortalSocket } from "@/lib/realtime";
+import ShipmentFilters from "./panels/shipment-filters";
 import {
   api,
   ApiError,
@@ -7,7 +11,6 @@ import {
   number,
   panelPaths,
   roles,
-  statuses,
   vehicles,
   type Page,
   type Role,
@@ -20,7 +23,6 @@ import type {
   Notice,
   Ops,
   Ticket,
-  Vehicle,
 } from "@/lib/workspace-types";
 import DriverDesk from "./panels/driver-desk";
 import InspectorAdmin from "./panels/inspector-admin";
@@ -40,7 +42,6 @@ import {
   Package,
   Plus,
   PanelRight,
-  RefreshCw,
   Route,
   Search,
   ShieldAlert,
@@ -50,7 +51,8 @@ import {
   X,
 } from "lucide-react";
 import Link from "@/lib/navigation";
-import { useRouter } from "@/lib/navigation";
+import { useRouter, useSearchParams } from "@/lib/navigation";
+import { driverShipmentHref, driverShipmentTab } from "@/lib/driver-shipments";
 import {
   useCallback,
   useEffect,
@@ -59,15 +61,21 @@ import {
   type ReactNode,
 } from "react";
 import { ActionForm, ShipmentForm } from "./forms";
-import { NationalIdGate, OwnerKycReview } from "./owner-identity";
+import { OwnerDocuments, OwnerKycReview } from "./owner-identity";
 import OwnerShipmentWizard from "./owner-shipment-wizard";
-import { nationalIdOk } from "@/lib/national-id";
 import Overview from "./panels/dashboard";
 import Finance from "./panels/invoices";
 import Notifications, { NotificationBell } from "./panels/notifications";
+import {
+  setUnreadCount,
+  useNotificationStore,
+  useUnreadCount,
+} from "./notification-provider";
 import Operations from "./panels/operations";
 import Reports from "./panels/reports";
 import Account from "./panels/settings";
+import LogoutConfirmation from "./logout-confirmation";
+import SupportContact from "./support-contact";
 import ShipmentDetail from "./panels/shipment-detail";
 import Team from "./panels/team";
 import Support from "./panels/tickets";
@@ -106,11 +114,16 @@ const nav = [
     icon: ShieldCheck,
     only: ["driver"],
   },
+  {
+    key: "documents",
+    label: "پرونده و مدارک من",
+    icon: ShieldCheck,
+    only: ["owner"],
+  },
   { key: "incidents", label: "رخدادها و مغایرت‌ها", icon: ClipboardList },
   { key: "addresses", label: "دفترچه نشانی", icon: Package, only: ["owner"] },
   { key: "dashboard", label: "نمای کلی", icon: LayoutDashboard },
   { key: "shipments", label: "محموله‌ها", icon: Package },
-  { key: "market", label: "بازار بار", icon: Route, only: ["driver"] },
   { key: "team", label: "کاربران و ناوگان", icon: Users, only: ["operator"] },
   {
     key: "inspections",
@@ -147,7 +160,7 @@ const nav = [
 ];
 const appTabOrder: Record<Role, string[]> = {
   owner: ["shipments", "new", "invoices"],
-  driver: ["market", "shipments", "notifications"],
+  driver: ["shipments", "onboarding", "notifications"],
   operator: [
     "shipments",
     "control",
@@ -161,13 +174,14 @@ const appTabOrder: Record<Role, string[]> = {
 };
 const appPrimary: Record<Role, string> = {
   owner: "new",
-  driver: "market",
+  driver: "shipments",
   operator: "control",
   inspector: "inspections",
 };
 const appTabLabels: Record<string, string> = {
   dashboard: "خانه",
   onboarding: "مدارک",
+  documents: "مدارک",
   invoices: "مالی",
   control: "اتاق کنترل",
   crm: "پیگیری‌ها",
@@ -186,10 +200,11 @@ export default function Workspace({
   section: string;
   detailId?: string;
 }) {
+  const notificationStore = useNotificationStore();
+  const unreadCount = useUnreadCount();
   const router = useRouter(),
     base = "/" + panelPaths[role];
-  const [demo, setDemo] = useState(false),
-    [user, setUser] = useState<User | null>(null),
+  const [user, setUser] = useState<User | null>(null),
     [dash, setDash] = useState<Dash | null>(null),
     [shipments, setShipments] = useState<Page<Shipment> | null>(null),
     [shipment, setShipment] = useState<Shipment | null>(null),
@@ -199,17 +214,25 @@ export default function Workspace({
     [notices, setNotices] = useState<Page<Notice> | null>(null),
     [team, setTeam] = useState<User[]>([]),
     [ops, setOps] = useState<Ops | null>(null),
-    [vehicle, setVehicle] = useState<Vehicle | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [toast, setToast] = useState(""),
+    [confirmingLogout, setConfirmingLogout] = useState(false),
+    [documentsNotice, setDocumentsNotice] = useState(""),
     [page, setPage] = useState(1),
-    [query, setQuery] = useState(""),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
     [busy, setBusy] = useState(false),
     [modal, setModal] = useState<{ kind: string; data?: Invoice | Shipment }>(),
     [collapsed, setCollapsed] = useState(false);
+  const userId = user?.id;
+  usePortalSocket(userId);
+  const latestNotice = useRef<number | undefined>(undefined);
+  const [incomingNotice, setIncomingNotice] = useState<number | null>(null);
+  useEffect(() => {
+    latestNotice.current = undefined;
+    setIncomingNotice(null);
+  }, [userId]);
   const isNew = detailId === "new";
   const [authError, setAuthError] = useState<unknown>(null),
     [authVersion, setAuthVersion] = useState(0);
@@ -224,24 +247,64 @@ export default function Workspace({
         : section === "driver-review"
           ? "بررسی پرونده راننده"
           : "نمای کلی");
-  const backSection = section === "driver-review" ? "team" : section;
-  const shipmentSection = ["market", "inspections"].includes(section)
-    ? section
-    : "shipments";
-  const marketLocked = role === "driver" && !user?.driver_market_enabled;
+  const searchParams = useSearchParams();
+  const driverTab = driverShipmentTab(searchParams.get("tab"));
+  const shipmentSection = section === "inspections" ? section : "shipments";
+  const detailTab = driverTab === "offered" && shipment && user && shipment.driver === user.id
+    ? ["delivered", "completed", "cancelled"].includes(shipment.status) ? "history" : "active"
+    : driverTab;
+  const shipmentBackHref = role === "driver"
+    ? driverShipmentHref(detailTab)
+    : base + "/" + shipmentSection;
+  const backHref = section === "shipments"
+    ? shipmentBackHref
+    : base + "/" + (section === "driver-review" ? "team" : section);
   const refreshDriverAccess = useCallback((updated: User) => {
     setUser((current) =>
-      current?.driver_market_enabled === updated.driver_market_enabled
+      current?.driver_market_enabled === updated.driver_market_enabled &&
+      current?.driver_onboarding_status === updated.driver_onboarding_status &&
+      current?.name === updated.name
         ? current
         : updated,
     );
   }, []);
+  const awaitingOwnerReview = role === "owner" && user?.kyc_status === "pending";
+  const awaitingDriverReview = role === "driver" && user?.driver_onboarding_status === "submitted" && section !== "onboarding";
+  useEffect(() => {
+    if (!awaitingOwnerReview && !awaitingDriverReview) return;
+    const controller = new AbortController();
+    let checking = false;
+    async function refreshReview() {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const updated = await api<User>("auth/me/", "GET", undefined, controller.signal);
+        if (controller.signal.aborted) return;
+        setUser((current) => {
+          if (current?.id !== updated.id) return current;
+          return current.kyc_status === updated.kyc_status &&
+            current.driver_onboarding_status === updated.driver_onboarding_status &&
+            current.owner_shipment_block === updated.owner_shipment_block
+            ? current
+            : updated;
+        });
+      } catch {
+        // Keep the current session view and retry on the next poll.
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = window.setInterval(() => void refreshReview(), 15000);
+    window.addEventListener("focus", refreshReview);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshReview);
+    };
+  }, [awaitingOwnerReview, awaitingDriverReview]);
   useEffect(() => {
     let alive = true;
     setAuthError(null);
-    api<{ demo_enabled: boolean }>("auth/csrf/")
-      .then((d) => setDemo(d.demo_enabled))
-      .catch(() => {});
     api<User>("auth/me/")
       .then((u) => {
         if (!alive) return;
@@ -259,21 +322,17 @@ export default function Workspace({
     };
   }, [role, router, authVersion, base]);
   useEffect(() => {
-    if (user && section === "market" && marketLocked)
-      router.replace(base + "/onboarding");
-  }, [user, section, marketLocked, router, base]);
-  useEffect(() => {
     setPage(1);
-    setQuery("");
     setSearch("");
     setStatus("");
     setTicket(null);
     setShipment(null);
     setError("");
+    setDocumentsNotice("");
     requestVersion.current++;
   }, [section, detailId]);
   const load = useCallback(async () => {
-    if (!user || (section === "market" && marketLocked)) return;
+    if (!user) return;
     const version = ++requestVersion.current;
     setLoading(true);
     setError("");
@@ -281,17 +340,22 @@ export default function Workspace({
     const jobs: Promise<unknown>[] = [];
     jobs.push(
       api<Dash>("dashboard/").then((data) => {
-        if (current()) setDash(data);
+        if (current()) {
+          setDash(data);
+          if (latestNotice.current === undefined && Number.isSafeInteger(data.notifications)) {
+            notificationStore.dispatch(setUnreadCount(data.notifications));
+          }
+        }
       }),
     );
-    if (["shipments", "market", "inspections"].includes(section) && !isNew) {
+    if (["shipments", "inspections"].includes(section) && !isNew) {
       if (detailId)
         jobs.push(
           api<Shipment>("shipments/" + detailId + "/").then((data) => {
             if (current()) setShipment(data);
           }),
         );
-      else
+      else if (role !== "driver")
         jobs.push(
           api<Page<Shipment>>(
             "shipments/?page=" +
@@ -299,8 +363,7 @@ export default function Workspace({
               "&q=" +
               encodeURIComponent(search) +
               "&status=" +
-              encodeURIComponent(section === "market" ? "approved" : status) +
-              (role === "driver" && section === "shipments" ? "&mine=1" : ""),
+              encodeURIComponent(status),
           ).then((data) => {
             if (current()) setShipments(data);
           }),
@@ -348,12 +411,6 @@ export default function Workspace({
           if (current()) setTeam(data);
         }),
       );
-    if (section === "settings" && role === "driver")
-      jobs.push(
-        api<Vehicle>("vehicle/").then((data) => {
-          if (current()) setVehicle(data);
-        }),
-      );
     try {
       await Promise.all(jobs);
     } catch (e) {
@@ -367,6 +424,7 @@ export default function Workspace({
     }
   }, [
     user,
+    notificationStore,
     section,
     detailId,
     isNew,
@@ -376,11 +434,35 @@ export default function Workspace({
     role,
     router,
     base,
-    marketLocked,
   ]);
   useEffect(() => {
     void load();
   }, [load]);
+  usePortalRefresh(Boolean(userId), (event) => event.type === "notifications.changed", async (signal) => {
+    const version = requestVersion.current;
+    const summary = await api<{ unread: number; latest_unread_id: number | null }>(
+      "notifications/summary/", "GET", undefined, signal,
+    );
+    if (signal.aborted || version !== requestVersion.current) return;
+    const newest = summary.latest_unread_id ?? 0;
+    if (!summary.unread) setIncomingNotice(null);
+    else if (latestNotice.current !== undefined && newest > latestNotice.current) setIncomingNotice(newest);
+    latestNotice.current = Math.max(latestNotice.current ?? 0, newest);
+    notificationStore.dispatch(setUnreadCount(summary.unread));
+    if (section !== "notifications") return;
+    const data = await api<Page<Notice>>("notifications/?page=" + page, "GET", undefined, signal);
+    if (!signal.aborted && version === requestVersion.current) setNotices(data);
+  }, `${userId}:${section}:${page}`);
+  usePortalRefresh(Boolean(userId) && section === "tickets", (event) => event.type === "ticket.changed", async (signal) => {
+    const version = requestVersion.current;
+    const [items, detail] = await Promise.all([
+      api<Page<Ticket>>("tickets/?page=" + page, "GET", undefined, signal),
+      ticket ? api<Ticket>("tickets/" + ticket.id + "/", "GET", undefined, signal) : Promise.resolve(null),
+    ]);
+    if (signal.aborted || version !== requestVersion.current) return;
+    setTickets(items);
+    if (detail) setTicket((previous) => previous?.id === detail.id ? detail : previous);
+  }, `${userId}:${page}:${ticket?.id ?? ""}`);
   useEffect(() => {
     const storedTheme = localStorage.getItem("alamut-theme") === "dark";
     const storedMenu = localStorage.getItem("alamut-sidebar") === "collapsed";
@@ -392,6 +474,21 @@ export default function Workspace({
     const t = setTimeout(() => setToast(""), 5000);
     return () => clearTimeout(t);
   }, [toast]);
+  async function markAllNotifications() {
+    const saved = await api("notifications/read_all/", "POST", {});
+    requestVersion.current++;
+    notificationStore.dispatch(setUnreadCount(0));
+    setIncomingNotice(null);
+    setNotices(
+      (current) =>
+        current && {
+          ...current,
+          results: current.results.map((notice) => ({ ...notice, read: true })),
+        },
+    );
+    return saved;
+  }
+
   async function mutate(
     path: string,
     data: unknown,
@@ -399,12 +496,17 @@ export default function Workspace({
   ) {
     setBusy(true);
     try {
-      const saved = await api(path, "POST", data);
+      const saved =
+        path === "notifications/read_all/"
+          ? await markAllNotifications()
+          : await api(path, "POST", data);
       if (success) setToast(success);
       await load();
       return saved;
     } catch (e) {
-      setToast((e as Error).message);
+      if (e instanceof ApiError && e.code === "driver_documents_required")
+        setDocumentsNotice(e.message);
+      else setToast((e as Error).message);
       return false;
     } finally {
       setBusy(false);
@@ -417,11 +519,12 @@ export default function Workspace({
     await load();
   }
   async function logout() {
+    await api("auth/logout/", "POST", {});
+    requestVersion.current++;
     try {
-      await api("auth/logout/", "POST", {});
+      await notificationStore.clearUnread();
+    } finally {
       window.location.assign(base + "/app");
-    } catch (e) {
-      setToast((e as Error).message);
     }
   }
   function pager(count: number) {
@@ -491,7 +594,7 @@ export default function Workspace({
                     </span>
                     <span>
                       <b>{s.title}</b>
-                      <small dir="ltr">{s.code}</small>
+                      <small dir="ltr">{toPersianDigits(s.code ?? "")}</small>
                     </span>
                   </Link>
                 </td>
@@ -544,11 +647,7 @@ export default function Workspace({
       </div>
     ) : (
       <Empty
-        title={
-          section === "market"
-            ? "فعلاً باری آماده تخصیص نیست"
-            : "محموله‌ای پیدا نشد"
-        }
+        title="محموله‌ای پیدا نشد"
         text="با ثبت درخواست جدید یا تغییر فیلترها، مسیر تازه‌ای شروع کنید."
       />
     );
@@ -567,7 +666,6 @@ export default function Workspace({
   const visibleNav = nav.filter(
     (n) =>
       (!n.only || n.only.includes(role)) &&
-      (n.key !== "market" || !marketLocked) &&
       (n.key !== "team" ||
         role !== "operator" ||
         Boolean(
@@ -581,14 +679,13 @@ export default function Workspace({
   );
   const links: WorkspaceLink[] = visibleNav.map((item) => ({
     key: item.key,
-    label:
-      item.key === "shipments" && role === "driver" ? "سفرهای من" : item.label,
+    label: item.label,
     icon: item.icon,
     href: base + (item.key === "dashboard" ? "/app" : "/" + item.key),
     active: item.key === section && !(role === "owner" && isNew),
     shortLabel: appTabLabels[item.key],
-    primary: item.key === (marketLocked ? "onboarding" : appPrimary[role]),
-    badge: item.key === "notifications" ? dash?.notifications || 0 : 0,
+    primary: item.key === appPrimary[role],
+    badge: item.key === "notifications" ? unreadCount : 0,
   }));
   const newRequest: WorkspaceLink = {
     key: "new",
@@ -620,34 +717,41 @@ export default function Workspace({
       />
     );
 
-  if (
-    ["shipments", "market", "inspections"].includes(section) &&
-    !(section === "market" && marketLocked)
-  ) {
+  if (["shipments", "inspections"].includes(section)) {
     if (isNew) {
       content = (
         <section className="card form-card request-form-card">
           <div className="card-head">
             <div>
-              <span className="eyebrow">شروع یک مسیر تازه</span>
               <h1>ثبت درخواست حمل</h1>
-              <p>اطلاعات دقیق، پایه یک حمل مطمئن است.</p>
             </div>
             <Link className="text-link desktop-back" href={base + "/shipments"}>
               بازگشت
               <ArrowLeft size={17} />
             </Link>
           </div>
-          {role === "owner" && user ? (
-            <OwnerShipmentWizard
-              user={user}
-              demo={demo}
-              base={base}
-              onDone={(s) => {
-                setToast("درخواست حمل ثبت شد.");
-                router.push(base + "/shipments/" + s.id);
-              }}
-            />
+          {role === "owner" ? (
+            user?.owner_shipment_block ? (
+              <div className="info-note" role="alert">
+                <p>{user.owner_shipment_block}</p>
+                <Link className="btn" href={base + "/documents"}>
+                  پرونده و مدارک من
+                </Link>
+              </div>
+            ) : user ? (
+              <OwnerShipmentWizard
+                onBlocked={(message) => {
+                  setUser(
+                    (current) =>
+                      current && { ...current, owner_shipment_block: message },
+                  );
+                }}
+                onDone={(s) => {
+                  setToast("درخواست حمل ثبت شد.");
+                  router.push(base + "/shipments/" + s.id);
+                }}
+              />
+            ) : null
           ) : (
             <ShipmentForm
               onDone={(s) => {
@@ -664,7 +768,7 @@ export default function Workspace({
           shipment={shipment}
           user={user}
           role={role}
-          backHref={base + "/" + shipmentSection}
+          backHref={shipmentBackHref}
           busy={busy}
           setBusy={setBusy}
           setToast={setToast}
@@ -673,29 +777,18 @@ export default function Workspace({
           reload={() => load()}
         />
       );
-    else if (role === "driver" && ["market", "shipments"].includes(section))
-      content = (
-        <DriverDesk
-          initialTab={section === "market" ? "offered" : "active"}
-          base={base}
-          section={section}
-          onChanged={() => void load()}
-        />
-      );
+    else if (!detailId && role === "driver" && section === "shipments")
+      content = <DriverDesk tab={driverTab} counts={dash?.driver} />;
     else if (shipments)
       content = (
         <>
-          {role === "operator" && section === "inspections" && <InspectorAdmin />}
+          {role === "operator" && section === "inspections" && (
+            <InspectorAdmin />
+          )}
           <div className="page-heading">
             <div>
               <h1>
-                {section === "market"
-                  ? "فرصت‌های تازه در مسیر شما"
-                  : section === "inspections"
-                    ? "مأموریت‌های بازرسی"
-                    : role === "driver"
-                      ? "سفرهای من"
-                      : "مدیریت محموله‌ها"}
+                {section === "inspections" ? "مأموریت‌های بازرسی" : "مدیریت محموله‌ها"}
               </h1>
               <p>از اولین هماهنگی تا تحویل نهایی، جزئیات در دسترس شماست.</p>
             </div>
@@ -708,52 +801,23 @@ export default function Workspace({
           </div>
           <div className="card">
             <div className="list-toolbar">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
+              <ShipmentFilters
+                search={search}
+                status={status}
+                showStatus
+                apply={(term, nextStatus) => {
                   setPage(1);
-                  setSearch(query);
+                  setSearch(term);
+                  setStatus(nextStatus);
                 }}
-                className="search-field"
-              >
-                <Search size={18} />
-                <input
-                  aria-label="جستجوی محموله"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="کد، نام محموله یا شهر…"
-                />
-                <button type="submit" className="text-link">
-                  جستجو
-                </button>
-              </form>
-              {section !== "market" && (
-                <select
-                  aria-label="فیلتر وضعیت"
-                  value={status}
-                  onChange={(e) => {
-                    setPage(1);
-                    setStatus(e.target.value);
-                  }}
-                >
-                  <option value="">همه وضعیت‌ها</option>
-                  {Object.entries(statuses).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              )}
+              />
               <a
                 className="secondary-btn"
                 href={
                   "/api/shipments/export/?q=" +
                   encodeURIComponent(search) +
                   "&status=" +
-                  encodeURIComponent(status) +
-                  (role === "driver" && section === "shipments"
-                    ? "&mine=1"
-                    : "")
+                  encodeURIComponent(status)
                 }
               >
                 <Download size={16} />
@@ -831,8 +895,6 @@ export default function Workspace({
       <Account
         user={user}
         role={role}
-        vehicle={vehicle}
-        setVehicle={setVehicle}
         setUser={setUser}
         setToast={setToast}
       />
@@ -852,8 +914,9 @@ export default function Workspace({
     content = <Complaints role={role} />;
   if (section === "owner-kyc" && role === "operator")
     content = <OwnerKycReview />;
-  if (role === "owner" && user && !nationalIdOk(user.national_id))
-    content = <NationalIdGate onSaved={setUser} />;
+  const showOwnerDocuments = section === "documents" && role === "owner" && user;
+  if (showOwnerDocuments)
+    content = <OwnerDocuments user={showOwnerDocuments} onChange={setUser} />;
   return (
     <div
       className={"workspace" + (collapsed ? " menu-collapsed" : "")}
@@ -914,8 +977,8 @@ export default function Workspace({
             >
               <n.icon size={20} strokeWidth={1.7} />
               <span>{n.label}</span>
-              {n.key === "notifications" && !!dash?.notifications && (
-                <small>{number(dash.notifications)}</small>
+              {n.key === "notifications" && unreadCount > 0 && (
+                <small>{number(unreadCount)}</small>
               )}
               {section === n.key && !(n.key === "shipments" && isNew) && <i />}
             </Link>
@@ -930,7 +993,7 @@ export default function Workspace({
               گفت‌وگو با پشتیبانی <ArrowLeft size={15} />
             </Link>
           </div>
-          <button className="logout" onClick={() => void logout()}>
+          <button className="logout" onClick={() => setConfirmingLogout(true)}>
             <LogOut size={18} />
             <span>خروج از حساب</span>
           </button>
@@ -947,7 +1010,7 @@ export default function Workspace({
             {detailId ? (
               <Link
                 className="icon-btn app-back"
-                href={base + "/" + backSection}
+                href={backHref}
                 aria-label="بازگشت به فهرست"
               >
                 <ChevronRight size={24} />
@@ -963,26 +1026,21 @@ export default function Workspace({
             </span>
           </div>
           <div>
-            <button
-              className="icon-btn"
-              onClick={() => {
-                void load();
-                window.dispatchEvent(new CustomEvent("alamut:refresh"));
-              }}
-              aria-label="تازه‌سازی"
-            >
-              <RefreshCw size={18} />
-            </button>
-            <NotificationBell
-              base={base}
-              count={dash?.notifications || 0}
-            />
+            {user && (
+              <NotificationBell
+                base={base}
+                onReadAll={async () => {
+                  await markAllNotifications();
+                  void load();
+                }}
+              />
+            )}
             <span className="header-divider" />
             <Link
               className="header-user"
               href={base + "/settings"}
               aria-label={
-                user ? "حساب کاربری «" + user.name + "»" : "حساب کاربری"
+                user?.name ? "حساب کاربری «" + user.name + "»" : "حساب کاربری"
               }
             >
               <span className="avatar" aria-hidden="true">
@@ -1007,12 +1065,7 @@ export default function Workspace({
               retry={() => setAuthVersion((v) => v + 1)}
             />
           ) : null}
-          {demo && (
-            <p className="demo-banner">
-              محیط آزمایشی · حساب‌ها و محموله‌های اولیه، داده نمونه هستند.
-            </p>
-          )}
-          {authError ? null : error ? (
+          {authError ? null : error && !showOwnerDocuments ? (
             <div className="error-state">
               <h2>دریافت اطلاعات انجام نشد</h2>
               <p className="error" role="alert">
@@ -1022,7 +1075,7 @@ export default function Workspace({
                 تلاش مجدد
               </button>
             </div>
-          ) : loading || (section === "market" && marketLocked) ? (
+          ) : loading && !showOwnerDocuments ? (
             <Loading />
           ) : (
             <PanelBoundary key={section + String(detailId)}>
@@ -1050,20 +1103,54 @@ export default function Workspace({
           tabs={tabs}
           links={links}
           help={siteHref("/help#" + role)}
-          onLogout={logout}
+          onLogout={() => setConfirmingLogout(true)}
         />
       )}
-      {toast && (
-        <div className="toast" role="status">
-          <span>{toast}</span>
+      <SupportContact />
+      {confirmingLogout && (
+        <LogoutConfirmation onClose={() => setConfirmingLogout(false)} onLogout={logout} />
+      )}
+      {incomingNotice !== null && (
+        <Snackbar
+          key={incomingNotice}
+          open
+          autoHideDuration={6000}
+          anchorOrigin={{ vertical: "top", horizontal: "center" }}
+          onClose={(_, reason) => {
+            if (reason !== "clickaway") setIncomingNotice(null);
+          }}
+          message="اعلان تازه دارید."
+          action={<Link href={base + "/notifications"} onClick={() => setIncomingNotice(null)}>مشاهده اعلان‌ها</Link>}
+          sx={{ "& .MuiSnackbarContent-root": { fontFamily: "inherit", gap: 1 } }}
+        />
+      )}
+      {documentsNotice ? (
+        <div className="toast documents-notice" role="alert">
+          <span>{documentsNotice}</span>
+          <Link className="secondary-btn" href={base + "/onboarding"}>
+            پرونده و مدارک من
+          </Link>
           <button
             className="icon-btn"
-            onClick={() => setToast("")}
+            onClick={() => setDocumentsNotice("")}
             aria-label="بستن پیام"
           >
             <X size={18} />
           </button>
         </div>
+      ) : (
+        toast && (
+          <div className="toast" role="status">
+            <span>{toast}</span>
+            <button
+              className="icon-btn"
+              onClick={() => setToast("")}
+              aria-label="بستن پیام"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        )
       )}
       {modal && (
         <Modal
@@ -1178,10 +1265,13 @@ export default function Workspace({
               onSubmit={async (d) => {
                 if (d.note.trim().length < 5)
                   throw new Error("دلیل لغو حداقل ۵ نویسه باشد.");
-                await submitted("shipments/" + modal.data?.id + "/transition/", {
-                  ...d,
-                  status: "cancelled",
-                });
+                await submitted(
+                  "shipments/" + modal.data?.id + "/transition/",
+                  {
+                    ...d,
+                    status: "cancelled",
+                  },
+                );
               }}
             />
           )}

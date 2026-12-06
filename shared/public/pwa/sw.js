@@ -99,3 +99,33 @@ self.addEventListener("fetch", (event) => {
     })(),
   );
 });
+
+self.addEventListener("push", (event) => {
+  if (!VALID || !event.data) return;
+  event.waitUntil((async () => {
+    const { event_id: id } = event.data.json();
+    if (!Number.isSafeInteger(id)) return;
+    await self.registration.showNotification("نقطه بار", {
+      body: "یک اعلان جدید در پنل شما ثبت شده است.",
+      icon: `/pwa/icons/${PANEL}-192.png`,
+      tag: `portal-notice-${id}`,
+      data: { path: `/${PANEL}/notifications` },
+    });
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  if (!VALID || !event.notification.tag.startsWith("portal-notice-")) return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url = new URL(`/${PANEL}/notifications`, self.location.origin);
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const tab = clients.find((client) => new URL(client.url).pathname.startsWith(`/${PANEL}/`));
+    if (tab) {
+      await tab.navigate(url.href);
+      await tab.focus();
+    } else {
+      await self.clients.openWindow(url.href);
+    }
+  })());
+});

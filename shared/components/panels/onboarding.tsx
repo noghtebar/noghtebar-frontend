@@ -1,4 +1,5 @@
 "use client";
+import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/lib/navigation";
@@ -20,6 +21,7 @@ type Credential = {
 type Profile = {
   national_id: string;
   birth_date: string;
+  license_number?: string;
   license_expiry: string;
   insurance_expiry: string;
   emergency_name: string;
@@ -45,6 +47,7 @@ type RecordData = {
   documents: Credential[];
   vehicle: Vehicle | null;
   required_documents: string[];
+  renewal_required?: boolean;
 };
 const labels: Record<string, string> = {
   draft: "تکمیل اطلاعات",
@@ -59,6 +62,7 @@ const kinds: Record<string, string> = {
   shenasnameh: "روی شناسنامه",
   shenasnameh_selfie: "سلفی با شناسنامه",
   license: "گواهینامه رانندگی",
+  license_selfie: "سلفی با گواهینامه",
   vehicle_card: "کارت خودرو",
   insurance: "بیمه‌نامه معتبر",
   smart_card: "کارت هوشمند",
@@ -154,14 +158,35 @@ export default function Onboarding({
   if (error) return <PanelError error={error} retry={() => void load()} />;
   if (!data) return <Loading />;
   const p = data.profile;
-  const fields: Field[] = [
+  const licenseFlow = Boolean(p.license_number || !data.vehicle);
+  const nationalId: Field = {
+    name: "national_id",
+    label: "کد ملی (۱۰ رقم)",
+    value: p.national_id,
+    required: true,
+    maxLength: 10,
+  };
+  const licenseExpiry: Field = {
+    name: "license_expiry",
+    label: "اعتبار گواهینامه",
+    type: "date",
+    value: p.license_expiry,
+    required: true,
+  };
+  const fields: Field[] = licenseFlow ? [
+    { name: "first_name", label: "نام", value: data.user.first_name || "", required: true },
+    { name: "last_name", label: "نام خانوادگی", value: data.user.last_name || "", required: true },
+    nationalId,
     {
-      name: "national_id",
-      label: "کد ملی (۱۰ رقم)",
-      value: p.national_id,
+      name: "license_number",
+      label: "شماره گواهینامه (۱۰ رقم)",
+      value: p.license_number || "",
       required: true,
       maxLength: 10,
     },
+    ...(p.license_expiry ? [licenseExpiry] : []),
+  ] : [
+    nationalId,
     {
       name: "birth_date",
       label: "تاریخ تولد",
@@ -169,13 +194,7 @@ export default function Onboarding({
       value: p.birth_date,
       required: true,
     },
-    {
-      name: "license_expiry",
-      label: "اعتبار گواهینامه",
-      type: "date",
-      value: p.license_expiry,
-      required: true,
-    },
+    licenseExpiry,
     {
       name: "insurance_expiry",
       label: "اعتبار بیمه‌نامه",
@@ -205,7 +224,15 @@ export default function Onboarding({
       required: true,
     },
   ];
-  const identityDone = fields.every((field) => field.value);
+  const identityDone = fields.every((field) => !field.required || field.value) &&
+    (!licenseFlow || /^\d{10}$/.test(p.license_number || ""));
+  const vehicleDone = Boolean(data.vehicle && (
+    !licenseFlow || (data.vehicle.tractor_type && data.vehicle.trailer_type &&
+      data.vehicle.smart_card_number && data.vehicle.license_number === p.license_number)
+  ));
+  const visibleKinds = Object.entries(kinds).filter(([kind]) =>
+    licenseFlow ? data.required_documents.includes(kind) : kind !== "identity" && kind !== "license_selfie",
+  );
   const hasDoc = (kind: string) =>
     data.documents.some((doc) => doc.kind === kind && doc.status !== "rejected");
   const identityReady =
@@ -213,11 +240,11 @@ export default function Onboarding({
     (hasDoc("shenasnameh") && hasDoc("shenasnameh_selfie"));
   const missing = [
     ...data.required_documents.filter((kind) => !hasDoc(kind)),
-    ...(identityReady ? [] : ["identity"]),
+    ...(licenseFlow || identityReady ? [] : ["identity"]),
   ];
   const savedStep = !identityDone
     ? 0
-    : !data.vehicle
+    : !vehicleDone
       ? 1
       : missing.length
         ? 2
@@ -271,7 +298,7 @@ export default function Onboarding({
                 ورود به بازار بار
               </Link>
             )}
-            {reviewState && !editing && (
+            {data.renewal_required && !editing && (
               <button
                 className="secondary-btn"
                 onClick={() => {
@@ -279,24 +306,40 @@ export default function Onboarding({
                   setStep(0);
                 }}
               >
-                ویرایش پرونده
+                تمدید مدارک
               </button>
             )}
           </div>
-          <div className="onboarding-steps">
+          <Stepper
+            activeStep={step}
+            nonLinear
+            alternativeLabel
+            connector={null}
+            aria-label="مراحل تکمیل پرونده"
+            sx={{
+              paddingBlock: 2,
+              "& .MuiStep-root": { minWidth: 0, px: 0.5 },
+              "& .MuiStepLabel-label": {
+                fontFamily: "inherit",
+                fontSize: "0.8rem",
+              },
+            }}
+          >
             {steps.map((title, i) => (
-              <button
+              <Step
                 key={title}
-                onClick={() => setStep(i)}
-                className={step === i ? "active" : ""}
-                aria-current={step === i ? "step" : undefined}
+                completed={reviewState || i < savedStep}
                 disabled={editable ? !reviewState && i > savedStep : i < 2}
               >
-                <b>{number(i + 1)}</b>
-                {title}
-              </button>
+                <StepButton
+                  onClick={() => setStep(i)}
+                  aria-current={step === i ? "step" : undefined}
+                >
+                  <StepLabel>{title}</StepLabel>
+                </StepButton>
+              </Step>
             ))}
-          </div>
+          </Stepper>
         </>
       )}
       {editable && step === 0 && (
@@ -346,9 +389,9 @@ export default function Onboarding({
             fields={fields}
             submit="ذخیره و ادامه"
             onSubmit={async (d) => {
-              await api("onboarding/", "PATCH", d);
+              const saved = await api<RecordData>("onboarding/", "PATCH", d);
               await load();
-              setStep(1);
+              setStep(vehicleDone && saved.profile.license_number === p.license_number ? 2 : 1);
             }}
           />
         </section>
@@ -362,6 +405,7 @@ export default function Onboarding({
           </p>
           <VehicleWizard
             initial={data.vehicle || undefined}
+            identityLicense={p.license_number}
             onSubmit={async (payload) => {
               await api("vehicle/", "PUT", payload);
               await load();
@@ -374,14 +418,12 @@ export default function Onboarding({
         <section className="card form-card">
           <h2>مدارک راننده و خودرو</h2>
           <p className="muted">
-            گواهینامه، کارت خودرو و بیمه‌نامه الزامی‌اند. برای هویت، یا کارت ملی
-            (رو و سلفی) یا شناسنامه (رو و سلفی) کافی است. کارت هوشمند و کارت
-            سلامت اختیاری‌اند. مدرک تأییدشده تا زمان ویرایش پرونده قفل است.
+            {licenseFlow
+              ? "تصویر گواهینامه و سلفی با گواهینامه را بارگذاری کنید."
+              : "گواهینامه، کارت خودرو و بیمه‌نامه الزامی‌اند. برای هویت، کارت ملی همراه سلفی یا شناسنامه همراه سلفی را بارگذاری کنید."}
           </p>
           <div className="credential-grid">
-            {Object.entries(kinds)
-              .filter(([kind]) => kind !== "identity")
-              .map(([kind, label]) => {
+            {visibleKinds.map(([kind, label]) => {
               const doc = data.documents.find((d) => d.kind === kind);
               return (
                 <article className="credential" key={kind}>
@@ -404,31 +446,32 @@ export default function Onboarding({
                           : "اختیاری"}
                     </small>
                   </div>
+                  <Chip
+                    size="small"
+                    label={
+                      doc
+                        ? doc.status === "approved"
+                          ? "تأیید شده"
+                          : labels[doc.status] || doc.status
+                        : "ارسال نشده"
+                    }
+                    color={
+                      doc?.status === "approved"
+                        ? "success"
+                        : doc?.status === "rejected"
+                          ? "error"
+                          : doc
+                            ? "warning"
+                            : "default"
+                    }
+                    sx={{ alignSelf: "start", fontFamily: "inherit" }}
+                  />
                   {doc ? (
                     <>
                       <a className="text-link" href={doc.url}>
                         دریافت {doc.name}
                       </a>
-                      <p className="muted">
-                        {labels[doc.status] || doc.status}
-                      </p>
                       {doc.note && <p className="error">{doc.note}</p>}
-                      {editable && !(doc.status === "approved" && !editing) && (
-                        <label className="secondary-btn upload-btn">
-                          جایگزینی مدرک
-                          <input
-                            className="sr-only"
-                            type="file"
-                            accept=".pdf,.png,.jpg,.jpeg"
-                            disabled={busy}
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              if (f) stage(kind, f);
-                              e.target.value = "";
-                            }}
-                          />
-                        </label>
-                      )}
                     </>
                   ) : (
                     <p className="muted">هنوز بارگذاری نشده</p>
@@ -477,7 +520,7 @@ export default function Onboarding({
                         <input
                           className="sr-only"
                           type="file"
-                          accept=".pdf,.png,.jpg,.jpeg"
+                          accept={licenseFlow ? ".png,.jpg,.jpeg,.webp" : ".pdf,.png,.jpg,.jpeg"}
                           disabled={busy}
                           onChange={(e) => {
                             const f = e.target.files?.[0];
@@ -520,11 +563,11 @@ export default function Onboarding({
               <div key={f.name}>
                 <dt>{f.label}</dt>
                 <dd>
-                  {f.type === "date" && p[f.name as keyof Profile]
+                  {f.type === "date" && f.value
                     ? new Date(
-                        String(p[f.name as keyof Profile]) + "T12:00:00Z",
+                        String(f.value) + "T12:00:00Z",
                       ).toLocaleDateString("fa-IR")
-                    : String(p[f.name as keyof Profile] || "تکمیل نشده")}
+                    : String(f.value || "تکمیل نشده")}
                 </dd>
               </div>
             ))}

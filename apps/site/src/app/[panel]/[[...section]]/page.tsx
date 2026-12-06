@@ -7,8 +7,12 @@ import {
   validPanelRoute,
   type PanelKey,
 } from "@/lib/panels";
+import { driverShipmentHref, driverShipmentTab } from "@/lib/driver-shipments";
 import { notFound, redirect } from "next/navigation";
-type Props = { params: Promise<{ panel: string; section?: string[] }> };
+type Props = {
+  params: Promise<{ panel: string; section?: string[] }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
+};
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { panel } = await params;
   const app = Object.hasOwn(panelApps, panel)
@@ -23,10 +27,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     icons: { apple: "/pwa/icons/" + panel + "-192.png" },
   };
 }
-export default async function PanelPage({ params }: Props) {
+export default async function PanelPage({ params, searchParams }: Props) {
   const { panel, section = [] } = await params;
+  if (
+    (panel === "owner" || panel === "driver") &&
+    section.length === 1 && ["login", "register", "recover"].includes(section[0])
+  ) redirect("/" + panel + "/app");
   if (!validPanelRoute(panel, section)) notFound();
   if (!section.length) redirect("/" + panel + "/app");
+  if (panel === "driver" && section[0] === "market") {
+    const { tab } = await searchParams;
+    redirect(driverShipmentHref(driverShipmentTab(typeof tab === "string" ? tab : null), section[1]));
+  }
   if (section[0] === "app") return <PanelEntry panel={panel as PanelKey} />;
   return (
     <Workspace

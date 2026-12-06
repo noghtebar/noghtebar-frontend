@@ -1,6 +1,6 @@
 import Link from "next/link";
 import PublicShell from "@/components/public-shell";
-import { FAQ } from "@/components/public-tools";
+import FAQ from "@/components/faq";
 export const metadata = {
   title: "پرسش‌های متداول",
   description:
@@ -12,11 +12,7 @@ export default function Page() {
     <PublicShell>
       <main id="main" className="content-page">
         <section className="content-hero">
-          <span className="eyebrow">همراه شما در مسیر</span>
           <h1>پرسش‌های متداول</h1>
-          <p>
-            پاسخ پرسش‌های ثبت بار، مدارک، بازرسی، نصب برنامه و پیگیری در نقطه بار.
-          </p>
         </section>
         <div className="public-tool-wrap">
           <FAQ />

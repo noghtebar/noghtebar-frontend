@@ -1,4 +1,5 @@
 "use client";
+import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { api, type Shipment } from "@/lib/api";
 import { useState } from "react";
 
@@ -112,7 +113,7 @@ export default function InspectorVisit({
       ))}
       <label>
         شماره پلمب
-        <input value={seal} onChange={(event) => setSeal(event.target.value)} />
+        <LocalizedInput value={seal} onValueChange={(inputValue) => setSeal(inputValue)} />
       </label>
       <div className="wizard-actions">
         {KINDS.map(([kind, label]) => (
@@ -137,7 +138,7 @@ export default function InspectorVisit({
       )}
       <label>
         یادداشت
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} />
+        <LocalizedTextarea value={note} onValueChange={(inputValue) => setNote(inputValue)} rows={3} />
       </label>
       {error && <p className="error">{error}</p>}
       <div className="wizard-actions">

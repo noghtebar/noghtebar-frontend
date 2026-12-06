@@ -119,6 +119,11 @@ export function panelConfig(
       port,
       strictPort: true,
       proxy: {
+        "/ws/": {
+          target: process.env.API_INTERNAL_URL || "http://127.0.0.1:8001",
+          ws: true,
+          changeOrigin: false,
+        },
         "/api": {
           target: process.env.API_INTERNAL_URL || "http://127.0.0.1:8001",
           changeOrigin: false,
@@ -130,6 +135,11 @@ export function panelConfig(
       port,
       strictPort: true,
       proxy: {
+        "/ws/": {
+          target: process.env.API_INTERNAL_URL || "http://127.0.0.1:8001",
+          ws: true,
+          changeOrigin: false,
+        },
         "/api": {
           target: process.env.API_INTERNAL_URL || "http://127.0.0.1:8001",
           changeOrigin: false,

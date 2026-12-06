@@ -1,5 +1,8 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
+import { LocalizedTextarea, LocalizedInput } from "@/components/input-normalizer";
 import PersianDate from "./persian-date";
+import SuggestedInput from "./suggested-input";
 import SavedAddressPicker from "./saved-address-picker";
 import cargoTypes from "../data/cargo-types.json";
 import {
@@ -30,20 +33,33 @@ export function Fields({ fields }: { fields: Field[] }) {
   return (
     <div className="form-grid">
       {fields.map((f) =>
-        f.type === "date" ? (
+        f.type === "date" || f.type === "datetime-local" ? (
           <PersianDate
             key={f.name}
             name={f.name}
             label={f.label}
             value={f.value}
             required={f.required}
+            includeTime={f.type === "datetime-local"}
+          />
+        ) : f.suggestions ? (
+          <SuggestedInput
+            key={f.name}
+            className={f.full ? "full" : undefined}
+            name={f.name}
+            label={f.label}
+            options={f.suggestions}
+            defaultValue={String(f.value ?? "")}
+            required={f.required}
+            maxLength={f.maxLength || 140}
+            placeholder={f.placeholder}
           />
         ) : (
           <label className={f.full ? "full" : ""} key={f.name}>
             {f.label}
             {f.required && <span className="required"> *</span>}
             {f.type === "textarea" ? (
-              <textarea
+              <LocalizedTextarea
                 name={f.name}
                 defaultValue={f.value}
                 required={f.required}
@@ -59,19 +75,18 @@ export function Fields({ fields }: { fields: Field[] }) {
                 <option value="">انتخاب کنید</option>
                 {f.options.map((o) => (
                   <option key={o.value} value={o.value}>
-                    {o.label}
+                    {toPersianDigits(o.label)}
                   </option>
                 ))}
               </select>
             ) : (
-              <input
+              <LocalizedInput
                 name={f.name}
                 type={f.type || "text"}
                 defaultValue={f.value}
                 required={f.required}
                 min={f.min}
                 max={f.max}
-                list={f.suggestions ? f.name + "-list" : undefined}
                 maxLength={f.maxLength || 140}
                 step={
                   f.type === "number"
@@ -92,13 +107,6 @@ export function Fields({ fields }: { fields: Field[] }) {
                   f.type === "tel" ? "[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}" : undefined
                 }
               />
-            )}
-            {f.suggestions && (
-              <datalist id={f.name + "-list"}>
-                {f.suggestions.map((item) => (
-                  <option key={item} value={item} />
-                ))}
-              </datalist>
             )}
           </label>
         ),

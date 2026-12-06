@@ -12,7 +12,6 @@ export default function InfoPage({ slug }: { slug: keyof typeof infoPages }) {
           <span> / {data.title}</span>
         </nav>
         <section className="content-hero">
-          <span className="eyebrow">{data.eyebrow}</span>
           <h1>{data.title}</h1>
           <h2>{data.lead}</h2>
           <p>{data.intro}</p>
@@ -33,11 +32,8 @@ export default function InfoPage({ slug }: { slug: keyof typeof infoPages }) {
               <p>{business.terms}</p>
             </section>
           )}
-          {data.sections.map((section, i) => (
+          {data.sections.map((section) => (
             <section className="card info-card" key={section.title}>
-              <span className="section-number">
-                {String(i + 1).padStart(2, "0")}
-              </span>
               <h2>{section.title}</h2>
               <p>{section.text}</p>
             </section>

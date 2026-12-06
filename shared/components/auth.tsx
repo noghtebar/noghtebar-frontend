@@ -1,11 +1,14 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
+import { LocalizedInput } from "@/components/input-normalizer";
 import { api, panelPaths, roles, type Role, type User } from "@/lib/api";
 import { siteHref } from "@/lib/deployment-links";
-import { ArrowLeft, Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import Link from "@/lib/navigation";
 import { useRouter, useSearchParams } from "@/lib/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Brand } from "./ui";
+import SupportContact from "./support-contact";
 
 const phoneRoles: Role[] = ["owner", "driver", "inspector"];
 const demoPhones: Partial<Record<Role, string>> = {
@@ -15,22 +18,19 @@ const demoPhones: Partial<Record<Role, string>> = {
 };
 
 export default function Auth({
-  register = false,
   fixedRole,
   onSignedIn,
+  entryTools,
 }: {
-  register?: boolean;
   fixedRole?: Role;
   onSignedIn?: (user: User) => void;
+  entryTools?: ReactNode;
 }) {
   const params = useSearchParams(),
     router = useRouter();
   const initial = fixedRole || (params.get("role") as Role);
   const [role, setRole] = useState<Role>(
-      Object.keys(roles).includes(initial) &&
-        (!register || ["owner", "driver"].includes(initial))
-        ? initial
-        : "owner",
+      Object.hasOwn(roles, initial) ? initial : "owner",
     ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -38,8 +38,20 @@ export default function Auth({
     [demo, setDemo] = useState(false),
     [demoCode, setDemoCode] = useState(""),
     [sent, setSent] = useState(false),
+    [phone, setPhone] = useState(""),
     [remember, setRemember] = useState(true);
-  const phoneLogin = !register && phoneRoles.includes(role);
+  const phoneLogin = phoneRoles.includes(role);
+  const rememberDevice = (
+    <label className="check-line">
+      <input
+        type="checkbox"
+        checked={remember}
+        disabled={busy}
+        onChange={(event) => setRemember(event.target.checked)}
+      />
+      منو در این دستگاه به خاطر بسپار
+    </label>
+  );
   useEffect(() => {
     api<{ demo_enabled: boolean }>("auth/csrf/")
       .then((r) => setDemo(r.demo_enabled))
@@ -47,21 +59,16 @@ export default function Auth({
   }, []);
   useEffect(() => {
     setSent(false);
+    setPhone("");
     setDemoCode("");
     setError("");
-  }, [role, register]);
+  }, [role]);
   function enter(user: User) {
     if (onSignedIn) {
       onSignedIn(user);
       return;
     }
-    router.push(
-      "/" +
-        panelPaths[user.role] +
-        (user.role === "driver" && !user.driver_market_enabled
-          ? "/onboarding"
-          : ""),
-    );
+    router.replace("/" + panelPaths[user.role] + "/app");
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -69,18 +76,11 @@ export default function Auth({
     setError("");
     try {
       const values = Object.fromEntries(new FormData(e.currentTarget));
-      const user = await api<User>(
-        "auth/" + (register ? "register/" : "login/"),
-        "POST",
-        register
-          ? {
-              first_name: values.first_name,
-              last_name: values.last_name,
-              phone: values.phone,
-              role,
-            }
-          : { ...values, role },
-      );
+      const user = await api<User>("auth/login/", "POST", {
+        ...values,
+        role,
+        remember,
+      });
       enter(user);
     } catch (reason) {
       setError((reason as Error).message);
@@ -91,7 +91,7 @@ export default function Auth({
   async function phoneSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const mobile = String(data.get("phone") || "");
+    const mobile = sent ? phone : String(data.get("phone") || "");
     const code = String(data.get("code") || "");
     setBusy(true);
     setError("");
@@ -100,11 +100,11 @@ export default function Auth({
         const result = await api<{ detail: string; demo_code?: string }>(
           "auth/otp/request/",
           "POST",
-          { phone: mobile },
+          { phone: mobile, role },
         );
+        setPhone(mobile);
         setSent(true);
         setDemoCode(result.demo_code || "");
-        if (!result.demo_code) setError("");
       } else {
         enter(
           await api<User>("auth/otp/verify/", "POST", {
@@ -124,9 +124,10 @@ export default function Auth({
   return (
     <main
       id="main"
-      className={"auth-layout" + (fixedRole || register ? " role-auth" : "")}
+      className={"auth-layout" + (fixedRole ? " role-auth" : "")}
       data-role={role}
     >
+      {entryTools && <div className="app-entry-tools">{entryTools}</div>}
       <div className="auth-form-side">
         <div className="auth-top">
           <Brand />
@@ -135,73 +136,73 @@ export default function Auth({
           </Link>
         </div>
         <div className="auth-box">
-          <span className="eyebrow">فضای کار یکپارچه نقطه بار</span>
           <h1>
-            {register
-              ? role === "driver"
-                ? "ثبت‌نام راننده"
-                : "شروع یک همکاری تازه"
+            {sent
+              ? "تأیید کد پیامکی"
               : fixedRole
                 ? "ورود به برنامهٔ " + roles[fixedRole]
-                : "خوش آمدید."}
+                : "ورود به نقطه بار"}
           </h1>
-          <p className="muted">
-            {register
-              ? "نام، نام خانوادگی و شماره موبایل کافی است. ورود بعدی با کد پیامکی انجام می‌شود."
-              : phoneLogin
-                ? "شماره موبایل را وارد کنید تا کد پیامکی برایتان ارسال شود."
-                : fixedRole
-                  ? "برای ادامه، مشخصات حساب خود را وارد کنید."
-                  : "برای ادامه، نقش و مشخصات حساب خود را وارد کنید."}
-          </p>
+          {sent && (
+            <p className="muted">
+              شماره موبایل <bdi dir="ltr">{toPersianDigits(phone)}</bdi>
+            </p>
+          )}
           {!fixedRole && (
             <div className="role-tabs" role="group" aria-label="انتخاب نقش">
-              {(Object.keys(roles) as Role[])
-                .filter((item) => !register || ["owner", "driver"].includes(item))
-                .map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={role === item ? "active" : ""}
-                    aria-pressed={role === item}
-                    onClick={() => setRole(item)}
-                  >
-                    {roles[item]}
-                  </button>
-                ))}
+              {(Object.keys(roles) as Role[]).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={role === item ? "active" : ""}
+                  aria-pressed={role === item}
+                  disabled={busy}
+                  onClick={() => setRole(item)}
+                >
+                  {roles[item]}
+                </button>
+              ))}
             </div>
           )}
           {phoneLogin ? (
-            <form onSubmit={(event) => void phoneSubmit(event)}>
-              <label>
-                {role === "inspector" ? "موبایل متصدی" : "شماره موبایل"}
-                <input
-                  key={role}
-                  name="phone"
-                  dir="ltr"
-                  required
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="09123456789"
-                  defaultValue={demo && demoPhones[role] ? demoPhones[role] : ""}
-                />
-              </label>
-              {sent && (
-                <label>
+            <form
+              className="auth-phone-form"
+              onSubmit={(event) => void phoneSubmit(event)}
+            >
+              {sent ? (
+                <label key="code">
                   کد پیامک
-                  <input
+                  <LocalizedInput
                     name="code"
                     dir="ltr"
                     required
                     inputMode="numeric"
                     maxLength={4}
+                    pattern="[0-9۰-۹٠-٩]{4}"
+                    autoFocus
                     autoComplete="one-time-code"
                   />
                 </label>
+              ) : (
+                <label key={role}>
+                  {role === "inspector" ? "موبایل متصدی" : "شماره موبایل"}
+                  <LocalizedInput
+                    name="phone"
+                    dir="ltr"
+                    required
+                    inputMode="tel"
+                    pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"
+                    maxLength={11}
+                    autoComplete="tel"
+                    placeholder="09123456789"
+                    defaultValue={phone || (demo ? demoPhones[role] : "")}
+                  />
+                </label>
               )}
+              {!sent && rememberDevice}
               {demoCode && (
                 <p className="demo-note">
-                  کد آزمایشی: <code>{demoCode}</code>
+                  کد آزمایشی: <code>{toPersianDigits(demoCode)}</code>
                 </p>
               )}
               {error && (
@@ -209,121 +210,88 @@ export default function Auth({
                   {error}
                 </p>
               )}
-              <label className="check-line">
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  onChange={(event) => setRemember(event.target.checked)}
-                />
-                مرا روی این دستگاه به خاطر بسپار
-              </label>
               <button className="btn block" disabled={busy}>
                 {sent ? "تأیید و ورود" : "دریافت کد"}
               </button>
+              <div className="auth-form-links">
+                {sent && (
+                  <button
+                    type="button"
+                    className="text-link"
+                    disabled={busy}
+                    onClick={() => {
+                      setSent(false);
+                      setDemoCode("");
+                      setError("");
+                    }}
+                  >
+                    تغییر شماره یا دریافت دوباره کد
+                  </button>
+                )}
+                <Link className="text-link" href={siteHref("/privacy")}>
+                  حریم خصوصی
+                </Link>
+              </div>
             </form>
           ) : (
             <form onSubmit={(event) => void submit(event)}>
-              {register && (
-                <div className="form-grid">
-                  <label>
-                    نام
-                    <input
-                      name="first_name"
-                      required
-                      maxLength={150}
-                      autoComplete="given-name"
-                    />
-                  </label>
-                  <label>
-                    نام خانوادگی
-                    <input
-                      name="last_name"
-                      required
-                      maxLength={150}
-                      autoComplete="family-name"
-                    />
-                  </label>
-                  <label className="full">
-                    شماره موبایل
-                    <input
-                      name="phone"
-                      required
-                      pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"
-                      dir="ltr"
-                      autoComplete="tel"
-                      inputMode="tel"
-                      placeholder="09123456789"
-                    />
-                  </label>
+              <label>
+                نام کاربری
+                <input
+                  key={"username" + role}
+                  name="username"
+                  dir="ltr"
+                  required
+                  autoComplete="username"
+                  placeholder={demo ? role + ".demo" : "نام کاربری"}
+                  maxLength={150}
+                />
+              </label>
+              <label>
+                رمز عبور
+                <div className="password-input">
+                  <input
+                    name="password"
+                    type={show ? "text" : "password"}
+                    required
+                    dir="ltr"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={show ? "پنهان کردن رمز" : "نمایش رمز"}
+                    onClick={() => setShow(!show)}
+                  >
+                    {show ? <EyeOff size={19} /> : <Eye size={19} />}
+                  </button>
                 </div>
-              )}
-              {!register && (
-                <>
-                  <label>
-                    نام کاربری
-                    <input
-                      key={"username" + role}
-                      name="username"
-                      dir="ltr"
-                      required
-                      autoComplete="username"
-                      placeholder={demo ? role + ".demo" : "نام کاربری"}
-                      maxLength={150}
-                    />
-                  </label>
-                  <label>
-                    رمز عبور
-                    <div className="password-input">
-                      <input
-                        name="password"
-                        type={show ? "text" : "password"}
-                        required
-                        dir="ltr"
-                        autoComplete="current-password"
-                      />
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={show ? "پنهان کردن رمز" : "نمایش رمز"}
-                        onClick={() => setShow(!show)}
-                      >
-                        {show ? <EyeOff size={19} /> : <Eye size={19} />}
-                      </button>
-                    </div>
-                  </label>
-                  <label>
-                    کد دومرحله‌ای (اگر فعال کرده‌اید)
-                    <input
-                      name="code"
-                      inputMode="numeric"
-                      maxLength={6}
-                      dir="ltr"
-                      autoComplete="one-time-code"
-                      pattern="[0-9۰-۹٠-٩]{6}"
-                    />
-                  </label>
-                </>
-              )}
+              </label>
+              <label>
+                کد دومرحله‌ای (اگر فعال کرده‌اید)
+                <LocalizedInput
+                  name="code"
+                  inputMode="numeric"
+                  maxLength={6}
+                  dir="ltr"
+                  autoComplete="one-time-code"
+                  pattern="[0-9۰-۹٠-٩]{6}"
+                />
+              </label>
               {error && (
                 <p className="error" role="alert">
                   {error}
                 </p>
               )}
+              {rememberDevice}
               <button className="btn block" disabled={busy}>
-                {busy
-                  ? "لطفاً صبر کنید…"
-                  : register
-                    ? role === "driver"
-                      ? "ساخت حساب و تکمیل پرونده"
-                      : "ایجاد حساب کاربری"
-                    : "ورود به پنل " + roles[role]}
+                {busy ? "لطفاً صبر کنید…" : "ورود به پنل " + roles[role]}
                 <ArrowLeft size={18} />
               </button>
             </form>
           )}
-          {demo && !register && !phoneLogin && (
+          {demo && !phoneLogin && (
             <div className="demo-note">
-              <b>محیط آزمایشی با داده‌های نمونه</b>
               <p>
                 نام کاربری: <code>{role}.demo</code>
                 <br />
@@ -331,40 +299,18 @@ export default function Auth({
               </p>
             </div>
           )}
-          {(!fixedRole || ["owner", "driver"].includes(fixedRole)) && (
-            <p className="auth-switch">
-              {register ? "قبلاً ثبت‌نام کرده‌اید؟" : "حساب کاربری ندارید؟"}{" "}
-              <Link
-                href={(register ? "/login" : "/register") + "?role=" + role}
-              >
-                {register ? "ورود به سامانه" : "ثبت‌نام رایگان"}
-              </Link>
-            </p>
+          {!phoneLogin && (
+            <small className="muted">
+              <Link href={siteHref("/privacy")}>حریم خصوصی</Link>
+            </small>
           )}
-          <small className="muted">
-            ثبت‌نام به معنی شروع همکاری است. احراز مدارک راننده توسط اپراتور
-            انجام می‌شود. <Link href={siteHref("/privacy")}>حریم خصوصی</Link>
-          </small>
         </div>
-        <small className="auth-bottom">نقطه بار · هر مسیر، یک تعهد است.</small>
       </div>
       <aside className="auth-photo">
         <img src="/alamut-road.jpg" alt="جاده‌ای میان کوهستان" />
         <div className="auth-photo-overlay" />
-        <div>
-          <ShieldCheck size={42} strokeWidth={1} />
-          <h2>
-            مسیر مطمئن،
-            <br />
-            <em>همکاری ماندگار.</em>
-          </h2>
-          <p>
-            از اولین کیلومتر تا تحویل نهایی،
-            <br />
-            همه جزئیات در کنار شماست.
-          </p>
-        </div>
       </aside>
+      <SupportContact />
     </main>
   );
 }

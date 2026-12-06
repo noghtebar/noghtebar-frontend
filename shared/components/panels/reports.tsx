@@ -13,10 +13,7 @@ export default function Reports({
 }) {
   return (
     <>
-      <PageTitle
-        title="تصویر روشن عملکرد"
-        text="گزارش از داده‌های واقعی قابل مشاهده برای نقش شما"
-      />
+      <PageTitle title="گزارش‌ها" />
       <div className="reports-grid">
         <section className="card report-card">
           <h2>توزیع وضعیت محموله‌ها</h2>

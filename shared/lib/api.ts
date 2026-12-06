@@ -16,6 +16,8 @@ export type User = {
   capabilities: string[];
   avatar_url?: string;
   kyc_status?: string;
+  driver_onboarding_status?: string;
+  owner_shipment_block?: string;
   vehicle?: {
     kind: string;
     plate: string;
@@ -252,6 +254,7 @@ export class ApiError extends Error {
     public status: number,
     public code = "request_failed",
     public requestId = "",
+    public fields?: Record<string, string>,
   ) {
     super(message);
   }
@@ -342,6 +345,13 @@ async function requestJSON(path: string, init: RequestInit = {}) {
         response.status,
         code,
         requestId,
+        response.status === 400
+          ? Object.fromEntries(
+              Object.entries(info)
+                .filter(([, value]) => Array.isArray(value))
+                .map(([field, value]) => [field, readable(value)]),
+            )
+          : undefined,
       );
     }
     if (data === null)

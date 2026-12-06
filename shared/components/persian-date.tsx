@@ -1,4 +1,5 @@
 "use client";
+import { LocalizedInput } from "./input-normalizer";
 import { useEffect, useId, useState } from "react";
 const formatter = new Intl.DateTimeFormat("en-US-u-ca-persian-nu-latn", {
   year: "numeric",
@@ -48,21 +49,26 @@ export default function PersianDate({
   value,
   required,
   onChange,
+  includeTime = false,
 }: {
   name: string;
   label: string;
   value?: string | number;
   required?: boolean;
   onChange?: (value: string) => void;
+  includeTime?: boolean;
 }) {
+  const [initialDate, initialTime = ""] = String(value ?? "").split("T");
   const now = persianParts(new Date()),
-    parsed = value
-      ? persianParts(new Date(String(value) + "T12:00:00Z"))
+    parsed = initialDate
+      ? persianParts(new Date(initialDate + "T12:00:00Z"))
       : null;
   const [year, setYear] = useState(parsed?.year || 0),
     [month, setMonth] = useState(parsed?.month || 0),
     [day, setDay] = useState(parsed?.day || 0);
+  const [time, setTime] = useState(initialTime.slice(0, 5));
   const id = useId();
+  const iso = persianToISO(year, month, day);
   const days =
     month <= 6 ? 31 : month < 12 ? 30 : persianToISO(year, 12, 30) ? 30 : 29;
   useEffect(() => {
@@ -127,7 +133,25 @@ export default function PersianDate({
           ))}
         </select>
       </div>
-      <input type="hidden" name={name} value={persianToISO(year, month, day)} />
+      {includeTime && (
+        <label>
+          ساعت
+          <LocalizedInput
+            dir="ltr"
+            value={time}
+            onValueChange={setTime}
+            placeholder="۱۴:۳۰"
+            pattern="(?:[۰۱][۰-۹]|۲[۰-۳]):[۰-۵][۰-۹]"
+            maxLength={5}
+            required={required || Boolean(iso)}
+          />
+        </label>
+      )}
+      <input
+        type="hidden"
+        name={name}
+        value={includeTime ? (iso && time ? iso + "T" + time : "") : iso}
+      />
       <small>تقویم شمسی · ذخیره استاندارد تاریخ در سامانه</small>
     </fieldset>
   );
