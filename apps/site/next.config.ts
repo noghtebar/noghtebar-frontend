@@ -32,6 +32,10 @@ const nextConfig: NextConfig = {
     if (process.env.MULTI_APP !== "0") return [];
     return [
       {
+        source: "/ws/v1/events/",
+        destination: `${process.env.API_INTERNAL_URL || "http://127.0.0.1:8001"}/ws/v1/events/`,
+      },
+      {
         source: "/api/:path*",
         destination: `${process.env.API_INTERNAL_URL || "http://127.0.0.1:8001"}/api/:path*/`,
       },

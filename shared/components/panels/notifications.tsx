@@ -1,4 +1,6 @@
 "use client";
+import PushPreferences from "./push-preferences";
+import { usePortalRefresh } from "@/lib/realtime";
 import { ago, api, type Page } from "@/lib/api";
 import type { Mutate, Notice } from "@/lib/workspace-types";
 import { ArrowLeft, Bell, Check } from "lucide-react";
@@ -19,24 +21,23 @@ export function NotificationBell({
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    let alive = true;
-    setError("");
-    void api<Page<Notice>>("notifications/?page=1")
-      .then((page) => {
-        if (alive) setItems(page.results.slice(0, 5));
-      })
-      .catch((reason) => {
-        if (alive) setError((reason as Error).message);
-      });
     const close = (event: MouseEvent) => {
       if (!box.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", close);
     return () => {
-      alive = false;
       document.removeEventListener("mousedown", close);
     };
   }, [open]);
+  usePortalRefresh(open, (event) => event.type === "notifications.changed", async () => {
+    try {
+      const page = await api<Page<Notice>>("notifications/?page=1");
+      setItems(page.results.slice(0, 5));
+      setError("");
+    } catch (reason) {
+      setError((reason as Error).message);
+    }
+  });
   return (
     <div className="notice-menu" ref={box}>
       <button
@@ -96,6 +97,7 @@ export default function Notifications({
   }, [notices]);
   return (
     <>
+      <PushPreferences />
       <div className="page-heading">
         <div>
           <h1>اعلان‌های شما</h1>

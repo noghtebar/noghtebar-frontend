@@ -1,4 +1,5 @@
 "use client";
+import { usePortalRefresh } from "@/lib/realtime";
 import {
   api,
   complaintStatuses,
@@ -39,15 +40,24 @@ export default function Complaints({ role }: { role: Role }) {
       const id = keep || current?.id;
       return page.results.find((item) => item.id === id) || current;
     });
-    if (role === "owner") {
-      const cargo = await api<Page<Shipment>>("shipments/?page=1");
-      setShipments(cargo.results);
-    }
+
   }
 
   useEffect(() => {
-    void load().catch((e: Error) => setError(e.message));
+    if (role === "owner") {
+      void api<Page<Shipment>>("shipments/?page=1")
+        .then((cargo) => setShipments(cargo.results))
+        .catch((e: Error) => setError(e.message));
+    }
   }, [role]);
+  usePortalRefresh(true, (event) => event.type === "complaint.changed", async () => {
+    await load();
+    if (selected) {
+      const detail = await api<Complaint>("complaints/" + selected.id + "/");
+      setSelected((current) => current?.id === detail.id ? detail : current);
+    }
+  }, String(selected?.id || ""));
+
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

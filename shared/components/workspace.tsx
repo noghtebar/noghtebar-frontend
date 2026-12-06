@@ -1,4 +1,5 @@
 "use client";
+import { usePortalRefresh, usePortalSocket } from "@/lib/realtime";
 import {
   api,
   ApiError,
@@ -229,6 +230,14 @@ export default function Workspace({
     ? section
     : "shipments";
   const marketLocked = role === "driver" && !user?.driver_market_enabled;
+  const [unread, setUnread] = useState(0);
+  const userId = user?.id;
+  usePortalSocket(userId);
+  useEffect(() => setUnread(0), [userId]);
+  usePortalRefresh(!!userId, (event) => event.type === "notifications.changed", async (signal) => {
+    const result = await api<{ unread: number }>("notifications/summary/", "GET", undefined, signal);
+    setUnread(result.unread);
+  }, String(userId));
   const refreshDriverAccess = useCallback((updated: User) => {
     setUser((current) =>
       current?.driver_market_enabled === updated.driver_market_enabled
@@ -381,6 +390,22 @@ export default function Workspace({
   useEffect(() => {
     void load();
   }, [load]);
+  usePortalRefresh(!!userId && section === "notifications", (event) => event.type === "notifications.changed", async (signal) => {
+    const version = requestVersion.current;
+    const data = await api<Page<Notice>>("notifications/?page=" + page, "GET", undefined, signal);
+    if (version === requestVersion.current) setNotices(data);
+  }, userId + ":" + page);
+  usePortalRefresh(!!userId && section === "tickets", (event) => event.type === "ticket.changed", async (signal) => {
+    const version = requestVersion.current;
+    const [items, detail] = await Promise.all([
+      api<Page<Ticket>>("tickets/?page=" + page, "GET", undefined, signal),
+      ticket ? api<Ticket>("tickets/" + ticket.id + "/", "GET", undefined, signal) : Promise.resolve(null),
+    ]);
+    if (version !== requestVersion.current) return;
+    setTickets(items);
+    if (detail) setTicket((previous) => previous?.id === detail.id ? detail : previous);
+  }, userId + ":" + page + ":" + (ticket?.id || ""));
+
   useEffect(() => {
     const storedTheme = localStorage.getItem("alamut-theme") === "dark";
     const storedMenu = localStorage.getItem("alamut-sidebar") === "collapsed";
@@ -588,7 +613,7 @@ export default function Workspace({
     active: item.key === section && !(role === "owner" && isNew),
     shortLabel: appTabLabels[item.key],
     primary: item.key === (marketLocked ? "onboarding" : appPrimary[role]),
-    badge: item.key === "notifications" ? dash?.notifications || 0 : 0,
+    badge: item.key === "notifications" ? unread : 0,
   }));
   const newRequest: WorkspaceLink = {
     key: "new",
@@ -914,8 +939,8 @@ export default function Workspace({
             >
               <n.icon size={20} strokeWidth={1.7} />
               <span>{n.label}</span>
-              {n.key === "notifications" && !!dash?.notifications && (
-                <small>{number(dash.notifications)}</small>
+              {n.key === "notifications" && !!unread && (
+                <small>{number(unread)}</small>
               )}
               {section === n.key && !(n.key === "shipments" && isNew) && <i />}
             </Link>
@@ -975,7 +1000,7 @@ export default function Workspace({
             </button>
             <NotificationBell
               base={base}
-              count={dash?.notifications || 0}
+              count={unread}
             />
             <span className="header-divider" />
             <Link
