@@ -1,23 +1,30 @@
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/lib/seo";
+export const dynamic = "force-dynamic";
+
 export default function robots(): MetadataRoute.Robots {
-  const local = ["localhost", "127.0.0.1"].includes(new URL(siteUrl).hostname);
+  const { hostname } = new URL(siteUrl);
+  if (
+    ["localhost", "127.0.0.1", "[::1]"].includes(hostname) ||
+    hostname.endsWith(".localhost")
+  )
+    return { rules: { userAgent: "*", disallow: "/" } };
   return {
     rules: {
       userAgent: "*",
-      allow: local ? undefined : "/",
-      disallow: local
-        ? "/"
-        : [
-            "/owner",
-            "/driver",
-            "/admin",
-            "/inspector",
-            "/login",
-            "/register",
-            "/recover",
-            "/api/",
-          ],
+      allow: "/",
+      disallow: [
+        "/owner",
+        "/driver",
+        "/admin",
+        "/operator",
+        "/django-admin/",
+        "/inspector",
+        "/login",
+        "/register",
+        "/recover",
+        "/api/",
+      ],
     },
     sitemap: siteUrl + "/sitemap.xml",
   };

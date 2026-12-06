@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { siteUrl, servicePages } from "@/lib/seo";
-import { articles } from "@/lib/articles";
+import { articleSitemapEntries } from "@/lib/articles";
 // The build has no database service. Read published articles when crawlers request the sitemap.
 export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -21,26 +21,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/status",
     ...Object.keys(servicePages).map((slug) => "/services/" + slug),
   ];
-  const items: MetadataRoute.Sitemap = paths.map((path) => ({
-    url: siteUrl + (path === "/" ? "/" : path),
-    changeFrequency: "monthly",
-    priority: path === "/" ? 1 : 0.6,
-  }));
-  try {
-    let page = 1;
-    do {
-      const data = await articles(page);
-      if (!data) break;
-      for (const a of data.results)
-        items.push({
-          url: siteUrl + "/articles/" + a.slug,
-          lastModified: a.updated_at,
-          changeFrequency: "monthly",
-          priority: 0.7,
-        });
-      if (!data.next) break;
-      page++;
-    } while (page <= 100);
-  } catch {}
-  return items;
+  const entries = await articleSitemapEntries();
+  return [
+    ...paths.map((path) => ({ url: siteUrl + path })),
+    ...entries.map(({ slug, updated_at }) => ({
+      url: siteUrl + "/articles/" + encodeURIComponent(slug),
+      lastModified: updated_at,
+    })),
+  ];
 }
