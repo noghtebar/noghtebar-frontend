@@ -51,6 +51,10 @@ test("unread badge follows the summary and only a new notice opens the snackbar"
   summary = { unread: 0, latest_unread_id: null };
   await refresh();
   await expect(
+    page.getByRole("button", { name: "علامت‌گذاری همه به‌عنوان خوانده‌شده" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(
     page.getByRole("button", { name: "اعلان‌ها", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("اعلان تازه دارید.")).toHaveCount(0);

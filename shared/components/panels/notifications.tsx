@@ -45,32 +45,18 @@ export function NotificationBell({
   const [marking, setMarking] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const panelId = useId();
-  const countId = useId();
 
-  useEffect(() => {
-    if (!anchor) return;
-    const controller = new AbortController();
-    void api<Page<Notice>>(
-      "notifications/?page=1",
-      "GET",
-      undefined,
-      controller.signal,
-    )
-      .then((page) => {
-        if (!controller.signal.aborted) setItems(page.results.slice(0, 5));
-      })
-      .catch((reason: Error) => {
-        if (!controller.signal.aborted) setListError(reason.message);
-      });
-    return () => controller.abort();
-  }, [anchor, attempt]);
   usePortalRefresh(Boolean(anchor), (event) => event.type === "notifications.changed", async (signal) => {
-    const page = await api<Page<Notice>>("notifications/?page=1", "GET", undefined, signal);
-    if (!signal.aborted) {
-      setItems(page.results.slice(0, 5));
-      setListError("");
+    try {
+      const page = await api<Page<Notice>>("notifications/?page=1", "GET", undefined, signal);
+      if (!signal.aborted) {
+        setItems(page.results.slice(0, 5));
+        setListError("");
+      }
+    } catch (reason) {
+      if (!signal.aborted) setListError((reason as Error).message);
     }
-  });
+  }, String(attempt));
 
   async function readAll() {
     setReadError("");
@@ -93,8 +79,7 @@ export function NotificationBell({
       <IconButton
         className="notification-btn"
         color="inherit"
-        aria-label="اعلان‌ها"
-        aria-describedby={countId}
+        aria-label={count ? `اعلان‌ها، ${toPersianDigits(count)} خوانده‌نشده` : "اعلان‌ها"}
         aria-expanded={Boolean(anchor)}
         aria-haspopup="dialog"
         aria-controls={anchor ? panelId : undefined}
@@ -113,9 +98,6 @@ export function NotificationBell({
           <Bell size={20} />
         </Badge>
       </IconButton>
-      <span id={countId} className="sr-only">
-        {toPersianDigits(count)} اعلان خوانده‌نشده
-      </span>
       <Popover
         open={Boolean(anchor)}
         anchorEl={anchor}
@@ -252,6 +234,11 @@ export default function Notifications({
                 <b>{n.title}</b>
                 {n.body && <p>{n.body}</p>}
                 <small>{ago(n.created_at)}</small>
+                {n.acknowledged_at ? (
+                  <p>دریافت تأیید شد.</p>
+                ) : n.acknowledge_by && (
+                  <p>مهلت تأیید: {new Date(n.acknowledge_by).toLocaleString("fa-IR")}</p>
+                )}
               </div>
               <div className="wizard-actions">
                 {!n.read && (
@@ -263,6 +250,15 @@ export default function Notifications({
                     }
                   >
                     خواندم
+                  </button>
+                )}
+                {n.acknowledge_by && !n.acknowledged_at && (
+                  <button
+                    className="btn"
+                    disabled={busy}
+                    onClick={() => void mutate(`notifications/${n.id}/acknowledge/`, {}, "دریافت تأیید شد.")}
+                  >
+                    دریافت شد
                   </button>
                 )}
                 {n.kind === "offer" && n.shipment && (

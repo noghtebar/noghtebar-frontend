@@ -1,4 +1,5 @@
 "use client";
+import Snackbar from "@mui/material/Snackbar";
 import { toPersianDigits } from "@/lib/digits";
 import { usePortalRefresh, usePortalSocket } from "@/lib/realtime";
 import ShipmentFilters from "./panels/shipment-filters";
@@ -226,6 +227,12 @@ export default function Workspace({
     [collapsed, setCollapsed] = useState(false);
   const userId = user?.id;
   usePortalSocket(userId);
+  const latestNotice = useRef<number | undefined>(undefined);
+  const [incomingNotice, setIncomingNotice] = useState<number | null>(null);
+  useEffect(() => {
+    latestNotice.current = undefined;
+    setIncomingNotice(null);
+  }, [userId]);
   const isNew = detailId === "new";
   const [authError, setAuthError] = useState<unknown>(null),
     [authVersion, setAuthVersion] = useState(0);
@@ -335,7 +342,9 @@ export default function Workspace({
       api<Dash>("dashboard/").then((data) => {
         if (current()) {
           setDash(data);
-          notificationStore.dispatch(setUnreadCount(data.notifications));
+          if (latestNotice.current === undefined && Number.isSafeInteger(data.notifications)) {
+            notificationStore.dispatch(setUnreadCount(data.notifications));
+          }
         }
       }),
     );
@@ -431,8 +440,14 @@ export default function Workspace({
   }, [load]);
   usePortalRefresh(Boolean(userId), (event) => event.type === "notifications.changed", async (signal) => {
     const version = requestVersion.current;
-    const summary = await api<{ unread: number }>("notifications/summary/", "GET", undefined, signal);
+    const summary = await api<{ unread: number; latest_unread_id: number | null }>(
+      "notifications/summary/", "GET", undefined, signal,
+    );
     if (signal.aborted || version !== requestVersion.current) return;
+    const newest = summary.latest_unread_id ?? 0;
+    if (!summary.unread) setIncomingNotice(null);
+    else if (latestNotice.current !== undefined && newest > latestNotice.current) setIncomingNotice(newest);
+    latestNotice.current = Math.max(latestNotice.current ?? 0, newest);
     notificationStore.dispatch(setUnreadCount(summary.unread));
     if (section !== "notifications") return;
     const data = await api<Page<Notice>>("notifications/?page=" + page, "GET", undefined, signal);
@@ -463,6 +478,7 @@ export default function Workspace({
     const saved = await api("notifications/read_all/", "POST", {});
     requestVersion.current++;
     notificationStore.dispatch(setUnreadCount(0));
+    setIncomingNotice(null);
     setNotices(
       (current) =>
         current && {
@@ -1093,6 +1109,20 @@ export default function Workspace({
       <SupportContact />
       {confirmingLogout && (
         <LogoutConfirmation onClose={() => setConfirmingLogout(false)} onLogout={logout} />
+      )}
+      {incomingNotice !== null && (
+        <Snackbar
+          key={incomingNotice}
+          open
+          autoHideDuration={6000}
+          anchorOrigin={{ vertical: "top", horizontal: "center" }}
+          onClose={(_, reason) => {
+            if (reason !== "clickaway") setIncomingNotice(null);
+          }}
+          message="اعلان تازه دارید."
+          action={<Link href={base + "/notifications"} onClick={() => setIncomingNotice(null)}>مشاهده اعلان‌ها</Link>}
+          sx={{ "& .MuiSnackbarContent-root": { fontFamily: "inherit", gap: 1 } }}
+        />
       )}
       {documentsNotice ? (
         <div className="toast documents-notice" role="alert">
