@@ -13,12 +13,7 @@ export default function Apps() {
     <PublicShell>
       <main id="main" className="content-page">
         <section className="content-hero">
-          <span className="eyebrow">ابزار هر نقش، همیشه در دسترس</span>
-          <h1>برنامهٔ مخصوص کار شما</h1>
-          <p>
-            پنل خود را باز کنید، وارد شوید و از «نصب پنل» یا منوی مرورگر آن را
-            به صفحه اصلی گوشی اضافه کنید.
-          </p>
+          <h1>پنل‌ها و نصب برنامه</h1>
         </section>
         <div className="app-grid">
           {Object.entries(panelApps)
@@ -59,9 +54,6 @@ export default function Apps() {
             مدارک و GPS به اتصال نیاز دارند و اطلاعات خصوصی کش نمی‌شوند.
           </p>
         </section>
-        <Link className="text-link" href={appHref("/register")}>
-          ثبت‌نام صاحب بار یا راننده
-        </Link>
         <p>
           <Link className="text-link" href={appHref("/admin/app")}>
             ورود مدیریت

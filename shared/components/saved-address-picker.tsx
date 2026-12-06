@@ -1,4 +1,5 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { api, type Page } from "@/lib/api";
 type Address = {
@@ -55,7 +56,7 @@ export default function SavedAddressPicker() {
         field instanceof HTMLInputElement ||
         field instanceof HTMLTextAreaElement
       )
-        field.value = value;
+        field.value = field.dataset.localizedDigits ? toPersianDigits(value) : value;
     }
   }
   if (error)

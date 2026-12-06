@@ -21,6 +21,7 @@ type Credential = {
 type Profile = {
   national_id: string;
   birth_date: string;
+  license_number?: string;
   license_expiry: string;
   insurance_expiry: string;
   emergency_name: string;
@@ -171,6 +172,12 @@ export default function Onboarding({
       required: true,
     },
     {
+      name: "license_number",
+      label: "شماره گواهینامه",
+      value: p.license_number || "",
+      maxLength: 10,
+    },
+    {
       name: "license_expiry",
       label: "اعتبار گواهینامه",
       type: "date",
@@ -206,7 +213,7 @@ export default function Onboarding({
       required: true,
     },
   ];
-  const identityDone = fields.every((field) => field.value);
+  const identityDone = fields.every((field) => !field.required || field.value);
   const hasDoc = (kind: string) =>
     data.documents.some((doc) => doc.kind === kind && doc.status !== "rejected");
   const identityReady =

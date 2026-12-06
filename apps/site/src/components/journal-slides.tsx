@@ -1,11 +1,8 @@
+import { toPersianDigits } from "@/lib/digits";
 import type { JournalArticle } from "@/lib/articles";
 
 const pageSize = 3;
-const digits = "۰۱۲۳۴۵۶۷۸۹";
 
-function faNum(value: number) {
-  return String(value).replace(/\d/g, (digit) => digits[Number(digit)]);
-}
 
 export default function JournalSlides({
   articles,
@@ -34,7 +31,7 @@ export default function JournalSlides({
               <i>
                 {item.publishedLabel}
                 {" · "}
-                {faNum(item.minutes)} دقیقه
+                {toPersianDigits(item.minutes)} دقیقه
               </i>
             </b>
           </span>

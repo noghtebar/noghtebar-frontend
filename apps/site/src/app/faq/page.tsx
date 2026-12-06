@@ -12,11 +12,7 @@ export default function Page() {
     <PublicShell>
       <main id="main" className="content-page">
         <section className="content-hero">
-          <span className="eyebrow">همراه شما در مسیر</span>
           <h1>پرسش‌های متداول</h1>
-          <p>
-            پاسخ پرسش‌های ثبت بار، مدارک، بازرسی، نصب برنامه و پیگیری در نقطه بار.
-          </p>
         </section>
         <div className="public-tool-wrap">
           <FAQ />

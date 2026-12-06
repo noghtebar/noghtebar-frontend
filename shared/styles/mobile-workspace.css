@@ -531,11 +531,6 @@
   .workspace .request-form-card {
     padding-inline: 12px;
   }
-  .workspace .demo-banner {
-    font-size: 11px;
-    padding: 7px 10px;
-    margin-bottom: 12px;
-  }
   .workspace .pwa-toolbar {
     gap: 0 10px;
     padding: 2px 9px;
@@ -686,9 +681,6 @@
   .auth-layout .auth-box label {
     font-size: 14px;
   }
-  .auth-layout .auth-box .eyebrow {
-    color: var(--app-accent);
-  }
   .app-entry-tools {
     padding-top: max(10px, env(safe-area-inset-top));
   }
@@ -715,5 +707,48 @@
   .workspace:not([data-section="settings"]) .pwa-toolbar,
   .app-entry-tools .pwa-toolbar {
     display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .site-header > .support-phone {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .role-auth .auth-box {
+    padding: 12px;
+  }
+  .auth-phone-form {
+    margin-top: 8px;
+  }
+  .auth-form-links {
+    column-gap: 12px;
+  }
+}
+
+@media (min-width: 761px) and (max-height: 500px) {
+  .auth-layout {
+    grid-template-areas: "form tools" "form photo";
+  }
+  .auth-layout > .app-entry-tools {
+    padding: 8px 16px;
+  }
+  .auth-layout .pwa-toolbar > span,
+  .auth-layout .pwa-toolbar .pwa-ready,
+  .auth-top .brand small {
+    display: none;
+  }
+  .auth-layout .auth-box:has(.auth-phone-form) {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .auth-box > p {
+    margin-top: 4px;
+  }
+  .auth-phone-form {
+    margin-top: 8px;
   }
 }

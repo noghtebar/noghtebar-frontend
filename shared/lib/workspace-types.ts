@@ -61,6 +61,7 @@ export type Dash = {
     offered: number;
     active: number;
     completed: number;
+    history?: number;
     rating: number | null;
     mission_count: number;
     joined: string;

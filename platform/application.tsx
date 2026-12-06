@@ -2,8 +2,8 @@ import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import PanelEntry from "@/components/panel-entry";
+import NotificationProvider from "@/components/notification-provider";
 import Workspace from "@/components/workspace";
-import Auth from "@/components/auth";
 import Recovery from "@/components/recovery";
 import InputNormalizer from "@/components/input-normalizer";
 import { PanelBoundary } from "@/components/panel-feedback";
@@ -20,12 +20,20 @@ function Application({ panel }: { panel: Panel }) {
     window.scrollTo(0, 0);
   }, [location.pathname, panel]);
   if (!parts.length) return <Navigate to={`/${panel}/app`} replace />;
-  if (parts.length === 1) {
-    if (parts[0] === "login") return <Auth fixedRole={panel} />;
-    if (parts[0] === "register" && panel !== "inspector")
-      return <Auth fixedRole={panel} register />;
-    if (parts[0] === "recover") return <Recovery />;
+  const action =
+    parts.length === 1
+      ? parts[0]
+      : parts.length === 2 && parts[0] === panel
+        ? parts[1]
+        : undefined;
+  if (
+    action === "login" ||
+    action === "register" ||
+    (action === "recover" && panel !== "inspector")
+  ) {
+    return <Navigate to={"/" + panel + "/app"} replace />;
   }
+  if (action === "recover") return <Recovery />;
   const [role, section = "app", detailId] = parts;
   if (role !== panel || !validPanelRoute(panel, parts.slice(1)))
     return (
@@ -36,21 +44,30 @@ function Application({ panel }: { panel: Panel }) {
         </a>
       </main>
     );
+  if (panel === "driver" && section === "market")
+    return (
+      <Navigate
+        to={"/driver/shipments" + (detailId ? "/" + detailId : "") + location.search}
+        replace
+      />
+    );
   if (section === "app") return <PanelEntry panel={panel} />;
   return <Workspace role={panel} section={section} detailId={detailId} />;
 }
 export function mountApplication(panel: Panel) {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <BrowserRouter>
-        <InputNormalizer />
-        <a href="#main" className="skip">
-          رفتن به محتوای اصلی
-        </a>
-        <PanelBoundary>
-          <Application panel={panel} />
-        </PanelBoundary>
-      </BrowserRouter>
+      <NotificationProvider panel={panel}>
+        <BrowserRouter>
+          <InputNormalizer />
+          <a href="#main" className="skip">
+            رفتن به محتوای اصلی
+          </a>
+          <PanelBoundary>
+            <Application panel={panel} />
+          </PanelBoundary>
+        </BrowserRouter>
+      </NotificationProvider>
     </StrictMode>,
   );
 }

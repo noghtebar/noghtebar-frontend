@@ -1,4 +1,5 @@
 "use client";
+import { LocalizedInput } from "@/components/input-normalizer";
 import { useChatSubscription, usePortalRefresh } from "@/lib/realtime";
 import { ApiError, api } from "@/lib/api";
 import { Send } from "lucide-react";
@@ -112,12 +113,12 @@ export default function ShipmentChat({
             .catch((e) => setError((e as Error).message));
         }}
       >
-        <input
+        <LocalizedInput
           value={body}
           maxLength={1000}
           aria-label="پیام برای اپراتور"
           placeholder="پیام خود را بنویسید"
-          onChange={(e) => setBody(e.target.value)}
+          onValueChange={(inputValue) => setBody(inputValue)}
         />
         <button className="btn" type="submit" aria-label="ارسال پیام">
           <Send size={16} />

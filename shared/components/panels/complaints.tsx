@@ -1,5 +1,7 @@
 "use client";
 import { usePortalRefresh } from "@/lib/realtime";
+import { LocalizedTextarea } from "@/components/input-normalizer";
+import { toPersianDigits } from "@/lib/digits";
 import {
   api,
   complaintStatuses,
@@ -9,6 +11,7 @@ import {
   type Role,
   type Shipment,
 } from "@/lib/api";
+import { ClipboardList, FilePlus, Images, Send } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Badge, Empty } from "../ui";
 
@@ -32,6 +35,9 @@ export default function Complaints({ role }: { role: Role }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("");
+  const [photoCount, setPhotoCount] = useState(0);
+  const isOwner = role === "owner";
+  const photoLimit = 10;
 
   async function load(keep?: number) {
     const page = await api<Page<Complaint>>("complaints/");
@@ -67,7 +73,7 @@ export default function Complaints({ role }: { role: Role }) {
     const files = data
       .getAll("photos")
       .filter((file): file is File => file instanceof File && file.size > 0)
-      .slice(0, 10);
+      .slice(0, photoLimit);
     setBusy(true);
     setError("");
     try {
@@ -82,6 +88,7 @@ export default function Complaints({ role }: { role: Role }) {
         await api("complaints/" + created.id + "/photos/", "POST", body);
       }
       form.reset();
+      setPhotoCount(0);
       await load(created.id);
     } catch (e) {
       setError((e as Error).message);
@@ -122,23 +129,140 @@ export default function Complaints({ role }: { role: Role }) {
     }
   }
 
-  return (
-    <>
-      <div className="page-heading">
+  const history = items?.results.length ? (
+    items.results.map((item) => (
+      <button
+        key={item.id}
+        type="button"
+        className={
+          "ticket-item " + (selected?.id === item.id ? "selected" : "")
+        }
+        aria-pressed={isOwner ? selected?.id === item.id : undefined}
+        onClick={() => setSelected(item)}
+      >
         <div>
-          <h1>ثبت شکایت</h1>
-          <p>گزارش مشکل راننده، متصدی، کالا یا تأخیر، همراه با تصویر.</p>
+          <b>{complaintTypes[item.type] || item.type}</b>
+          <Badge status={item.status} />
+        </div>
+        <p>
+          {!isOwner && item.user_name + " · "}
+          {date(item.created_at)}
+          {item.shipment_code
+            ? " · " +
+              (isOwner
+                ? toPersianDigits(item.shipment_code)
+                : item.shipment_code)
+            : ""}
+        </p>
+      </button>
+    ))
+  ) : isOwner ? (
+    <p className="owner-complaints-empty" role="status">
+      {items
+        ? "شکایتی ثبت نشده است"
+        : error
+          ? "سابقه در دسترس نیست"
+          : "در حال بارگذاری…"}
+    </p>
+  ) : (
+    <Empty title="شکایتی ثبت نشده است" />
+  );
+
+  const detail = selected ? (
+    <>
+      <div className="card-head">
+        <div>
+          <h2>{complaintTypes[selected.type] || selected.type}</h2>
+          <p>
+            {complaintStatuses[selected.status] || selected.status}
+            {selected.shipment_code
+              ? " · " +
+                (isOwner
+                  ? toPersianDigits(selected.shipment_code)
+                  : selected.shipment_code)
+              : ""}
+          </p>
         </div>
       </div>
-      {error && (
-        <p className="error" role="alert">
-          {error}
+      <p className={isOwner ? "owner-complaints-description" : undefined}>
+        {selected.description}
+      </p>
+      {selected.photos.length > 0 && (
+        <p className={isOwner ? "owner-complaints-photos" : undefined}>
+          {selected.photos.map((photo, index) => (
+            <a key={photo.id} href={photo.url}>
+              تصویر {isOwner ? toPersianDigits(index + 1) : index + 1}
+            </a>
+          ))}
         </p>
       )}
-      <div className="tickets-layout">
-        <section className="card ticket-list">
-          {role === "owner" && (
-            <form className="form-grid complaint-form" onSubmit={create}>
+      {selected.messages.map((message) => (
+        <div className="list-row" key={message.id}>
+          <div>
+            <b>{message.author_name || "پیام"}</b>
+            <p>{message.body}</p>
+          </div>
+        </div>
+      ))}
+      {!["resolved", "rejected"].includes(selected.status) &&
+        ["owner", "operator"].includes(role) && (
+          <form onSubmit={sendReply}>
+            <label className="full">
+              پیام
+              <LocalizedTextarea
+                value={reply}
+                rows={3}
+                onValueChange={(inputValue) => setReply(inputValue)}
+              />
+            </label>
+            <button className="btn" disabled={busy || !reply.trim()}>
+              ارسال پیام
+            </button>
+          </form>
+        )}
+      {role === "operator" && (
+        <div className="shipment-actions">
+          {Object.entries(complaintStatuses).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className="secondary-btn"
+              disabled={busy || selected.status === value}
+              onClick={() => void review(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  ) : (
+    <Empty title="یک شکایت را انتخاب کنید" />
+  );
+
+  const alert = error && (
+    <p className="error" role="alert">
+      {error}
+    </p>
+  );
+
+  if (isOwner) {
+    return (
+      <div className="owner-complaints">
+        <div className="page-heading">
+          <h1>ثبت شکایت</h1>
+        </div>
+        {alert}
+        <div className="owner-complaints-layout">
+          <section
+            className="card owner-complaints-card"
+            aria-labelledby="new-complaint-title"
+          >
+            <div className="owner-complaints-heading">
+              <FilePlus size={20} aria-hidden="true" />
+              <h2 id="new-complaint-title">شکایت جدید</h2>
+            </div>
+            <form className="form-grid owner-complaints-form" onSubmit={create}>
               <label>
                 موضوع
                 <select name="type" required defaultValue="">
@@ -151,126 +275,100 @@ export default function Complaints({ role }: { role: Role }) {
                 </select>
               </label>
               <label>
-                محموله مرتبط
+                <span>
+                  محموله مرتبط <small>(اختیاری)</small>
+                </span>
                 <select name="shipment" defaultValue="">
                   <option value="">بدون محموله</option>
                   {shipments.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.code} · {item.title}
+                      {toPersianDigits(item.code ?? "")} · {item.title}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="full">
                 شرح شکایت
-                <textarea name="description" required minLength={10} rows={4} />
-              </label>
-              <label className="full">
-                تصاویر (حداکثر ۱۰)
-                <input
-                  name="photos"
-                  type="file"
-                  accept="image/jpeg,image/png"
-                  multiple
+                <LocalizedTextarea
+                  name="description"
+                  required
+                  minLength={10}
+                  rows={4}
                 />
               </label>
-              <button className="btn" disabled={busy}>
-                {busy ? "در حال ثبت…" : "ثبت شکایت"}
-              </button>
-            </form>
-          )}
-          {items?.results.length ? (
-            items.results.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={
-                  "ticket-item " + (selected?.id === item.id ? "selected" : "")
-                }
-                onClick={() => setSelected(item)}
-              >
-                <div>
-                  <b>{complaintTypes[item.type] || item.type}</b>
-                  <Badge status={item.status} />
-                </div>
-                <p>
-                  {item.user_name} · {date(item.created_at)}
-                  {item.shipment_code ? " · " + item.shipment_code : ""}
-                </p>
-              </button>
-            ))
-          ) : (
-            <Empty title="شکایتی ثبت نشده است" />
-          )}
-        </section>
-        <section className="card conversation">
-          {selected ? (
-            <>
-              <div className="card-head">
-                <div>
-                  <h2>{complaintTypes[selected.type] || selected.type}</h2>
-                  <p>
-                    {complaintStatuses[selected.status] || selected.status}
-                    {selected.shipment_code
-                      ? " · " + selected.shipment_code
-                      : ""}
-                  </p>
-                </div>
+              <label className="full">
+                <span>
+                  تصاویر <small>(اختیاری)</small>
+                </span>
+                <span className="owner-complaints-picker">
+                  <Images size={20} aria-hidden="true" />
+                  <span>
+                    <strong>انتخاب تصاویر</strong>
+                    <small>
+                      {photoCount
+                        ? `${toPersianDigits(photoCount)} تصویر انتخاب شده`
+                        : `JPG یا PNG · حداکثر ${toPersianDigits(photoLimit)} تصویر`}
+                    </small>
+                  </span>
+                  <input
+                    aria-label="انتخاب تصاویر"
+                    name="photos"
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    multiple
+                    onChange={(event) =>
+                      setPhotoCount(
+                        Math.min(event.target.files?.length ?? 0, photoLimit),
+                      )
+                    }
+                  />
+                </span>
+              </label>
+              <div className="full owner-complaints-submit">
+                <button className="btn" disabled={busy}>
+                  <Send size={16} aria-hidden="true" />
+                  {busy ? "در حال ثبت…" : "ثبت شکایت"}
+                </button>
               </div>
-              <p>{selected.description}</p>
-              {selected.photos.length > 0 && (
-                <p>
-                  {selected.photos.map((photo, index) => (
-                    <a key={photo.id} href={photo.url}>
-                      تصویر {index + 1}
-                    </a>
-                  ))}
-                </p>
-              )}
-              {selected.messages.map((message) => (
-                <div className="list-row" key={message.id}>
-                  <div>
-                    <b>{message.author_name || "پیام"}</b>
-                    <p>{message.body}</p>
-                  </div>
-                </div>
-              ))}
-              {!["resolved", "rejected"].includes(selected.status) &&
-                ["owner", "operator"].includes(role) && (
-                  <form onSubmit={sendReply}>
-                    <label className="full">
-                      پیام
-                      <textarea
-                        value={reply}
-                        rows={3}
-                        onChange={(e) => setReply(e.target.value)}
-                      />
-                    </label>
-                    <button className="btn" disabled={busy || !reply.trim()}>
-                      ارسال پیام
-                    </button>
-                  </form>
-                )}
-              {role === "operator" && (
-                <div className="shipment-actions">
-                  {Object.entries(complaintStatuses).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className="secondary-btn"
-                      disabled={busy || selected.status === value}
-                      onClick={() => void review(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <Empty title="یک شکایت را انتخاب کنید" />
-          )}
-        </section>
+            </form>
+          </section>
+          <div className="owner-complaints-history">
+            <section
+              className="card owner-complaints-card"
+              aria-labelledby="complaint-history-title"
+            >
+              <div className="owner-complaints-heading">
+                <ClipboardList size={20} aria-hidden="true" />
+                <h2 id="complaint-history-title">سابقه شکایت‌ها</h2>
+              </div>
+              {history}
+            </section>
+            {selected && (
+              <section
+                className="card conversation owner-complaints-card"
+                aria-label="جزئیات شکایت"
+              >
+                {detail}
+              </section>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <h1>ثبت شکایت</h1>
+          <p>گزارش مشکل راننده، متصدی، کالا یا تأخیر، همراه با تصویر.</p>
+        </div>
+      </div>
+      {alert}
+      <div className="tickets-layout">
+        <section className="card ticket-list">{history}</section>
+        <section className="card conversation">{detail}</section>
       </div>
     </>
   );

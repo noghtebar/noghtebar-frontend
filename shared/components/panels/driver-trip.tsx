@@ -1,4 +1,5 @@
 "use client";
+import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { api, type Shipment } from "@/lib/api";
 import { CheckCircle2, Phone } from "lucide-react";
 import { useState } from "react";
@@ -104,12 +105,12 @@ export default function DriverTrip({
             >
               <label>
                 کد پیامک‌شده را وارد کنید
-                <input
+                <LocalizedInput
                   value={code}
                   inputMode="numeric"
                   maxLength={4}
                   dir="ltr"
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  onValueChange={(inputValue) => setCode(inputValue.replace(/\D/g, "").slice(0, 4))}
                 />
               </label>
               <button className="btn" disabled={busy || code.length < 4}>
@@ -155,7 +156,7 @@ export default function DriverTrip({
       {shipment.status === "near_destination" && (
         <div className="pod-box">
           <h3>تحویل بار</h3>
-          <p>حداقل ۳ عکس از پلمب و بار، سپس کد چهار رقمی گیرنده.</p>
+          <p>حداقل ۳ عکس از پلمب و بار، سپس کد تحویل گیرنده.</p>
           <label className="secondary-btn upload-btn">
             افزودن عکس ({photos} از ۳)
             <input
@@ -186,12 +187,12 @@ export default function DriverTrip({
           >
             <label>
               کد تحویل
-              <input
+              <LocalizedInput
                 value={code}
                 inputMode="numeric"
                 maxLength={4}
                 dir="ltr"
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                onValueChange={(inputValue) => setCode(inputValue.replace(/\D/g, "").slice(0, 4))}
               />
             </label>
             <button className="btn" disabled={busy || photos < 3 || code.length < 4}>
@@ -206,9 +207,9 @@ export default function DriverTrip({
           >
             <label>
               دلیل تحویل بدون کد
-              <textarea
+              <LocalizedTextarea
                 value={reason}
-                onChange={(e) => setReason(e.target.value)}
+                onValueChange={(inputValue) => setReason(inputValue)}
                 placeholder="مثال: تحویل‌گیرنده کد را دریافت نکرد و اپراتور تأیید کرد"
               />
             </label>

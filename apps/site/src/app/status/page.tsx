@@ -11,9 +11,7 @@ export default function Page() {
     <PublicShell>
       <main id="main" className="content-page">
         <section className="content-hero">
-          <span className="eyebrow">همراه شما در مسیر</span>
           <h1>وضعیت اتصال سرویس</h1>
-          <p>بررسی لحظه‌ای ارتباط با سامانه نقطه بار.</p>
         </section>
         <div className="public-tool-wrap">
           <ServiceStatus />

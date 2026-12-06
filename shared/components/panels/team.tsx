@@ -1,4 +1,6 @@
 "use client";
+import { LocalizedInput } from "@/components/input-normalizer";
+import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import { number, roles, vehicles, type User } from "@/lib/api";
 import type { Mutate } from "@/lib/workspace-types";
 import Link from "@/lib/navigation";
@@ -21,7 +23,7 @@ export default function Team({
   const rows = team.filter(
     (u) =>
       (!filter || u.role === filter) &&
-      (
+      toAsciiDigits(
         u.name +
         u.username +
         u.phone +
@@ -31,18 +33,15 @@ export default function Team({
   );
   return (
     <>
-      <PageTitle
-        title="آدم‌های این مسیر"
-        text="احراز حساب‌ها و دسترسی به اطلاعات همکاری"
-      />
+      <PageTitle title="کاربران" />
       <section className="card">
         <div className="list-toolbar">
           <label>
             جست‌وجوی کاربر و ناوگان
-            <input
+            <LocalizedInput
               type="search"
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onValueChange={(inputValue) => setQ(inputValue)}
               placeholder="نام، موبایل، نام کاربری یا پلاک"
             />
           </label>
@@ -94,12 +93,12 @@ export default function Team({
                     {roles[u.role]}
                   </td>
                   <td role="cell" data-label="شماره تماس">
-                    <bdi>{u.phone}</bdi>
+                    <bdi>{toPersianDigits(u.phone ?? "")}</bdi>
                   </td>
                   <td role="cell" data-label="خودرو / شرکت">
                     {u.vehicle ? (
                       <>
-                        <b>{u.vehicle.plate}</b>
+                        <b>{toPersianDigits(u.vehicle.plate ?? "")}</b>
                         <small className="block muted">
                           {vehicles[u.vehicle.kind]} ·{" "}
                           {number(u.vehicle.capacity)} تن ·{" "}

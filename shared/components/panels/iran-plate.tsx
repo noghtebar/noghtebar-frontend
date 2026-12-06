@@ -1,4 +1,6 @@
 "use client";
+import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
+import { LocalizedInput } from "@/components/input-normalizer";
 import { useMemo, useState } from "react";
 
 const LETTERS = [
@@ -31,7 +33,7 @@ export type PlateParts = {
 };
 
 export function parsePlate(value: string): PlateParts {
-  const match = String(value || "").match(
+  const match = toAsciiDigits(value || "").match(
     /(\d{2})\s+(\S+)\s+(\d{3})\s+ایران\s+(\d{2})/,
   );
   if (!match) return { part1: "", letter: "ع", part2: "", iran: "" };
@@ -58,52 +60,82 @@ export default function IranPlate({
   }
   return (
     <div className="iran-plate" dir="ltr">
-      <span className="plate-flag" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
-      <input
+      <PlateFlag />
+      <LocalizedInput
         inputMode="numeric"
         maxLength={2}
         aria-label="دو رقم پلاک"
         value={parts.part1}
-        onChange={(e) =>
-          update({ ...parts, part1: e.target.value.replace(/\D/g, "").slice(0, 2) })
+        onValueChange={(inputValue) =>
+          update({ ...parts, part1: inputValue.replace(/\D/g, "").slice(0, 2) })
         }
       />
       <select
         aria-label={parts.letter === "ژ" ? "پلاک معلولین" : "حرف پلاک"}
+        data-accessible-plate={parts.letter === "ژ" ? "" : undefined}
         value={parts.letter}
         onChange={(e) => update({ ...parts, letter: e.target.value })}
       >
         {LETTERS.map((letter) => (
           <option key={letter} value={letter}>
-            {letter === "ژ" ? "ژ (معلولین)" : letter}
+            {letter === "ژ" ? "معلولین" : letter}
           </option>
         ))}
       </select>
-      <input
+      <LocalizedInput
         inputMode="numeric"
         maxLength={3}
         aria-label="سه رقم پلاک"
         value={parts.part2}
-        onChange={(e) =>
-          update({ ...parts, part2: e.target.value.replace(/\D/g, "").slice(0, 3) })
+        onValueChange={(inputValue) =>
+          update({ ...parts, part2: inputValue.replace(/\D/g, "").slice(0, 3) })
         }
       />
-      <label>
+      <label className="plate-region">
         ایران
-        <input
+        <LocalizedInput
           inputMode="numeric"
           maxLength={2}
           aria-label="کد ایران"
           value={parts.iran}
-          onChange={(e) =>
-            update({ ...parts, iran: e.target.value.replace(/\D/g, "").slice(0, 2) })
+          onValueChange={(inputValue) =>
+            update({
+              ...parts,
+              iran: inputValue.replace(/\D/g, "").slice(0, 2),
+            })
           }
         />
       </label>
     </div>
+  );
+}
+
+function PlateFlag() {
+  return (
+    <span className="plate-flag" aria-hidden="true">
+      <i />
+      <b>
+        I.R.
+        <br />
+        IRAN
+      </b>
+    </span>
+  );
+}
+
+export function PlatePreview({ value }: { value: string }) {
+  const parts = parsePlate(value);
+  if (!parts.part1) return <bdi>{toPersianDigits(value) || "—"}</bdi>;
+  return (
+    <span className="iran-plate plate-preview" dir="ltr">
+      <PlateFlag />
+      <span>{toPersianDigits(parts.part1)}</span>
+      <span>{parts.letter}</span>
+      <span>{toPersianDigits(parts.part2)}</span>
+      <span className="plate-region">
+        <small>ایران</small>
+        {toPersianDigits(parts.iran)}
+      </span>
+    </span>
   );
 }

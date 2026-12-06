@@ -1,4 +1,5 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useState } from "react";
 import Link from "@/lib/navigation";
@@ -73,8 +74,7 @@ export default function ControlRoom() {
     <>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">اتاق کنترل عملیات</span>
-          <h1>هر اتفاق، در یک نگاه.</h1>
+          <h1>اتاق کنترل عملیات</h1>
           <p>به‌روزرسانی هر ۱۵ ثانیه · آخرین دریافت {updated}</p>
         </div>
         <button className="secondary-btn" onClick={() => void load()}>
@@ -146,7 +146,7 @@ export default function ControlRoom() {
                 <tr role="row" key={p.shipment}>
                   <td role="cell">
                     <Link href={"/admin/shipments/" + p.shipment}>
-                      {p.code}
+                      {toPersianDigits(p.code ?? "")}
                       <small className="block muted">{p.driver}</small>
                     </Link>
                   </td>
@@ -189,7 +189,7 @@ export default function ControlRoom() {
               href={"/admin/shipments/" + s.id}
               key={s.id}
             >
-              <b>{s.code}</b>
+              <b>{toPersianDigits(s.code ?? "")}</b>
               <span>در حال حمل؛ موقعیت دریافت نشده</span>
             </Link>
           ))}
@@ -199,7 +199,7 @@ export default function ControlRoom() {
               href={"/admin/shipments/" + s.id}
               key={s.id}
             >
-              <b>{s.code}</b>
+              <b>{toPersianDigits(s.code ?? "")}</b>
               <span>تاریخ بارگیری گذشته: {date(s.pickup_date)}</span>
             </Link>
           ))}

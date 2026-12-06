@@ -94,6 +94,13 @@
   padding-inline: var(--public-gutter);
 }
 
+.landing-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
 .landing-page .hero-content {
   position: relative;
   inset: auto;
@@ -141,7 +148,7 @@
 .landing-page .hero-foot {
   position: relative;
   inset: auto;
-  gap: 1rem;
+  justify-content: center;
   margin-inline: var(--public-gutter);
   padding-bottom: 1.25rem;
   font-size: var(--public-note);
@@ -322,11 +329,6 @@
     padding-inline: var(--public-gutter);
   }
 
-  .landing-page .public-header .menu-toggle,
-  .landing-page .public-nav.open > :is(a, button) {
-    min-height: 44px;
-  }
-
   .site-footer-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -336,6 +338,44 @@
   }
 
   .site-footer nav a {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 760px), (max-width: 950px) and (max-height: 500px) and (pointer: coarse) {
+  .landing-page .public-header {
+    gap: 8px;
+  }
+
+  .landing-page .public-header .brand {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .landing-page .public-header .brand svg {
+    flex: 0 0 30px;
+    width: 30px;
+  }
+
+  .landing-page .public-header .brand small {
+    font-size: 10px;
+  }
+
+  .landing-header-actions {
+    gap: 6px;
+  }
+
+  .landing-header-actions .support-phone {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+
+  .landing-header-actions .menu-toggle {
+    width: 44px;
+  }
+
+  .landing-page .public-header .menu-toggle,
+  .landing-page .public-nav.open > :is(a, button) {
     min-height: 44px;
   }
 }

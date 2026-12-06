@@ -16,13 +16,6 @@ import { SosLink } from "./driver-trip";
 function dateLabel(value: string) {
   return value ? new Date(value).toLocaleDateString("fa-IR") : "—";
 }
-const actionDescription: Record<string, string> = {
-  new: "مشخصات بار و مسیر را ثبت کنید.",
-  market: "بارهای آماده را بررسی کنید و پیشنهاد بدهید.",
-  onboarding: "اطلاعات و مدارک را برای بررسی اپراتور تکمیل کنید.",
-  control: "موقعیت ناوگان و موارد نیازمند پیگیری را ببینید.",
-  inspections: "مأموریت‌های بازرسی و چک‌لیست‌ها را باز کنید.",
-};
 export default function Overview({
   dash,
   user,
@@ -40,17 +33,6 @@ export default function Overview({
 }) {
   const canDispatch =
     role !== "operator" || Boolean(user?.capabilities.includes("dispatch"));
-  const driverAction = user?.driver_market_enabled
-    ? {
-        href: "/market",
-        label: "مشاهده بازار بار",
-        detail: actionDescription.market,
-      }
-    : {
-        href: "/onboarding",
-        label: "تکمیل پرونده راننده",
-        detail: actionDescription.onboarding,
-      };
   const nextSection = canDispatch
     ? "shipments"
     : user?.capabilities.includes("crm")
@@ -68,12 +50,10 @@ export default function Overview({
     <>
       <div className="welcome">
         <div>
-          <span className="eyebrow">هر مسیر، یک تعهد است</span>
           <h1>
-            {user?.first_name} عزیز، روزتان بخیر
+            {user?.first_name ? user.first_name + "، خوش آمدید" : "نمای کلی"}
             <span className="welcome-dot">.</span>
           </h1>
-          <p>اینجا، تصویر روشنی از مسیرهای پیش روی شماست.</p>
         </div>
         <div className="today">
           <span>امروز</span>
@@ -84,9 +64,6 @@ export default function Overview({
               month: "long",
             })}
           </b>
-          <small>
-            مرکز هماهنگی نقطه بار <i />
-          </small>
         </div>
       </div>
       {role === "driver" && dash.driver && (
@@ -110,7 +87,9 @@ export default function Overview({
             ].map(([label, value]) => (
               <article className="stat-card" key={String(label)}>
                 <span>{label}</span>
-                <strong>{typeof value === "number" ? number(value) : value}</strong>
+                <strong>
+                  {typeof value === "number" ? number(value) : value}
+                </strong>
               </article>
             ))}
           </div>
@@ -125,22 +104,6 @@ export default function Overview({
           <SosLink phone={dash.driver.support_phone || dash.support_phone} />
         </>
       )}
-      {role === "owner" && user && !/^\d{10}$/.test(user.postal_code || "") && (
-        <p className="info-note">
-          برای ثبت بار، کد پستی ۱۰ رقمی را در{" "}
-          <Link href={base + "/settings"}>حساب کاربری</Link> ذخیره کنید.
-        </p>
-      )}
-      {role === "owner" &&
-        user &&
-        user.kyc_status &&
-        user.kyc_status !== "approved" &&
-        user.kyc_status !== "missing" && (
-          <p className="info-note">
-            احراز هویت شما {user.kyc_status === "rejected" ? "رد شده" : "در انتظار بررسی"} است.
-            تا تأیید اپراتور، ثبت بار بسته می‌ماند.
-          </p>
-        )}
       {mobileAction && (
         <Link className="app-dashboard-action" href={mobileAction.href}>
           <span className="app-action-icon">
@@ -148,10 +111,6 @@ export default function Overview({
           </span>
           <span>
             <strong>{mobileAction.label}</strong>
-            <small>
-              {actionDescription[mobileAction.key] ||
-                "ورود مستقیم به بخش کاری شما"}
-            </small>
           </span>
           <ArrowLeft size={20} />
         </Link>
@@ -212,8 +171,7 @@ export default function Overview({
         <section className="card route-card">
           <div className="card-head">
             <div>
-              <h2>مسیرها در جریان‌اند</h2>
-              <p>وضعیت عملیاتی محموله‌های شما</p>
+              <h2>وضعیت محموله‌ها</h2>
             </div>
             <span className="live-label">
               <i /> ثبت مرحله‌ای
@@ -296,21 +254,7 @@ export default function Overview({
           </div>
         </section>
         <section className="card attention-card">
-          <span className="eyebrow">قدم بعدی شما</span>
-          <h2>
-            جزئیات کوچک،
-            <br />
-            <em>مسیرهای بهتر.</em>
-          </h2>
-          <p>
-            {role === "owner"
-              ? "درخواست حمل را با مشخصات دقیق ثبت کنید؛ هماهنگی مسیر از همین‌جا شروع می‌شود."
-              : role === "driver"
-                ? driverAction.detail
-                : role === "inspector"
-                  ? "محموله‌های تخصیص‌یافته و چک‌لیست‌های بازرسی در انتظار شما هستند."
-                  : "درخواست‌های تازه را بررسی و مناسب‌ترین راننده و متصدی را هماهنگ کنید."}
-          </p>
+          <h2>دسترسی سریع</h2>
           <Link
             className="btn"
             href={
@@ -318,14 +262,14 @@ export default function Overview({
               (role === "owner"
                 ? "/shipments/new"
                 : role === "driver"
-                  ? driverAction.href
+                  ? "/shipments"
                   : "/" + nextSection)
             }
           >
             {role === "owner"
               ? "ثبت درخواست حمل"
               : role === "driver"
-                ? driverAction.label
+                ? "مشاهده محموله‌ها"
                 : canDispatch
                   ? "بررسی محموله‌ها"
                   : "ورود به بخش کاری"}
@@ -339,7 +283,6 @@ export default function Overview({
           <div className="card-head">
             <div>
               <h2>آخرین محموله‌ها</h2>
-              <p>جزئیات هر سفر، همیشه در دسترس</p>
             </div>
             <Link className="text-link" href={base + "/" + nextSection}>
               همه محموله‌ها

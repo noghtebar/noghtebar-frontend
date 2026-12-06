@@ -4,10 +4,15 @@ import { join } from "node:path";
 import { persianParts } from "../shared/components/persian-date";
 
 const roles = {
-  owner: { role: "owner", main: "ثبت بار", count: 8, phone: "09120000001" },
-  driver: { role: "driver", main: "بازار بار", count: 8, phone: "09120000002" },
+  owner: { role: "owner", main: "ثبت بار", count: 9, phone: "09120000001" },
+  driver: { role: "driver", main: "محموله‌ها", count: 7, phone: "09120000002" },
   admin: { role: "operator", main: "اتاق کنترل", count: 12, phone: "" },
-  inspector: { role: "inspector", main: "بازرسی", count: 6, phone: "09120000004" },
+  inspector: {
+    role: "inspector",
+    main: "بازرسی",
+    count: 6,
+    phone: "09120000004",
+  },
 } as const;
 type Panel = keyof typeof roles;
 
@@ -175,39 +180,28 @@ async function checkOwnerFlow(page: Page, project: string) {
 }
 
 async function checkDriverFlow(page: Page) {
-  await tabs(page).getByRole("link", { name: "بازار بار" }).tap();
-  await page
-    .getByRole("link", { name: /^جزئیات/ })
-    .first()
-    .tap();
-  await expect(page).toHaveURL(/\/driver\/market\/\d+$/);
+  await tabs(page).getByRole("link", { name: "محموله‌ها" }).tap();
+  await page.locator(".driver-mission-card").first().tap();
+  await expect(page).toHaveURL(/\/driver\/shipments\/\d+$/);
   await expect(
-    tabs(page).getByRole("link", { name: "بازار بار" }),
+    tabs(page).getByRole("link", { name: "محموله‌ها" }),
   ).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "ثبت پیشنهاد کرایه" }).tap();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet).toBeVisible();
-  await expect(sheet.locator('input[name="amount"]')).toHaveCSS(
-    "font-size",
-    "16px",
-  );
-  const box = await sheet.boundingBox();
-  expect(box!.y + box!.height).toBeCloseTo(page.viewportSize()!.height, 0);
-  await sheet.getByRole("button", { name: "بستن", exact: true }).tap();
-  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("button", { name: "قبول مأموریت" })).toBeVisible();
+  await fits(page);
   await page.getByRole("link", { name: "بازگشت به فهرست" }).tap();
-  await expect(page).toHaveURL(/\/driver\/market$/);
+  await expect(page).toHaveURL(/\/driver\/shipments$/);
   await tabs(page).getByRole("link", { name: "مدارک" }).tap();
-  const documents = page.getByRole("button", { name: /مدارک$/ }).first();
-  await documents.tap();
-  await expect(documents).toHaveAttribute("aria-current", "step");
+  await expect(page.getByRole("heading", { name: "پرونده و مدارک من" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "مدارک راننده" })).toBeVisible();
   await expect(page.locator(".credential-grid")).toBeVisible();
+  await expect(page.getByRole("button", { name: "ذخیره و ادامه" })).toHaveCount(0);
   await checkLocationConsent(page);
 }
 
 async function checkLocationConsent(page: Page) {
-  await tabs(page).getByRole("link", { name: "سفرهای من" }).tap();
-  const detail = page.getByRole("link", { name: /جزئیات AL-DEMO00001$/ });
+  await tabs(page).getByRole("link", { name: "محموله‌ها" }).tap();
+  await page.getByRole("navigation", { name: "دسته‌های محموله" }).getByRole("link", { name: /^فعال/ }).tap();
+  const detail = page.locator(".driver-mission-card").filter({ hasText: "AL-DEMO۰۰۰۰۱" });
   const path = (await detail.getAttribute("href"))!;
   await page.addInitScript(() => {
     let locationAttempts = 0;
@@ -255,7 +249,8 @@ async function checkLocationConsent(page: Page) {
   await expect(start).toBeVisible();
   await start.tap();
   await page.evaluate(() => window.dispatchEvent(new Event("qa:location")));
-  await expect(page.getByText(/^ارسال موقعیت انجام نشد/)).toBeVisible();
+  await expect(page.getByText("اتصال قطع است. نقطه در صف آفلاین ماند.")).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "qaLocationAttempts"))).toBe(1);
   await page.getByRole("button", { name: "توقف اشتراک موقعیت" }).tap();
   const unexpected = page.waitForFunction(
     () => Reflect.get(window, "qaLocationAttempts") > 1,
@@ -293,6 +288,84 @@ async function checkInspectorFlow(page: Page) {
   await page.getByRole("link", { name: "بازگشت به فهرست" }).tap();
   await expect(page).toHaveURL(/\/inspector\/inspections$/);
 }
+
+test("phone and SMS steps fit a compact viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("**/api/auth/otp/request/", (route) =>
+    route.fulfill({ json: { demo_code: "1234" } }),
+  );
+  await page.goto(roleOrigin("owner") + "/owner/app");
+  const phone = page.locator('input[name="phone"]');
+  await phone.fill(roles.owner.phone);
+  const scrollAmount = () =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      return Math.max(
+        root.scrollHeight - root.clientHeight,
+        root.scrollWidth - root.clientWidth,
+      );
+    });
+  await expect.poll(scrollAmount).toBeLessThanOrEqual(1);
+
+  await page.getByRole("button", { name: "دریافت کد", exact: true }).tap();
+  const code = page.locator('input[name="code"]');
+  await expect(code).toBeFocused();
+  await expect(phone).toHaveCount(0);
+  await expect.poll(scrollAmount).toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(scrollAmount).toBeLessThanOrEqual(1);
+  await page.route("**/api/auth/otp/verify/", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      phone: roles.owner.phone,
+      code: "1234",
+      role: "owner",
+    });
+    return route.fulfill({
+      status: 400,
+      json: { detail: "کد واردشده اشتباه است." },
+    });
+  });
+  await code.fill("۱۲۳۴");
+  await page.getByRole("button", { name: "تأیید و ورود", exact: true }).tap();
+  await expect(page.getByRole("alert")).toHaveText("کد واردشده اشتباه است.");
+
+  await page
+    .getByRole("button", { name: "تغییر شماره یا دریافت دوباره کد" })
+    .tap();
+  await expect(phone).toHaveValue("۰۹۱۲۰۰۰۰۰۰۱");
+});
+
+test("public pages fit a narrow viewport without horizontal scrolling", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const path of [
+    "/",
+    "/apps",
+    "/about",
+    "/services",
+    "/articles",
+    "/faq",
+    "/tracking",
+    "/contact",
+  ]) {
+    await page.goto(path);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      )
+      .toBeLessThanOrEqual(1);
+  }
+  await page.locator(".site-mobile-menu summary").tap();
+  await expect(
+    page.locator(".site-mobile-menu nav a[href^='tel:']"),
+  ).toBeVisible();
+});
 
 test("public mobile bar connects home, tracking and role entry", async ({
   page,
@@ -352,39 +425,32 @@ test("each portal registers its own worker and shows an offline screen", async (
   await expect(page.locator("h1")).toContainText(/اینترنت|اتصال/);
 });
 
-test("new driver saves identity, resumes the dossier and cannot open market", async ({
-  page,
-}, info) => {
+test("new driver can browse shipments and resume the dossier", async ({ page }, info) => {
   const suffix = Date.now().toString();
-  await page.goto(roleOrigin("driver") + "/register?role=driver");
-  await expect(
-    page.getByRole("heading", { name: "ثبت‌نام راننده" }),
-  ).toBeVisible();
-  await capture(page, "driver-signup-" + info.project.name);
-  for (const [name, value] of Object.entries({
-    first_name: "راننده آزمایشی",
-    last_name: "ثبت‌نام موبایل",
-    phone: "0935" + suffix.slice(-7),
-  })) {
-    await page.locator(`[name="${name}"]`).fill(value);
-  }
-  await page.getByRole("button", { name: "ساخت حساب و تکمیل پرونده" }).tap();
-  await expect(page).toHaveURL(/\/driver\/onboarding$/);
+  const origin = roleOrigin("driver");
+  await page.goto(origin + "/driver/app");
+  await page.locator('input[name="phone"]').fill("0935" + suffix.slice(-7));
+  await page.getByRole("button", { name: "دریافت کد" }).tap();
+  const code = await page.locator(".demo-note code").textContent();
+  await page.locator('input[name="code"]').fill(code || "");
+  await page.getByRole("button", { name: "تأیید و ورود" }).tap();
+
+  const shipments = tabs(page).getByRole("link", { name: "محموله‌ها" });
+  await expect(shipments).toBeVisible();
+  await expect(page).toHaveURL(/\/driver\/app$/);
+  await shipments.tap();
+  await expect(page).toHaveURL(/\/driver\/shipments$/);
+  await expect(page.getByRole("navigation", { name: "دسته‌های محموله" }).getByRole("link", { name: /^پیشنهادها/ })).toBeVisible();
+  await page.goto(origin + "/driver/onboarding");
   await expect(
     page.getByRole("heading", { name: "اطلاعات هویتی و اعتبار مدارک" }),
   ).toBeVisible();
   await capture(page, "driver-new-dossier-" + info.project.name);
-  await expect(tabs(page).getByRole("link", { name: "بازار بار" })).toHaveCount(
-    0,
-  );
   await expect(page.getByRole("button", { name: /خودرو$/ })).toBeDisabled();
   const account = await page.evaluate(async () =>
     (await fetch("/api/auth/me/")).json(),
   );
-  expect(account).toMatchObject({
-    first_name: "راننده آزمایشی",
-    driver_market_enabled: false,
-  });
+  expect(account).toMatchObject({ first_name: "", driver_market_enabled: false });
   const idBase = suffix.slice(-9);
   const checksum =
     [...idBase].reduce(
@@ -418,7 +484,8 @@ test("new driver saves identity, resumes the dossier and cannot open market", as
     .fill("نشانی ساختگی برای آزمون ثبت‌نام");
   await page.getByRole("button", { name: "ذخیره و ادامه" }).tap();
   await expect(page.getByRole("heading", { name: "خودروی شما" })).toBeVisible();
-  await page.goto(roleOrigin("driver") + "/driver/market");
-  await expect(page).toHaveURL(/\/driver\/onboarding$/);
+  await page.goto(roleOrigin("driver") + "/driver/shipments");
+  await expect(page).toHaveURL(/\/driver\/shipments$/);
+  await page.goto(origin + "/driver/onboarding");
   await expect(page.getByRole("heading", { name: "خودروی شما" })).toBeVisible();
 });

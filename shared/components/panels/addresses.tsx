@@ -1,4 +1,5 @@
 "use client";
+import { toPersianDigits } from "@/lib/digits";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useEffect, useState } from "react";
 import { api, type Page } from "@/lib/api";
@@ -50,7 +51,7 @@ export default function Addresses() {
               </b>
               <p>{a.address}</p>
               <small>
-                {a.recipient_name} · {a.phone}
+                {a.recipient_name} · {toPersianDigits(a.phone ?? "")}
               </small>
             </div>
             <button className="secondary-btn" onClick={() => setSelected(a)}>

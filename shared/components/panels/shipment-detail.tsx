@@ -1,4 +1,6 @@
 "use client";
+import { LocalizedTextarea, LocalizedInput } from "@/components/input-normalizer";
+import { toPersianDigits } from "@/lib/digits";
 import {
   api,
   date,
@@ -25,12 +27,15 @@ import {
   Paperclip,
   ShieldCheck,
   Truck,
+  LockKeyhole,
+  Package,
 } from "lucide-react";
 import Link from "@/lib/navigation";
-import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { Badge, Empty } from "../ui";
 import LiveLocation from "../live-location";
 import DriverTrip from "./driver-trip";
+import { OfferExpiry } from "./driver-desk";
 import InspectorVisit from "./inspector-visit";
 import ShipmentChat from "./shipment-chat";
 export default function ShipmentDetail({
@@ -56,6 +61,12 @@ export default function ShipmentDetail({
   mutate: Mutate;
   reload?: () => Promise<void>;
 }) {
+  const driverView = role === "driver";
+  const driverPreview = driverView && (!user || shipment.driver !== user.id);
+  const driverHistory = driverView && ["delivered", "completed", "cancelled"].includes(shipment.status);
+  const lastTripEvent = driverHistory
+    ? shipment.events?.filter((item) => item.status === shipment.status).at(-1)
+    : undefined;
   const loadingReady = shipment.inspections?.find(
     (i) => i.stage === "loading",
   )?.passed;
@@ -92,6 +103,11 @@ export default function ShipmentDetail({
     ],
     ["ابعاد (متر)", dimensions],
     ["تاریخ بارگیری", date(shipment.pickup_date)],
+    ["فاصله تقریبی مبدأ تا مقصد", driverView && shipment.route_km != null ? number(shipment.route_km) + " کیلومتر" : ""],
+    ["زمان تقریبی مسیر", driverView && shipment.eta_hours != null ? number(shipment.eta_hours) + " ساعت" : ""],
+    ["تاریخ " + (shipment.status === "cancelled" ? "لغو" : shipment.status === "delivered" ? "تحویل" : "تکمیل"),
+      lastTripEvent ? date(lastTripEvent.created_at) : ""],
+    ["آخرین به‌روزرسانی", driverHistory && !lastTripEvent && shipment.updated_at ? date(shipment.updated_at) : ""],
     ["فوریت", urgencies[shipment.urgency] || ""],
     [
       "بازه بارگیری",
@@ -101,8 +117,8 @@ export default function ShipmentDetail({
         .map((item) => pickupWindows[item] || item)
         .join("، "),
     ],
-    ["محدوده مبدأ", shipment.origin_zone || ""],
-    ["محدوده مقصد", shipment.destination_zone || ""],
+    ["محدوده مبدأ", driverView ? "" : shipment.origin_zone || ""],
+    ["محدوده مقصد", driverView ? "" : shipment.destination_zone || ""],
     ["نوع گاری", shipment.trailer_type || ""],
     [
       "بار حساس",
@@ -125,18 +141,18 @@ export default function ShipmentDetail({
     ],
     ["روش بارگیری", handlingMethods[shipment.loading_method] || ""],
     ["روش تخلیه", handlingMethods[shipment.unloading_method] || ""],
-    ["کرایه", money(shipment.price)],
-    ["ارزش کالا", money(shipment.cargo_value)],
+    ["کرایه", driverPreview && !shipment.price ? "" : money(shipment.price)],
+    ["ارزش کالا", driverPreview && !shipment.cargo_value ? "" : money(shipment.cargo_value)],
     ["بیمه بار", shipment.insurance_requested ? "درخواست شده" : ""],
-    ["صاحب بار", shipment.owner_name || "پس از تخصیص"],
-    ["راننده", shipment.driver_name || "هنوز تخصیص نیافته"],
-    ["متصدی", shipment.inspector_name || "هنوز تخصیص نیافته"],
-    ["نشانی مبدأ", shipment.origin_address || "پس از تخصیص در دسترس است"],
+    ["صاحب بار", shipment.owner_name || (driverPreview ? "" : "پس از تخصیص")],
+    ["راننده", shipment.driver_name || (driverPreview ? "" : "هنوز تخصیص نیافته")],
+    ["متصدی", shipment.inspector_name || (driverPreview ? "" : "هنوز تخصیص نیافته")],
+    ["نشانی مبدأ", shipment.origin_address || (driverPreview ? "" : "پس از تخصیص در دسترس است")],
     ["نشانی مقصد", shipment.destination_locked
       ? "آدرس دقیق پس از صدور بارنامه نمایش داده می‌شود."
       : shipment.destination_address || "پس از تخصیص در دسترس است"],
-    ["گیرنده", shipment.recipient_name || "—"],
-    ["موبایل گیرنده", shipment.recipient_phone || "—"],
+    ["گیرنده", shipment.recipient_name || (driverPreview ? "" : "—")],
+    ["موبایل گیرنده", shipment.recipient_phone || (driverPreview ? "" : "—")],
     ["کد ملی گیرنده", shipment.recipient_national_id || ""],
     ["کد پستی گیرنده", shipment.recipient_postal_code || ""],
   ];
@@ -167,7 +183,7 @@ export default function ShipmentDetail({
           </Link>
           <h1>{shipment.title}</h1>
           <p>
-            <span dir="ltr">{shipment.code}</span> · ثبت در{" "}
+            <span dir="ltr">{toPersianDigits(shipment.code ?? "")}</span> · ثبت در{" "}
             {date(shipment.created_at)}
           </p>
           {role === "owner" && (
@@ -179,9 +195,14 @@ export default function ShipmentDetail({
             </Link>
           )}
         </div>
-        <Badge status={shipment.status} />
+        <div className="driver-mission-badges">
+          <Badge status={shipment.status} />
+          {driverView && shipment.sensitive && <span className="badge pending">بار حساس</span>}
+          {driverView && shipment.urgency === "urgent" && <span className="badge cancelled">{urgencies.urgent}</span>}
+          {driverPreview && shipment.offer_expires_at && <OfferExpiry expiresAt={shipment.offer_expires_at} />}
+        </div>
       </div>
-      <div className="detail-layout">
+      <div className={"detail-layout" + (driverPreview ? " driver-mission-preview" : "")}>
         <div>
           <section className="card shipment-detail">
             <div className="big-route">
@@ -189,6 +210,7 @@ export default function ShipmentDetail({
                 <MapPin size={22} />
                 <small>مبدأ</small>
                 <h2>{shipment.origin}</h2>
+                {driverView && shipment.origin_zone && <small>{shipment.origin_zone}</small>}
               </div>
               <div className="route-dash">
                 <Truck size={24} />
@@ -197,15 +219,18 @@ export default function ShipmentDetail({
                 <MapPin size={22} />
                 <small>مقصد</small>
                 <h2>{shipment.destination}</h2>
+                {driverView && shipment.destination_zone && <small>{shipment.destination_zone}</small>}
+                {driverView && shipment.destination_locked && <span className="badge pending"><LockKeyhole size={13} /> نشانی محدود</span>}
               </div>
             </div>
+            {driverView && <h2 className="driver-mission-facts-heading"><Package size={18} /> اطلاعات بار</h2>}
             <dl className="detail-grid">
               {facts
                 .filter(([, value]) => value)
                 .map(([k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>
-                    <dd>{v}</dd>
+                    <dd>{driverView ? toPersianDigits(v) : v}</dd>
                   </div>
                 ))}
             </dl>
@@ -254,11 +279,11 @@ export default function ShipmentDetail({
                 </label>
                 <label className="full">
                   نظر شما
-                  <textarea
+                  <LocalizedTextarea
                     value={comment}
                     maxLength={1000}
                     rows={3}
-                    onChange={(e) => setComment(e.target.value)}
+                    onValueChange={(inputValue) => setComment(inputValue)}
                   />
                 </label>
                 <button className="btn" disabled={busy || !driverScore}>
@@ -308,27 +333,16 @@ export default function ShipmentDetail({
                     ویرایش درخواست
                   </button>
                 )}
-              {role === "driver" && shipment.status === "approved" && (
-                <>
-                  <button
-                    className="btn"
-                    disabled={busy}
-                    onClick={() =>
-                      void mutate("shipments/" + shipment.id + "/accept/", {})
-                    }
-                  >
-                    قبول مأموریت
-                  </button>
-                  <button
-                    className="danger-btn"
-                    disabled={busy}
-                    onClick={() =>
-                      void mutate("shipments/" + shipment.id + "/decline/", {})
-                    }
-                  >
-                    رد پیشنهاد
-                  </button>
-                </>
+              {driverView && shipment.status === "approved" && (
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() =>
+                    void mutate("shipments/" + shipment.id + "/accept/", {}, "مأموریت پذیرفته شد.")
+                  }
+                >
+                  قبول مأموریت
+                </button>
               )}
               {role === "operator" &&
                 ["assigned", "loading", "in_transit"].includes(shipment.status) && (
@@ -400,7 +414,7 @@ export default function ShipmentDetail({
                     </label>
                     {shipment.waybill?.code && (
                       <p className="info-note">
-                        کد بارنامه: <b dir="ltr">{shipment.waybill.code}</b>
+                        کد بارنامه: <b dir="ltr">{toPersianDigits(shipment.waybill.code ?? "")}</b>
                       </p>
                     )}
                   </>
@@ -518,10 +532,10 @@ export default function ShipmentDetail({
                 >
                   <label>
                     قیمت نهایی (تومان)
-                    <input
+                    <LocalizedInput
                       inputMode="numeric"
                       value={offer}
-                      onChange={(event) => setOffer(event.target.value)}
+                      onValueChange={(inputValue) => setOffer(inputValue)}
                       required
                     />
                   </label>
@@ -557,7 +571,7 @@ export default function ShipmentDetail({
                   >
                     ارسال کد بارنامه
                   </button>
-                  {shipment.waybill_code && <p>کد پیامک‌شده: <b>{shipment.waybill_code}</b></p>}
+                  {shipment.waybill_code && <p>کد پیامک‌شده: <b>{toPersianDigits(shipment.waybill_code ?? "")}</b></p>}
                   {shipment.waybill_verified && (
                     <form
                       className="rating-form"
@@ -587,7 +601,7 @@ export default function ShipmentDetail({
                       );
                     }}
                   >
-                    <label>دلیل جایگزینی راننده<input value={replaceReason} onChange={(event) => setReplaceReason(event.target.value)} required /></label>
+                    <label>دلیل جایگزینی راننده<LocalizedInput value={replaceReason} onValueChange={(inputValue) => setReplaceReason(inputValue)} required /></label>
                     <button className="secondary-btn" disabled={busy}>جایگزینی راننده</button>
                   </form>
                 </div>
@@ -604,7 +618,7 @@ export default function ShipmentDetail({
                     );
                   }}
                 >
-                  <label>کد بارنامه<input inputMode="numeric" value={waybillCode} onChange={(event) => setWaybillCode(event.target.value)} required /></label>
+                  <label>کد بارنامه<LocalizedInput inputMode="numeric" value={waybillCode} onValueChange={(inputValue) => setWaybillCode(inputValue)} required /></label>
                   <button className="btn" disabled={busy}>تأیید کد</button>
                 </form>
               )}
@@ -621,9 +635,9 @@ export default function ShipmentDetail({
                     );
                   }}
                 >
-                  <label>دقیقه تأخیر<input inputMode="numeric" value={delayMinutes} onChange={(event) => setDelayMinutes(event.target.value)} /></label>
+                  <label>دقیقه تأخیر<LocalizedInput inputMode="numeric" value={delayMinutes} onValueChange={(inputValue) => setDelayMinutes(inputValue)} /></label>
                   <label>فورس‌ماژور<input name="force" type="checkbox" /></label>
-                  <label>دلیل فورس‌ماژور<input value={penaltyReason} onChange={(event) => setPenaltyReason(event.target.value)} /></label>
+                  <label>دلیل فورس‌ماژور<LocalizedInput value={penaltyReason} onValueChange={(inputValue) => setPenaltyReason(inputValue)} /></label>
                   <button className="secondary-btn" disabled={busy}>ثبت جریمه</button>
                 </form>
               )}
@@ -635,7 +649,7 @@ export default function ShipmentDetail({
                     void mutate("shipments/" + shipment.id + "/note/", { body: opsNote }, "یادداشت ثبت شد.");
                   }}
                 >
-                  <label>یادداشت یا شرح تماس<input value={opsNote} onChange={(event) => setOpsNote(event.target.value)} required /></label>
+                  <label>یادداشت یا شرح تماس<LocalizedInput value={opsNote} onValueChange={(inputValue) => setOpsNote(inputValue)} required /></label>
                   <button className="secondary-btn" disabled={busy}>ثبت یادداشت</button>
                 </form>
               )}
@@ -644,7 +658,7 @@ export default function ShipmentDetail({
               )}
             </section>
           )}
-          {role === "driver" && shipment.driver === user?.id && (
+          {driverView && !driverPreview && !driverHistory && (
             <DriverTrip
               shipment={shipment}
               busy={busy}
@@ -666,7 +680,17 @@ export default function ShipmentDetail({
               ))}
             </section>
           )}
-          <section className="card detail-section">
+          {driverHistory && shipment.status !== "cancelled" && shipment.pod && (
+            <section className="card detail-section">
+              <h2>خلاصه تحویل</h2>
+              <dl className="detail-grid">
+                <div><dt>تأیید تحویل</dt><dd>{shipment.pod.verified ? "کد تأیید شده" : shipment.pod.exception_reason ? "تحویل به روش جایگزین" : "در انتظار تأیید"}</dd></div>
+                <div><dt>تصاویر تحویل</dt><dd>{number(shipment.pod.photo_count)}</dd></div>
+                {shipment.pod.exception_reason && <div><dt>دلیل تحویل جایگزین</dt><dd>{shipment.pod.exception_reason}</dd></div>}
+              </dl>
+            </section>
+          )}
+          {!driverPreview && <section className="card detail-section">
             <div className="card-head">
               <h2>اسناد و پیوست‌ها</h2>
               {(role !== "driver" || shipment.driver === user?.id) && (
@@ -712,8 +736,8 @@ export default function ShipmentDetail({
                 text="رسید، بارنامه یا تصویر محموله را اینجا نگه دارید."
               />
             )}
-          </section>
-          <LiveLocation
+          </section>}
+          {!driverPreview && <LiveLocation
             key={shipment.id}
             shipment={shipment}
             canShare={
@@ -721,8 +745,8 @@ export default function ShipmentDetail({
               shipment.driver === user?.id &&
               ["waybill", "in_transit", "near_destination"].includes(shipment.status)
             }
-          />
-          {role !== "inspector" && (
+          />}
+          {role !== "inspector" && !driverPreview && (
             <ShipmentChat shipmentId={shipment.id} role={role} />
           )}
           {role === "inspector" && shipment.inspector === user?.id && (
@@ -767,7 +791,7 @@ export default function ShipmentDetail({
                       </label>
                       <label>
                         یادداشت
-                        <input name="note" required minLength={3} placeholder="دلیل تصمیم" />
+                        <LocalizedInput name="note" required minLength={3} placeholder="دلیل تصمیم" />
                       </label>
                       <button className="btn" disabled={busy}>
                         ثبت تصمیم
@@ -776,7 +800,7 @@ export default function ShipmentDetail({
                   ))}
               </section>
             )}
-          <section className="card detail-section">
+          {!driverPreview && <section className="card detail-section">
             <h2>گزارش‌های بازرسی</h2>
             {shipment.inspections?.length ? (
               shipment.inspections.map((i) => (
@@ -791,6 +815,12 @@ export default function ShipmentDetail({
                       پلمب: {i.seal_number} · {date(i.created_at)}
                     </p>
                     <p>{i.notes}</p>
+                    {driverView && i.decision && (
+                      <p>
+                        {({ pending: "در انتظار بررسی", approved: "تأیید شد", corrected: "تأیید با اصلاح", stopped: "توقف بار" } as Record<string, string>)[i.decision]}
+                        {i.decision_note && " · " + i.decision_note}
+                      </p>
+                    )}
                   </div>
                 </div>
               ))
@@ -800,9 +830,9 @@ export default function ShipmentDetail({
                 دارند.
               </p>
             )}
-          </section>
+          </section>}
         </div>
-        <aside className="card timeline-card">
+        {!driverPreview && <aside className="card timeline-card">
           <h2>داستان این مسیر</h2>
           <p className="muted small">تمام تغییرات با نام ثبت‌کننده</p>
           <ol className="timeline">
@@ -820,7 +850,7 @@ export default function ShipmentDetail({
               </li>
             ))}
           </ol>
-        </aside>
+        </aside>}
       </div>
     </>
   );
