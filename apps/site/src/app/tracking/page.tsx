@@ -1,6 +1,5 @@
-import Link from "next/link";
 import PublicShell from "@/components/public-shell";
-import { TrackingForm } from "@/components/public-tools";
+import TrackingForm from "@/components/tracking-form";
 export const metadata = {
   title: "پیگیری عمومی محموله",
   description:

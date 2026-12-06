@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, statuses, date } from "@/lib/api";
+import { api } from "@/lib/api";
 import { faqs } from "@/lib/public-content";
 export function FAQ() {
   const [q, setQ] = useState(""),
@@ -122,76 +122,6 @@ export function ContactForm() {
       <button className="btn" disabled={busy}>
         {busy ? "در حال ثبت…" : "ارسال درخواست"}
       </button>
-    </form>
-  );
-}
-type Tracking = {
-  code: string;
-  origin: string;
-  destination: string;
-  status: string;
-  updated_at: string;
-};
-export function TrackingForm() {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [result, setResult] = useState<Tracking | null>(null);
-  return (
-    <form
-      className="card public-contact"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError("");
-        setResult(null);
-        const code = String(new FormData(e.currentTarget).get("code") || "")
-          .trim()
-          .toUpperCase();
-        try {
-          setResult(
-            await api<Tracking>("tracking/?code=" + encodeURIComponent(code)),
-          );
-        } catch (e) {
-          setError(
-            e instanceof ApiError && e.status === 404
-              ? "محموله‌ای با این کد پیدا نشد. کد را دوباره بررسی کنید."
-              : (e as Error).message,
-          );
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <label>
-        کد پیگیری محموله
-        <input
-          name="code"
-          required
-          maxLength={30}
-          dir="ltr"
-          placeholder="AL-XXXXXXXXXX"
-          autoCapitalize="characters"
-        />
-      </label>
-      <button className="btn" disabled={busy}>
-        {busy ? "در حال پیگیری…" : "پیگیری محموله"}
-      </button>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {result && (
-        <section role="status" className="tracking-result">
-          <h2>
-            {result.origin} ← {result.destination}
-          </h2>
-          <b>{statuses[result.status] || result.status}</b>
-          <p>آخرین تغییر: {date(result.updated_at)}</p>
-          <small dir="ltr">{result.code}</small>
-          <p>جزئیات بیشتر در حساب افراد مرتبط با سفر قابل مشاهده است.</p>
-        </section>
-      )}
     </form>
   );
 }
