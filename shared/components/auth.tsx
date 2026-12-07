@@ -1,7 +1,14 @@
 "use client";
 import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import { LocalizedInput } from "@/components/input-normalizer";
-import { api, panelPaths, roles, type Role, type User } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  panelPaths,
+  roles,
+  type Role,
+  type User,
+} from "@/lib/api";
 import { siteHref } from "@/lib/deployment-links";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import Link from "@/lib/navigation";
@@ -11,6 +18,12 @@ import { Brand } from "./ui";
 import SupportContact from "./support-contact";
 
 const phoneRoles: Role[] = ["owner", "driver", "inspector"];
+
+function countdown(seconds: number) {
+  return toPersianDigits(
+    Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0"),
+  );
+}
 const demoPhones: Partial<Record<Role, string>> = {
   owner: "09120000001",
   driver: "09120000002",
@@ -41,12 +54,17 @@ export default function Auth({
     [demoCode, setDemoCode] = useState(""),
     [sent, setSent] = useState(false),
     [phone, setPhone] = useState(""),
+    [expiresAt, setExpiresAt] = useState(0),
+    [retryAt, setRetryAt] = useState(0),
+    [now, setNow] = useState(0),
     [remember, setRemember] = useState(true);
+  const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000));
+  const retryIn = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  const countingDown = remaining > 0 || retryIn > 0;
   const localOperatorLogin = localLoginCodes && role === "operator";
   const phoneLogin =
     phoneRoles.includes(role) || (localOperatorLogin && !usePassword);
-  const staffPhoneLogin =
-    localLoginCodes && (role === "inspector" || role === "operator");
+  const staffPhoneLogin = role === "inspector" || localOperatorLogin;
   const rememberDevice = (
     <label className="check-line">
       <input
@@ -72,7 +90,14 @@ export default function Auth({
     setDemoCode("");
     setError("");
     setUsePassword(false);
+    setExpiresAt(0);
+    setRetryAt(0);
   }, [role]);
+  useEffect(() => {
+    if (!countingDown) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [countingDown]);
   function enter(user: User) {
     if (onSignedIn) {
       onSignedIn(user);
@@ -98,36 +123,64 @@ export default function Auth({
       setBusy(false);
     }
   }
-  async function phoneSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const mobile = sent ? phone : String(data.get("phone") || "");
-    const code = String(data.get("code") || "");
+  function showPhoneError(reason: unknown) {
+    setError((reason as Error).message);
+    if (!(reason instanceof ApiError)) return;
+    if (reason.retryAfter) {
+      const time = Date.now();
+      setNow(time);
+      setRetryAt(time + reason.retryAfter * 1000);
+    }
+    if (reason.code === "otp_locked" || reason.code === "otp_expired") {
+      setExpiresAt(0);
+      setDemoCode("");
+    }
+  }
+  async function sendCode(mobile: string) {
+    if (busy || retryIn) return;
     setBusy(true);
     setError("");
     try {
-      if (!sent) {
-        const result = await api<{ detail: string; demo_code?: string }>(
-          "auth/otp/request/",
-          "POST",
-          { phone: mobile, role },
-        );
-        setPhone(mobile);
-        setSent(true);
-        setDemoCode(result.demo_code || "");
-      } else {
-        enter(
-          await api<User>("auth/otp/verify/", "POST", {
-            phone: mobile,
-            code,
-            mfa: toAsciiDigits(String(data.get("mfa") || "")),
-            remember,
-            role,
-          }),
-        );
-      }
+      const result = await api<{ expires_in: number; demo_code?: string }>(
+        "auth/otp/request/",
+        "POST",
+        { phone: mobile, role },
+      );
+      const time = Date.now();
+      setPhone(mobile);
+      setNow(time);
+      setExpiresAt(time + result.expires_in * 1000);
+      setRetryAt(0);
+      setSent(true);
+      setDemoCode(result.demo_code || "");
     } catch (reason) {
-      setError((reason as Error).message);
+      showPhoneError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function phoneSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    if (!sent) {
+      await sendCode(String(data.get("phone") || ""));
+      return;
+    }
+    if (busy || !remaining || retryIn) return;
+    setBusy(true);
+    setError("");
+    try {
+      enter(
+        await api<User>("auth/otp/verify/", "POST", {
+          phone,
+          code: String(data.get("code") || ""),
+          mfa: toAsciiDigits(String(data.get("mfa") || "")),
+          remember,
+          role,
+        }),
+      );
+    } catch (reason) {
+      showPhoneError(reason);
     } finally {
       setBusy(false);
     }
@@ -183,7 +236,7 @@ export default function Auth({
               onSubmit={(event) => void phoneSubmit(event)}
             >
               {sent ? (
-                <label key="code">
+                <label key={expiresAt}>
                   {localLoginCodes ? "کد ورود" : "کد پیامک"}
                   <LocalizedInput
                     name="code"
@@ -194,6 +247,7 @@ export default function Auth({
                     pattern="[0-9۰-۹٠-٩]{4}"
                     autoFocus
                     autoComplete="one-time-code"
+                    disabled={!remaining || Boolean(retryIn)}
                   />
                 </label>
               ) : (
@@ -224,16 +278,27 @@ export default function Auth({
                   />
                 </label>
               )}
-              {sent && localLoginCodes && (
-                <p className="muted" role="status">
-                  اگر شماره برای این پنل مجاز باشد، کد چهاررقمی در ترمینال
-                  بک‌اند نمایش داده می‌شود.
+              {retryIn > 0 ? (
+                <p className="muted">
+                  زمان تا تلاش دوباره <bdi dir="ltr">{countdown(retryIn)}</bdi>
                 </p>
+              ) : (
+                sent && (
+                  <p className="muted">
+                    {remaining ? (
+                      <>
+                        اعتبار کد <bdi dir="ltr">{countdown(remaining)}</bdi>
+                      </>
+                    ) : (
+                      "اعتبار کد تمام شده است."
+                    )}
+                  </p>
+                )
               )}
               {!sent && rememberDevice}
-              {demoCode && (
+              {demoCode && remaining > 0 && (
                 <p className="demo-note">
-                  کد آزمایشی: <code>{toPersianDigits(demoCode)}</code>
+                  کد ورود توسعه <code>{toPersianDigits(demoCode)}</code>
                 </p>
               )}
               {error && (
@@ -241,10 +306,23 @@ export default function Auth({
                   {error}
                 </p>
               )}
-              <button className="btn block" disabled={busy}>
+              <button
+                className="btn block"
+                disabled={busy || Boolean(retryIn) || (sent && !remaining)}
+              >
                 {sent ? "تأیید و ورود" : "دریافت کد"}
               </button>
               <div className="auth-form-links">
+                {sent && (
+                  <button
+                    type="button"
+                    className="text-link"
+                    disabled={busy || Boolean(remaining || retryIn)}
+                    onClick={() => void sendCode(phone)}
+                  >
+                    ارسال دوبارهٔ کد
+                  </button>
+                )}
                 {sent && (
                   <button
                     type="button"
@@ -254,9 +332,11 @@ export default function Auth({
                       setSent(false);
                       setDemoCode("");
                       setError("");
+                      setExpiresAt(0);
+                      setRetryAt(0);
                     }}
                   >
-                    تغییر شماره یا دریافت دوباره کد
+                    تغییر شماره
                   </button>
                 )}
                 <Link className="text-link" href={siteHref("/privacy")}>

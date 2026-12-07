@@ -255,6 +255,7 @@ export class ApiError extends Error {
     public code = "request_failed",
     public requestId = "",
     public fields?: Record<string, string>,
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -352,6 +353,7 @@ async function requestJSON(path: string, init: RequestInit = {}) {
                 .map(([field, value]) => [field, readable(value)]),
             )
           : undefined,
+        Number(response.headers.get("Retry-After")) || undefined,
       );
     }
     if (data === null)
