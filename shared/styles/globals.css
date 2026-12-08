@@ -1314,6 +1314,17 @@ label .required {
   background: var(--line);
   margin: 0 5px;
 }
+.workspace-header-controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+}
+.workspace-header-controls > .icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
 .notification-btn {
   position: relative;
   color: #71816d;

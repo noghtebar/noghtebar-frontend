@@ -27,6 +27,11 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
   useEffect(() => {
     void load();
   }, [panel]);
+  useEffect(() => {
+    const expire = () => setUser(null);
+    window.addEventListener("alamut:session-expired", expire);
+    return () => window.removeEventListener("alamut:session-expired", expire);
+  }, []);
   if (error)
     return (
       <main id="main" className="standalone-state">

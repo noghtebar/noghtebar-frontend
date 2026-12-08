@@ -83,6 +83,8 @@ export function usePortalSocket(userId?: number) {
       socket.onclose = ({ code }) => {
         if (!active) return;
         publish({ v: 1, type: "disconnected" });
+        if (code === 4401)
+          window.dispatchEvent(new CustomEvent("alamut:session-expired"));
         if (code === 4401 || code === 4403) return;
         retry = setTimeout(connect, delay * (1 + Math.random() / 3));
         delay = Math.min(delay * 2, 30_000);

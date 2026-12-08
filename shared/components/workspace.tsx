@@ -66,6 +66,8 @@ import OwnerShipmentWizard from "./owner-shipment-wizard";
 import Overview from "./panels/dashboard";
 import Finance from "./panels/invoices";
 import Notifications, { NotificationBell } from "./panels/notifications";
+import ThemeToggle, { usePanelTheme } from "./theme-toggle";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 import {
   setUnreadCount,
   useNotificationStore,
@@ -93,6 +95,28 @@ import MobileNavigation, { type WorkspaceLink } from "./mobile-navigation";
 import { PanelBoundary, PanelError } from "./panel-feedback";
 import type { PanelKey } from "@/lib/panels";
 import { siteHref } from "@/lib/deployment-links";
+
+const materialOptions = {
+  direction: "rtl" as const,
+  typography: {
+    fontFamily: "var(--font-vazir, Vazirmatn), Arial, sans-serif",
+    button: { textTransform: "none" as const },
+  },
+};
+const lightMaterialTheme = createTheme({
+  ...materialOptions,
+  palette: { primary: { main: "#087f8c" } },
+});
+const darkMaterialTheme = createTheme({
+  ...materialOptions,
+  palette: {
+    mode: "dark",
+    primary: { main: "#84d8ca" },
+    background: { default: "#101919", paper: "#192726" },
+    text: { primary: "#edf5f2", secondary: "#adbfba" },
+    divider: "#394d49",
+  },
+});
 const nav = [
   {
     key: "articles",
@@ -200,6 +224,7 @@ export default function Workspace({
   section: string;
   detailId?: string;
 }) {
+  const dark = usePanelTheme();
   const notificationStore = useNotificationStore();
   const unreadCount = useUnreadCount();
   const router = useRouter(),
@@ -321,6 +346,14 @@ export default function Workspace({
       alive = false;
     };
   }, [role, router, authVersion, base]);
+  useEffect(() => {
+    const expire = () => {
+      setUser(null);
+      router.replace(base + "/app");
+    };
+    window.addEventListener("alamut:session-expired", expire);
+    return () => window.removeEventListener("alamut:session-expired", expire);
+  }, [base, router]);
   useEffect(() => {
     setPage(1);
     setSearch("");
@@ -464,10 +497,8 @@ export default function Workspace({
     if (detail) setTicket((previous) => previous?.id === detail.id ? detail : previous);
   }, `${userId}:${page}:${ticket?.id ?? ""}`);
   useEffect(() => {
-    const storedTheme = localStorage.getItem("alamut-theme") === "dark";
     const storedMenu = localStorage.getItem("alamut-sidebar") === "collapsed";
     setCollapsed(storedMenu);
-    document.documentElement.dataset.theme = storedTheme ? "dark" : "light";
   }, []);
   useEffect(() => {
     if (!toast) return;
@@ -917,7 +948,7 @@ export default function Workspace({
   const showOwnerDocuments = section === "documents" && role === "owner" && user;
   if (showOwnerDocuments)
     content = <OwnerDocuments user={showOwnerDocuments} onChange={setUser} />;
-  return (
+  const workspace = (
     <div
       className={"workspace" + (collapsed ? " menu-collapsed" : "")}
       data-role={role}
@@ -1026,15 +1057,18 @@ export default function Workspace({
             </span>
           </div>
           <div>
-            {user && (
-              <NotificationBell
-                base={base}
-                onReadAll={async () => {
-                  await markAllNotifications();
-                  void load();
-                }}
-              />
-            )}
+            <div className="workspace-header-controls">
+              <ThemeToggle />
+              {user && (
+                <NotificationBell
+                  base={base}
+                  onReadAll={async () => {
+                    await markAllNotifications();
+                    void load();
+                  }}
+                />
+              )}
+            </div>
             <span className="header-divider" />
             <Link
               className="header-user"
@@ -1380,5 +1414,10 @@ export default function Workspace({
         </Modal>
       )}
     </div>
+  );
+  return (
+    <ThemeProvider theme={dark ? darkMaterialTheme : lightMaterialTheme}>
+      {workspace}
+    </ThemeProvider>
   );
 }
