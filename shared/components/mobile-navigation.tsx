@@ -23,17 +23,20 @@ export type WorkspaceLink = {
 };
 
 export default function MobileNavigation({
+  route,
   tabs,
   links,
   help,
   onLogout,
 }: {
+  route: string;
   tabs: WorkspaceLink[];
   links: WorkspaceLink[];
   help: string;
   onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [route]);
   useEffect(() => {
     if (!open) return;
     const mobile = window.matchMedia(

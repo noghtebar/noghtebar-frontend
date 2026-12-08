@@ -1,7 +1,7 @@
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
-import PanelEntry from "@/components/panel-entry";
+import PanelEntry, { OwnerPanel } from "@/components/panel-entry";
 import NotificationProvider from "@/components/notification-provider";
 import Workspace from "@/components/workspace";
 import Recovery from "@/components/recovery";
@@ -51,6 +51,7 @@ function Application({ panel }: { panel: Panel }) {
         replace
       />
     );
+  if (panel === "owner") return <OwnerPanel />;
   if (section === "app") return <PanelEntry panel={panel} />;
   return <Workspace role={panel} section={section} detailId={detailId} />;
 }
