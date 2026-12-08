@@ -4,6 +4,7 @@ import { siteUrl } from "@/lib/seo";
 import "@/styles/globals.css";
 import "@/styles/mobile-workspace.css";
 import "./public-site.css";
+import "@/styles/workspace-dark.css";
 import InputNormalizer from "@/components/input-normalizer";
 const vazir = localFont({
   src: [

@@ -1,33 +1,17 @@
 "use client";
 import { LocalizedInput } from "./input-normalizer";
+import { tehranDate } from "@/lib/jalali-date";
+import moment from "moment-jalaali";
 import { useEffect, useId, useState } from "react";
-const formatter = new Intl.DateTimeFormat("en-US-u-ca-persian-nu-latn", {
-  year: "numeric",
-  month: "numeric",
-  day: "numeric",
-  timeZone: "UTC",
-});
 export function persianParts(date: Date) {
-  const p = Object.fromEntries(
-    formatter.formatToParts(date).map((v) => [v.type, v.value]),
-  );
-  return { year: Number(p.year), month: Number(p.month), day: Number(p.day) };
+  const value = tehranDate(date);
+  if (!value.isValid()) return { year: 0, month: 0, day: 0 };
+  return { year: value.jYear(), month: value.jMonth() + 1, day: value.jDate() };
 }
 export function persianToISO(year: number, month: number, day: number) {
   if (!year || !month || !day) return "";
-  let lo = Math.floor(Date.UTC(year + 621, 0, 1) / 86400000),
-    hi = Math.floor(Date.UTC(year + 622, 11, 31) / 86400000);
-  const target = year * 372 + month * 31 + day;
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2),
-      date = new Date(mid * 86400000 + 43200000),
-      p = persianParts(date),
-      value = p.year * 372 + p.month * 31 + p.day;
-    if (value === target) return date.toISOString().slice(0, 10);
-    if (value < target) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return "";
+  const value = moment.utc(year + "/" + month + "/" + day, "jYYYY/jM/jD", true);
+  return value.isValid() ? value.format("YYYY-MM-DD") : "";
 }
 const months = [
   "فروردین",

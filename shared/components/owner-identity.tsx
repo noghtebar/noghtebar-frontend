@@ -5,7 +5,6 @@ import { ActionForm, type Field } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { IdentityDetails, IdentityPhoto } from "./identity-photo";
-import Link from "@/lib/navigation";
 import { Loading } from "./ui";
 import { IdCard, ShieldCheck } from "lucide-react";
 
@@ -384,13 +383,6 @@ export function OwnerDocuments({
                 ارسال دوباره برای بررسی
               </button>
             )}
-          {approved && (
-            <p className="info-note">
-              <Link className="text-link" href="/owner/shipments/new">
-                ثبت بار جدید
-              </Link>
-            </p>
-          )}
         </section>
       </div>
     </div>

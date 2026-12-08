@@ -1,3 +1,5 @@
+import { formatJalali } from "./jalali-date";
+
 export type Role = "owner" | "driver" | "operator" | "inspector";
 export type User = {
   id: number;
@@ -234,8 +236,7 @@ export const complaintStatuses: Record<string, string> = {
 };
 export const number = (n: number | string | undefined) =>
   Number(n || 0).toLocaleString("fa-IR");
-export const date = (s: string) =>
-  s ? new Date(s).toLocaleDateString("fa-IR") : "—";
+export const date = (s: string) => formatJalali(s);
 export const ago = (s: string) => {
   const minutes = Math.floor((Date.now() - new Date(s).getTime()) / 60000);
   if (!s || Number.isNaN(minutes)) return "—";

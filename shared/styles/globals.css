@@ -4423,38 +4423,6 @@ img.avatar {
   object-fit: cover;
   border-radius: 50%;
 }
-[data-theme="dark"] {
-  color-scheme: dark;
-  --ink: #e7f0ea;
-  --muted: #b7c4bc;
-  --line: #31423c;
-  --paper: #121a18;
-  --forest: #d7ebe4;
-}
-[data-theme="dark"] .MuiPaper-root.notifications-paper {
-  background: #18211e;
-  color: var(--ink);
-}
-[data-theme="dark"] .notifications-paper .unread {
-  background: #223b35;
-}
-[data-theme="dark"] body,
-[data-theme="dark"] .workspace,
-[data-theme="dark"] .auth-layout {
-  background: #101816;
-  color: var(--ink);
-}
-[data-theme="dark"] .sidebar,
-[data-theme="dark"] .workspace-header,
-[data-theme="dark"] .card,
-[data-theme="dark"] .auth-box,
-[data-theme="dark"] input,
-[data-theme="dark"] select,
-[data-theme="dark"] textarea {
-  background: #182420;
-  color: var(--ink);
-  border-color: var(--line);
-}
 .badge.on_hold {
   background: #f3ead2;
   color: #6d5420;
@@ -4713,29 +4681,6 @@ img.avatar {
   margin: 0;
   padding-inline-start: 18px;
   color: var(--muted);
-}
-html[data-theme="dark"] {
-  --ink: #e7eee9;
-  --muted: #a8b5af;
-  --line: #2c3b38;
-  --paper: #14211f;
-  --forest: #d7e4df;
-}
-html[data-theme="dark"] body,
-html[data-theme="dark"] .workspace,
-html[data-theme="dark"] .sidebar,
-html[data-theme="dark"] .workspace-main {
-  background: #101918;
-  color: var(--ink);
-}
-html[data-theme="dark"] .card,
-html[data-theme="dark"] .workspace header,
-html[data-theme="dark"] input,
-html[data-theme="dark"] select,
-html[data-theme="dark"] textarea {
-  background: #1a2725;
-  color: var(--ink);
-  border-color: var(--line);
 }
 .shipment-filters { flex: 1; min-width: 0; }
 .shipment-filter-form, .shipment-filter-chips { display: flex; gap: 8px; align-items: center; }
@@ -5299,7 +5244,7 @@ html[data-theme="dark"] textarea {
     box-shadow: 0 8px 24px #132d271f;
   }
   html[data-theme="dark"] .workspace select::picker(select) {
-    background: #1a2725;
+    background: var(--dark-panel);
   }
   .workspace select::picker-icon {
     color: var(--muted);
@@ -5333,8 +5278,8 @@ html[data-theme="dark"] textarea {
   box-shadow: 0 8px 24px #132d271f;
   list-style: none;
 }
-html[data-theme="dark"] .suggestion-menu {
-  background: #1a2725;
+html[data-theme="dark"]:has(.workspace, .auth-layout) .suggestion-menu {
+  background: var(--dark-panel);
 }
 .suggestion-menu li {
   display: flex;

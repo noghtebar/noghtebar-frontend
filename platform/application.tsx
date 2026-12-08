@@ -10,6 +10,7 @@ import { PanelBoundary } from "@/components/panel-feedback";
 import { panelApps, validPanelRoute } from "@/lib/panels";
 import "../shared/styles/globals.css";
 import "../shared/styles/mobile-workspace.css";
+import "../shared/styles/workspace-dark.css";
 
 export type Panel = "driver" | "owner" | "inspector";
 function Application({ panel }: { panel: Panel }) {
