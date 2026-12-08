@@ -87,7 +87,6 @@
   .workspace-header > .desktop-crumb,
   .workspace .header-divider,
   .workspace .header-user > span:last-child,
-  .workspace .workspace-footer,
   .workspace .desktop-back,
   .workspace .attention-card {
     display: none;
@@ -545,10 +544,6 @@
   .workspace .pwa-tools {
     margin-bottom: 12px;
   }
-  .workspace:not([data-section="dashboard"], [data-section="settings"])
-    .pwa-toolbar {
-    display: none;
-  }
   .workspace .onboarding-steps {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -656,14 +651,6 @@
     height: 34px;
     border-radius: 9px;
   }
-  .app-menu-links .app-menu-logout,
-  .app-menu-logout .app-menu-icon {
-    color: #9a3834;
-  }
-  .app-menu-logout .app-menu-icon {
-    background: #fcebea;
-  }
-
   .auth-layout .auth-form-side {
     padding-inline: max(17px, env(safe-area-inset-right))
       max(17px, env(safe-area-inset-left));

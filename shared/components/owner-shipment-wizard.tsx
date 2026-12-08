@@ -19,7 +19,7 @@ import {
 } from "@/lib/api";
 import { nationalIdOk } from "@/lib/national-id";
 import { useSearchParams } from "@/lib/navigation";
-import { ArrowLeft, ArrowRight, Mic } from "lucide-react";
+import { ArrowLeft, ArrowRight, Mic, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 const windows = Object.keys(pickupWindows);
@@ -116,6 +116,17 @@ const emptyDraft = (): Draft => ({
   notes: "",
 });
 const cityRows = cities as { name: string; province: string }[];
+const weightEntry = /^\d{0,6}(?:\.\d?)?$/;
+const maxWeightTenths = 9_999_999;
+
+function restoreWeight(value?: string) {
+  const weight = toAsciiDecimal(String(value ?? "").trim());
+  if (weightEntry.test(weight)) return weight;
+  if (!/^\d{1,6}\.\d{2,}$/.test(weight)) return "";
+  const amount = Number(weight);
+  const tenths = Math.min(maxWeightTenths, Math.max(amount > 0 ? 1 : 0, Math.round(amount * 10)));
+  return String(tenths / 10);
+}
 
 function suggestVehicle(weight: number, trailer: string) {
   if (trailer.includes("یخچال")) return "refrigerated";
@@ -130,7 +141,7 @@ function fromShipment(shipment: Shipment): Draft {
   draft.cargo_note = shipment.cargo_note || "";
   draft.packaging = shipment.packaging || "";
   draft.package_count = shipment.package_count ? String(shipment.package_count) : "";
-  draft.weight = String(shipment.weight || "");
+  draft.weight = restoreWeight(shipment.weight);
   draft.length_m = shipment.length_m || "";
   draft.width_m = shipment.width_m || "";
   draft.height_m = shipment.height_m || "";
@@ -181,7 +192,7 @@ export default function OwnerShipmentWizard({
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<File[]>([]);
   const [created, setCreated] = useState<Shipment | null>(null);
-  const weight = Number(toAsciiDecimal(draft.weight).replace(/[^\d.]/g, "")) || 0;
+  const weight = Number(draft.weight) || 0;
   const suggested = suggestVehicle(weight, draft.trailer_type);
   const cargoMatches = useMemo(
     () =>
@@ -211,7 +222,7 @@ export default function OwnerShipmentWizard({
         if (saved) {
           try {
             const parsed = JSON.parse(saved) as Partial<Draft>;
-            if (alive) setDraft({ ...emptyDraft(), ...parsed });
+            if (alive) setDraft({ ...emptyDraft(), ...parsed, weight: restoreWeight(parsed.weight) });
           } catch {
             localStorage.removeItem("owner-shipment-draft");
           }
@@ -231,6 +242,15 @@ export default function OwnerShipmentWizard({
 
   function patch(partial: Partial<Draft>) {
     setDraft((current) => ({ ...current, ...partial }));
+  }
+  function changeWeight(value: string) {
+    const weight = toAsciiDecimal(value.trim());
+    if (weightEntry.test(weight)) patch({ weight });
+  }
+  function stepWeight(direction: -1 | 1) {
+    const tenths = Math.round(weight * 10) + direction;
+    if (tenths < 1 || tenths > maxWeightTenths) return;
+    patch({ weight: (tenths / 10).toFixed(1) });
   }
   function placeProblem(side: "origin" | "destination") {
     const label = side === "origin" ? "مبدأ" : "مقصد";
@@ -317,7 +337,7 @@ export default function OwnerShipmentWizard({
         cargo_note: draft.cargo_note.trim(),
         packaging: draft.packaging.trim(),
         package_count: draft.package_count ? Number(toAsciiDigits(draft.package_count)) : null,
-        weight: toAsciiDecimal(draft.weight),
+        weight: String(weight),
         length_m: draft.length_m || null,
         width_m: draft.width_m || null,
         height_m: draft.height_m || null,
@@ -435,14 +455,30 @@ export default function OwnerShipmentWizard({
               onValueChange={(inputValue) => patch({ package_count: inputValue })}
             />
           </label>
-          <label>
-            وزن (تن) *
-            <LocalizedInput
-              inputMode="decimal"
-              value={draft.weight}
-              onValueChange={(inputValue) => patch({ weight: inputValue })}
-            />
-          </label>
+          <div className="shipment-weight">
+            <label htmlFor="shipment-weight">وزن (تن) *</label>
+            <div className="shipment-weight-controls">
+              <button type="button" className="icon-btn" aria-label="کاهش وزن به اندازه یک‌دهم تن"
+                disabled={weight <= 0.1} onClick={() => stepWeight(-1)}>
+                <Minus size={18} aria-hidden="true" />
+              </button>
+              <LocalizedInput
+                id="shipment-weight"
+                inputMode="decimal"
+                value={draft.weight}
+                onValueChange={changeWeight}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  stepWeight(event.key === "ArrowUp" ? 1 : -1);
+                }}
+              />
+              <button type="button" className="icon-btn" aria-label="افزایش وزن به اندازه یک‌دهم تن"
+                disabled={weight >= maxWeightTenths / 10} onClick={() => stepWeight(1)}>
+                <Plus size={18} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
           <p className="muted">
             {weight
               ? Math.round(weight * 1000).toLocaleString("fa-IR") + " کیلوگرم"
@@ -469,8 +505,8 @@ export default function OwnerShipmentWizard({
                 recognition.lang = "fa-IR";
                 recognition.onresult = (event) => {
                   const heard = event.results[0][0].transcript;
-                  const found = heard.match(/[0-9۰-۹.]+/);
-                  if (found) patch({ weight: toAsciiDigits(found[0]) });
+                  const found = toAsciiDecimal(heard).match(/\d+(?:\.\d+)?/);
+                  if (found) patch({ weight: restoreWeight(found[0]) });
                   else setError("وزنی در جمله شنیده نشد: " + heard);
                 };
                 recognition.start();

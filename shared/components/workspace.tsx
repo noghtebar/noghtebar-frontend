@@ -36,7 +36,6 @@ import {
   ClipboardList,
   Download,
   LayoutDashboard,
-  LogOut,
   Mountain,
   MessageSquare,
   Package,
@@ -137,7 +136,7 @@ const nav = [
     icon: Wallet,
     only: ["owner", "driver", "operator"],
   },
-  { key: "reports", label: "گزارش‌ها", icon: ChartNoAxesCombined },
+  { key: "reports", label: "گزارش‌ها", icon: ChartNoAxesCombined, only: ["operator", "inspector"] },
   { key: "tickets", label: "مرکز پشتیبانی", icon: MessageSquare },
   {
     key: "complaints",
@@ -238,7 +237,7 @@ export default function Workspace({
     [authVersion, setAuthVersion] = useState(0);
   const requestVersion = useRef(0);
   const currentNav = nav.find((n) => n.key === section);
-  const title =
+  const title = isNew ? "ثبت درخواست حمل" :
     currentNav?.label ||
     (section === "notifications"
       ? "اعلان‌ها"
@@ -721,10 +720,7 @@ export default function Workspace({
     if (isNew) {
       content = (
         <section className="card form-card request-form-card">
-          <div className="card-head">
-            <div>
-              <h1>ثبت درخواست حمل</h1>
-            </div>
+          <div className="section-actions">
             <Link className="text-link desktop-back" href={base + "/shipments"}>
               بازگشت
               <ArrowLeft size={17} />
@@ -785,20 +781,14 @@ export default function Workspace({
           {role === "operator" && section === "inspections" && (
             <InspectorAdmin />
           )}
-          <div className="page-heading">
-            <div>
-              <h1>
-                {section === "inspections" ? "مأموریت‌های بازرسی" : "مدیریت محموله‌ها"}
-              </h1>
-              <p>از اولین هماهنگی تا تحویل نهایی، جزئیات در دسترس شماست.</p>
-            </div>
-            {["owner", "operator"].includes(role) && (
+          {["owner", "operator"].includes(role) && (
+            <div className="section-actions">
               <Link className="btn" href={base + "/shipments/new"}>
                 <Plus size={18} />
                 درخواست حمل جدید
               </Link>
-            )}
-          </div>
+            </div>
+          )}
           <div className="card">
             <div className="list-toolbar">
               <ShipmentFilters
@@ -897,6 +887,7 @@ export default function Workspace({
         role={role}
         setUser={setUser}
         setToast={setToast}
+        onLogout={() => setConfirmingLogout(true)}
       />
     );
 
@@ -993,10 +984,6 @@ export default function Workspace({
               گفت‌وگو با پشتیبانی <ArrowLeft size={15} />
             </Link>
           </div>
-          <button className="logout" onClick={() => setConfirmingLogout(true)}>
-            <LogOut size={18} />
-            <span>خروج از حساب</span>
-          </button>
         </div>
       </aside>
       <div className="workspace-body">
@@ -1022,7 +1009,7 @@ export default function Workspace({
             )}
             <span className="app-heading-copy">
               <small>نقطه بار · {roles[role]}</small>
-              <b>{isNew ? "ثبت درخواست حمل" : title}</b>
+              <b>{title}</b>
             </span>
           </div>
           <div>
@@ -1058,7 +1045,8 @@ export default function Workspace({
           </div>
         </header>
         <main id="main" className="workspace-main">
-          <PWA panel={panelPaths[role] as PanelKey} />
+          {(!detailId || isNew) && <h1 className="sr-only">{title}</h1>}
+          <PWA panel={panelPaths[role] as PanelKey} showInstallation={false} />
           {authError ? (
             <PanelError
               error={authError}
@@ -1092,10 +1080,6 @@ export default function Workspace({
             </PanelBoundary>
           )}
         </main>
-        <footer className="workspace-footer">
-          <span>نقطه بار · هر مسیر، یک تعهد است.</span>
-          <Link href={siteHref("/help#" + role)}>راهنمای پنل</Link>
-        </footer>
       </div>
       {user && (
         <MobileNavigation
@@ -1103,7 +1087,6 @@ export default function Workspace({
           tabs={tabs}
           links={links}
           help={siteHref("/help#" + role)}
-          onLogout={() => setConfirmingLogout(true)}
         />
       )}
       <SupportContact />

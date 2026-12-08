@@ -254,20 +254,12 @@ export default function Onboarding({
   const step = selectedStep ?? (reviewState ? 3 : savedStep);
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">پرونده همکاری راننده</span>
-          <h1>
-            {review ? "بررسی مدارک " + data.user.name : "تکمیل ثبت‌نام راننده"}
-          </h1>
-          <p>
-            {review
-              ? "مدارک و مشخصات را پیش از اعلام نتیجه بررسی کنید."
-              : "هر مرحله پس از ذخیره در پروندهٔ شما می‌ماند."}
-          </p>
+      {review && (
+        <div className="page-heading">
+          <h1>بررسی مدارک {data.user.name}</h1>
+          <span className="badge">{labels[p.status]}</span>
         </div>
-        <span className="badge">{labels[p.status]}</span>
-      </div>
+      )}
       {p.review_note && (
         <p className="info-note">آخرین نظر اپراتور، {p.review_note}</p>
       )}

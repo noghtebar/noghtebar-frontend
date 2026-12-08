@@ -4,19 +4,20 @@ import Security from "./security";
 import ThemeToggle from "../theme-toggle";
 import { api, roles, type Role, type User } from "@/lib/api";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Camera, UserRound } from "lucide-react";
+import { Camera, LogOut, UserRound } from "lucide-react";
 import { ActionForm } from "../forms";
-import { PageTitle } from "./shared";
 export default function Account({
   user,
   role,
   setUser,
   setToast,
+  onLogout,
 }: {
   user: User;
   role: Role;
   setUser: Dispatch<SetStateAction<User | null>>;
   setToast: Dispatch<SetStateAction<string>>;
+  onLogout: () => void;
 }) {
   const [savingPhoto, setSavingPhoto] = useState(false);
 
@@ -44,6 +45,12 @@ export default function Account({
   }
 
   const personal = role === "owner" || role === "driver";
+  const logoutButton = (
+    <button type="button" className="danger-btn" onClick={onLogout}>
+      <LogOut size={18} aria-hidden="true" />
+      خروج از حساب
+    </button>
+  );
   const avatarPicker = (
     <label
       className={
@@ -89,7 +96,6 @@ export default function Account({
     };
     return (
       <div className="personal-account">
-        <PageTitle title="حساب کاربری" />
         <section
           className="card form-card personal-account-card"
           aria-label="اطلاعات شخصی"
@@ -136,6 +142,7 @@ export default function Account({
                 حذف عکس
               </button>
             )}
+            {logoutButton}
           </div>
         </section>
       </div>
@@ -144,7 +151,6 @@ export default function Account({
 
   return (
     <>
-      <PageTitle title="حساب کاربری" />
       <div className="settings-grid">
         <section className="card form-card">
           <h2>ظاهر برنامه</h2>
@@ -215,6 +221,7 @@ export default function Account({
               setToast("اطلاعات حساب ذخیره شد.");
             }}
           />
+          <div className="form-actions">{logoutButton}</div>
         </section>
         <section className="card form-card">
           <h2>تغییر رمز عبور</h2>

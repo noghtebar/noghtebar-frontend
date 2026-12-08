@@ -208,11 +208,7 @@ export default function Notifications({
   }, [notices]);
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>اعلان‌های شما</h1>
-          <p>خبرهای مرتبط با محموله‌ها و مراحل حمل</p>
-        </div>
+      <div className="section-actions">
         <button
           className="secondary-btn"
           disabled={busy}

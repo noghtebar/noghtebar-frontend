@@ -47,10 +47,7 @@ export default function Editorial() {
     selected && selected !== "new" ? String(selected[name] ?? "") : "";
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>مقالات و راهنماها</h1>
-        </div>
+      <div className="section-actions">
         <button className="btn" onClick={() => setSelected("new")}>
           مقاله جدید
         </button>

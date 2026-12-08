@@ -249,9 +249,6 @@ export default function Complaints({ role }: { role: Role }) {
   if (isOwner) {
     return (
       <div className="owner-complaints">
-        <div className="page-heading">
-          <h1>ثبت شکایت</h1>
-        </div>
         {alert}
         <div className="owner-complaints-layout">
           <section
@@ -359,12 +356,6 @@ export default function Complaints({ role }: { role: Role }) {
 
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>ثبت شکایت</h1>
-          <p>گزارش مشکل راننده، متصدی، کالا یا تأخیر، همراه با تصویر.</p>
-        </div>
-      </div>
       {alert}
       <div className="tickets-layout">
         <section className="card ticket-list">{history}</section>

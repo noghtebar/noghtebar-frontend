@@ -59,11 +59,7 @@ export default function Incidents({ role }: { role: Role }) {
     );
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>رخدادها و مغایرت‌های حمل</h1>
-          <p>تأخیر، خرابی، آسیب و کسری بار با شرح اقدام اصلاحی</p>
-        </div>
+      <div className="section-actions">
         <button className="btn" onClick={() => setModal("new")}>
           گزارش رخداد
         </button>
