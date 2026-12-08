@@ -12,7 +12,6 @@ import {
 import Link from "@/lib/navigation";
 import type { ReactNode } from "react";
 import type { WorkspaceLink } from "../mobile-navigation";
-import { SosLink } from "./driver-trip";
 function dateLabel(value: string) {
   return value ? new Date(value).toLocaleDateString("fa-IR") : "—";
 }
@@ -101,7 +100,6 @@ export default function Overview({
             {number(dash.driver.mission_count)} مأموریت از{" "}
             {dateLabel(dash.driver.joined)}
           </p>
-          <SosLink phone={dash.driver.support_phone || dash.support_phone} />
         </>
       )}
       {mobileAction && (

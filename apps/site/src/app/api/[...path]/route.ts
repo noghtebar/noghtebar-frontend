@@ -58,6 +58,7 @@ async function forward(request: NextRequest) {
     const output = new Headers({ "Cache-Control": "private, no-store" });
     for (const name of [
       "content-type",
+      "content-disposition",
       "x-request-id",
       "retry-after",
       "x-robots-tag",

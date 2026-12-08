@@ -1,4 +1,5 @@
 "use client";
+import { SavedAttachment } from "./upload-preview";
 import { fullName, splitFullName } from "@/lib/personal-name";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { ActionForm, type Field } from "./forms";
@@ -74,13 +75,11 @@ export function OwnerKycReview() {
               {row.id_type === "birth_certificate" ? "شناسنامه" : "کارت ملی"} ·{" "}
               {labels[row.status] || row.status}
             </p>
-            <p>
+            <div className="attachment-grid">
               {row.files.map((file) => (
-                <a key={file.id} href={file.url}>
-                  {file.slot === "selfie" ? "سلفی" : "مدرک"}{" "}
-                </a>
+                <SavedAttachment key={file.id} url={file.url} name={file.slot === "selfie" ? "سلفی" : "مدرک"} image />
               ))}
-            </p>
+            </div>
           </div>
           {row.status === "pending" && row.files.length === 2 && (
             <div className="shipment-actions">

@@ -7,6 +7,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { Camera, UserRound } from "lucide-react";
 import { ActionForm } from "../forms";
 import { PageTitle } from "./shared";
+import { PhotoUploadPicker } from "../upload-preview";
 export default function Account({
   user,
   role,
@@ -38,6 +39,7 @@ export default function Account({
       setToast(file ? "تصویر پروفایل ذخیره شد." : "تصویر پروفایل حذف شد.");
     } catch (reason) {
       setToast((reason as Error).message);
+      return false;
     } finally {
       setSavingPhoto(false);
     }
@@ -45,29 +47,15 @@ export default function Account({
 
   const personal = role === "owner" || role === "driver";
   const avatarPicker = (
-    <label
-      className={
-        personal ? "secondary-btn upload-btn account-photo-picker" : "text-link"
-      }
-    >
+    <PhotoUploadPicker accept=".jpg,.jpeg,.png" disabled={savingPhoto} onUpload={updatePhoto}
+      labelClassName={personal ? "secondary-btn upload-btn account-photo-picker" : "text-link"}>
       {personal && <Camera size={19} aria-hidden="true" />}
       {savingPhoto
         ? "در حال ذخیره…"
         : personal
           ? "تغییر عکس پروفایل"
           : "تصویر پروفایل"}
-      <input
-        className="sr-only"
-        type="file"
-        accept=".jpg,.jpeg,.png"
-        disabled={savingPhoto}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) void updatePhoto(file);
-        }}
-      />
-    </label>
+    </PhotoUploadPicker>
   );
   if (personal) {
     const review =
@@ -126,6 +114,7 @@ export default function Account({
           </dl>
           <div className="personal-account-actions">
             {avatarPicker}
+            {user.avatar_url && <a className="text-link" href={user.avatar_url} download>دانلود عکس پروفایل</a>}
             {role === "driver" && user.avatar_url && (
               <button
                 type="button"
@@ -174,6 +163,7 @@ export default function Account({
                 {user.verified ? "احراز شده" : "در انتظار احراز"}
               </p>
               {avatarPicker}
+              {user.avatar_url && <a className="text-link" href={user.avatar_url} download>دانلود عکس پروفایل</a>}
             </div>
           </div>
           <ActionForm
