@@ -5,9 +5,10 @@ const VERSION = "v3-20261109";
 const PREFIX = `alamut-public-${PANEL}-`;
 const CACHE = PREFIX + VERSION;
 const OFFLINE = "/pwa/offline.html";
+const ICON = `/pwa/icons/${PANEL}-192.png?v=noghtebar`;
 const ASSETS = [
   OFFLINE,
-  `/pwa/icons/${PANEL}-192.png`,
+  ICON,
   "/fonts/Vazirmatn-Regular.woff2",
 ];
 self.addEventListener("install", (event) => {
@@ -77,9 +78,10 @@ self.addEventListener("fetch", (event) => {
         ) {
           await cache.put(request, response.clone());
           const keys = await cache.keys();
-          const removable = keys.filter(
-            (key) => !ASSETS.includes(new URL(key.url).pathname),
-          );
+          const removable = keys.filter((key) => {
+            const url = new URL(key.url);
+            return !ASSETS.includes(url.pathname + url.search);
+          });
           await Promise.all(
             removable
               .slice(0, Math.max(0, keys.length - 80))
@@ -107,7 +109,7 @@ self.addEventListener("push", (event) => {
     if (!Number.isSafeInteger(id)) return;
     await self.registration.showNotification("نقطه بار", {
       body: "یک اعلان جدید در پنل شما ثبت شده است.",
-      icon: `/pwa/icons/${PANEL}-192.png`,
+      icon: ICON,
       tag: `portal-notice-${id}`,
       data: { path: `/${PANEL}/notifications` },
     });

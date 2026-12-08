@@ -118,7 +118,7 @@ for (const [role, origin] of Object.entries(roles)) {
   assert.ok(pageHtml.includes(`href="${manifest}"`), `${role} manifest link`);
   assert.ok(
     pageHtml.includes(
-      `rel="apple-touch-icon" href="/pwa/icons/${role}-192.png"`,
+      `rel="apple-touch-icon" href="/pwa/icons/${role}-192.png?v=noghtebar"`,
     ),
     `${role} iOS home-screen icon`,
   );
@@ -157,7 +157,8 @@ for (const [role, origin] of Object.entries(roles)) {
     assert.ok(icon, `${role} ${size} ${use || "default"} app icon`);
     const iconUrl = new URL(icon.src, origin);
     assert.equal(iconUrl.origin, origin.origin);
-    const iconResponse = await get(origin, iconUrl.pathname);
+    assert.equal(iconUrl.searchParams.get("v"), "noghtebar");
+    const iconResponse = await get(origin, iconUrl.pathname + iconUrl.search);
     assert.equal(iconResponse.status, 200);
     assert.match(iconResponse.headers.get("content-type") || "", /image\/png/);
   }

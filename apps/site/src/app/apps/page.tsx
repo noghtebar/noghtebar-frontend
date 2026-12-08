@@ -1,6 +1,6 @@
 import Link from "next/link";
 import PublicShell from "@/components/public-shell";
-import { panelApps } from "@/lib/panels";
+import { panelApps, panelIconHref } from "@/lib/panels";
 import { appHref } from "@/lib/deployment-links";
 export const metadata = {
   title: "ورود و نصب برنامه پنل‌ها",
@@ -21,7 +21,7 @@ export default function Apps() {
             .map(([panel, app]) => (
               <article className="card app-card" key={panel}>
                 <img
-                  src={"/pwa/icons/" + panel + "-192.png"}
+                  src={panelIconHref(panel)}
                   width={72}
                   height={72}
                   alt={"آیکون " + app.name}
