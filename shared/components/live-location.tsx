@@ -1,4 +1,5 @@
 "use client";
+import { jalaliDateTime } from "@/lib/jalali-date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type Location, type Shipment } from "@/lib/api";
 import FleetMap from "./fleet-map";
@@ -218,10 +219,8 @@ export default function LiveLocation({
             {newest.latitude}, {newest.longitude}
           </span>{" "}
           · اندازه‌گیری{" "}
-          {new Date(newest.observed_at || newest.created_at).toLocaleString(
-            "fa-IR",
-          )}{" "}
-          · دریافت {new Date(newest.created_at).toLocaleString("fa-IR")} · دقت{" "}
+          {jalaliDateTime(newest.observed_at || newest.created_at)}{" "}
+          · دریافت {jalaliDateTime(newest.created_at)} · دقت{" "}
           {newest.accuracy} متر
           {newest.speed != null ? " · " + newest.speed + " کیلومتر بر ساعت" : ""}
           {newest.heading != null ? " · جهت " + newest.heading + " درجه" : ""}

@@ -1,0 +1,231 @@
+html[data-theme="dark"]:has(.workspace, .auth-layout) {
+  color-scheme: dark;
+  --dark-canvas: #101919;
+  --dark-panel: #192726;
+  --dark-raised: #223331;
+  --dark-field: #121e1d;
+  --ink: #edf5f2;
+  --muted: #adbfba;
+  --line: #394d49;
+  --paper: var(--dark-field);
+  --forest: #e0eeea;
+  --teal: #83d6c9;
+  --teal-dark: #ade9df;
+  --dark-success-bg: #1c3a2f;
+  --dark-success: #a4dfbd;
+  --dark-warn-bg: #3a3020;
+  --dark-warn: #f0cc8d;
+  --dark-danger-bg: #402728;
+  --dark-danger: #ffc0bb;
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout) {
+  --app-surface: var(--dark-canvas);
+  --app-accent: var(--teal);
+  --app-tint: #213e3b;
+  --dark-action: #215e58;
+  --dark-action-hover: #296f66;
+  background: var(--dark-canvas);
+  color: var(--ink);
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout)[data-role="driver"] {
+  --app-accent: #9cdbb1;
+  --app-tint: #243f32;
+  --dark-action: #285d43;
+  --dark-action-hover: #326c4f;
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout)[data-role="operator"] {
+  --app-accent: #a0d4ef;
+  --app-tint: #233d49;
+  --dark-action: #2a5970;
+  --dark-action-hover: #326984;
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout)[data-role="inspector"] {
+  --app-accent: #efd2a2;
+  --app-tint: #3c3327;
+  --dark-action: #6a4b31;
+  --dark-action-hover: #7b5736;
+}
+
+html[data-theme="dark"] .workspace :is(
+  .sidebar, .workspace-header, .app-tabs, .card, .stat-card, .modal,
+  .modal-head, .onboarding-progress, .app-records tbody tr
+),
+html[data-theme="dark"] .auth-layout :is(.auth-box, .modal, .modal-head) {
+  background: var(--dark-panel);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .workspace :is(
+  .workspace-label, .sidebar-help, .secondary-btn, .search-field, .live-label,
+  .driver-mission-card, .waybill-box, .pod-box, .chat-log p, .notice-icon,
+  .owner-complaints-picker, .owner-complaints-empty, .ticket-item,
+  .pwa-ready, .attachment-preview img, .onboarding-steps button, .crm-stage-tabs button
+),
+html[data-theme="dark"] .auth-layout :is(.role-tabs, .secondary-btn, .demo-note) {
+  background: var(--dark-raised);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout)
+  :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"]) {
+  background-color: var(--dark-field);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout) :is(input, textarea)::placeholder {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .workspace .search-field input,
+html[data-theme="dark"] .workspace .MuiInputBase-root input {
+  background-color: transparent;
+}
+
+html[data-theme="dark"] .workspace :is(
+  .sidebar nav a, .sidebar-help p, .workspace-label small,
+  .card-head p, .page-heading p, .welcome p, .stat-card small,
+  .stat-card > div, .today > span, .today small, .route-labels, .route-summary,
+  .table-route + small, .shipment-name small, .financial-summary span,
+  .pagination, .detail-grid dt, .timeline p, .timeline small, .notice small,
+  .ticket-item p, .profile-summary p, .empty, .pwa-toolbar > span,
+  .app-tabs > :is(a, button), .loading-state, .header-user small
+) {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .workspace :is(.empty h3, .stat-card strong) {
+  color: var(--ink);
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout) :is(
+  .secondary-btn:hover, .icon-btn:hover, .sidebar nav a:hover, .driver-mission-card:hover,
+  .owner-complaints-picker:hover, .owner-complaints-history .ticket-item:hover,
+  .owner-complaints-history .ticket-item.selected, .notice.unread, .chat-log p.mine
+) {
+  background: var(--app-tint);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .workspace :is(
+  .sidebar nav a.active, .sidebar nav a small, .app-mark, .app-back,
+  .avatar, .app-menu-icon, .app-menu-links [aria-current],
+  .app-tabs [aria-current] .app-tab-icon, .app-tabs .app-tab-selected .app-tab-icon,
+  .notification-btn[aria-expanded="true"], .info-note, .stat-card.featured,
+  .onboarding-steps :is(.active, b), .crm-stage-tabs .active
+),
+html[data-theme="dark"] .auth-layout .role-tabs button.active {
+  background: var(--app-tint);
+  color: var(--app-accent);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .workspace :is(
+  .app-tabs [aria-current], .app-tabs .app-tab-selected, .stat-card > div > svg,
+  .app-heading-copy small, .owner-complaints-heading svg,
+  .owner-complaints-picker > svg, .notification-btn
+) {
+  color: var(--app-accent);
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout) :is(
+  .btn, .app-dashboard-action, .app-tabs .app-tab-primary .app-tab-icon,
+  .driver-mission-tabs a[aria-current="page"], .wizard-steps .active button
+) {
+  background: var(--dark-action);
+  border-color: var(--dark-action);
+  color: #fff;
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout) :is(
+  .btn, .app-dashboard-action, .driver-mission-tabs a[aria-current="page"]
+):hover:not(:disabled) {
+  background: var(--dark-action-hover);
+  border-color: var(--dark-action-hover);
+}
+
+html[data-theme="dark"] .workspace .sidebar nav a.nav-create {
+  background: #874b32;
+  color: #fff;
+}
+
+html[data-theme="dark"] .workspace th {
+  background-color: var(--dark-raised);
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .workspace :is(th, td, .inspection-row, .form-section) {
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .workspace tbody tr:hover {
+  background: var(--dark-raised);
+}
+
+html[data-theme="dark"] .workspace .app-records td[data-label]::before {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .workspace .badge {
+  background: var(--dark-raised);
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .workspace .badge:is(
+  .approved, .completed, .delivered, .paid, .open, .in_transit, .assigned,
+  .en_route_pickup, .arrived_pickup, .waybill, .near_destination
+),
+html[data-theme="dark"] .workspace .personal-account-status.approved {
+  background: var(--dark-success-bg);
+  color: var(--dark-success);
+}
+
+html[data-theme="dark"] .workspace .badge:is(.pending, .loading, .unpaid, .on_hold),
+html[data-theme="dark"] .workspace .personal-account-status.pending {
+  background: var(--dark-warn-bg);
+  color: var(--dark-warn);
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout) :is(
+  .error, .danger-btn, .badge.cancelled, .badge.rejected, .personal-account-status.rejected
+) {
+  background: var(--dark-danger-bg);
+  color: var(--dark-danger);
+  border-color: #74484a;
+}
+
+html[data-theme="dark"] :is(.workspace, .auth-layout) :is(a, button, input, select, textarea):focus-visible {
+  outline-color: var(--app-accent);
+}
+
+html[data-theme="dark"] .MuiPaper-root.notifications-paper {
+  background: var(--dark-panel);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .notifications-paper .unread {
+  background: #223d39;
+}
+
+html[data-theme="dark"] .workspace .leaflet-container {
+  background: var(--dark-field);
+}
+
+html[data-theme="dark"] .workspace .leaflet-tile-pane {
+  filter: brightness(0.7) saturate(0.75);
+}
+
+html[data-theme="dark"] .workspace .leaflet-container :is(
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-control-attribution, .leaflet-bar a
+) {
+  background: var(--dark-panel);
+  color: var(--ink);
+  border-color: var(--line);
+}

@@ -1,4 +1,5 @@
 "use client";
+import { jalaliDateTime } from "@/lib/jalali-date";
 import Alert from "@mui/material/Alert";
 import Badge from "@mui/material/Badge";
 import Box from "@mui/material/Box";
@@ -9,7 +10,6 @@ import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import Popover from "@mui/material/Popover";
 import Typography from "@mui/material/Typography";
-import { createTheme, ThemeProvider } from "@mui/material/styles";
 import { ago, api, type Page } from "@/lib/api";
 import { usePortalRefresh } from "@/lib/realtime";
 import PushPreferences from "./push-preferences";
@@ -20,15 +20,6 @@ import Link from "@/lib/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Empty } from "../ui";
 import { useUnreadCount } from "../notification-provider";
-
-const theme = createTheme({
-  direction: "rtl",
-  typography: {
-    fontFamily: "var(--font-vazir, Vazirmatn), Arial, sans-serif",
-    button: { textTransform: "none" },
-  },
-  palette: { primary: { main: "#087f8c" } },
-});
 
 export function NotificationBell({
   base,
@@ -75,7 +66,7 @@ export function NotificationBell({
   }
 
   return (
-    <ThemeProvider theme={theme}>
+    <>
       <IconButton
         className="notification-btn"
         color="inherit"
@@ -183,7 +174,7 @@ export function NotificationBell({
           </Link>
         </Box>
       </Popover>
-    </ThemeProvider>
+    </>
   );
 }
 
@@ -237,7 +228,7 @@ export default function Notifications({
                 {n.acknowledged_at ? (
                   <p>دریافت تأیید شد.</p>
                 ) : n.acknowledge_by && (
-                  <p>مهلت تأیید: {new Date(n.acknowledge_by).toLocaleString("fa-IR")}</p>
+                  <p>مهلت تأیید: {jalaliDateTime(n.acknowledge_by)}</p>
                 )}
               </div>
               <div className="wizard-actions">

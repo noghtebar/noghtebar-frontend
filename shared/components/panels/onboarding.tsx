@@ -2,8 +2,8 @@
 import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "@/lib/navigation";
 import { api, vehicles, number, type User } from "@/lib/api";
+import { formatJalali } from "@/lib/jalali-date";
 import { ActionForm, type Field } from "../forms";
 import VehicleWizard from "./vehicle-wizard";
 import { describeVehicle } from "@/lib/vehicle-config";
@@ -280,24 +280,19 @@ export default function Onboarding({
                   ? "مرحلهٔ " + number(step + 1) + " از ۴"
                   : labels[p.status]}
               </b>
-              <span role="status">
-                {data.user.driver_market_enabled
-                  ? "دسترسی بازار بار فعال است."
-                  : p.status === "approved"
+              {!data.user.driver_market_enabled && (
+                <span role="status">
+                  {p.status === "approved"
                     ? "برای فعال شدن بازار، وضعیت احراز و اعتبار مدارک را بررسی کنید."
                     : "بازار بار پس از تأیید پرونده و اعتبار مدارک باز می‌شود."}
-              </span>
+                </span>
+              )}
             </div>
             <progress
               aria-label="پیشرفت پرونده"
               max={4}
               value={reviewState ? 4 : savedStep}
             />
-            {data.user.driver_market_enabled && !editing && (
-              <Link href="/driver/market" className="btn">
-                ورود به بازار بار
-              </Link>
-            )}
             {data.renewal_required && !editing && (
               <button
                 className="secondary-btn"
@@ -564,9 +559,7 @@ export default function Onboarding({
                 <dt>{f.label}</dt>
                 <dd>
                   {f.type === "date" && f.value
-                    ? new Date(
-                        String(f.value) + "T12:00:00Z",
-                      ).toLocaleDateString("fa-IR")
+                    ? formatJalali(String(f.value))
                     : String(f.value || "تکمیل نشده")}
                 </dd>
               </div>

@@ -1,4 +1,5 @@
 "use client";
+import { formatJalali } from "@/lib/jalali-date";
 import { number, type Role, type Shipment, type User } from "@/lib/api";
 import type { Dash } from "@/lib/workspace-types";
 import {
@@ -14,7 +15,7 @@ import type { ReactNode } from "react";
 import type { WorkspaceLink } from "../mobile-navigation";
 import { SosLink } from "./driver-trip";
 function dateLabel(value: string) {
-  return value ? new Date(value).toLocaleDateString("fa-IR") : "—";
+  return formatJalali(value);
 }
 export default function Overview({
   dash,
@@ -58,11 +59,7 @@ export default function Overview({
         <div className="today">
           <span>امروز</span>
           <b>
-            {new Date().toLocaleDateString("fa-IR", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
+            {formatJalali(new Date(), "dddd jD jMMMM")}
           </b>
         </div>
       </div>

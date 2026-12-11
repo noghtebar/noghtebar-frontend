@@ -1,4 +1,5 @@
 "use client";
+import { formatJalali, jalaliDateTime } from "@/lib/jalali-date";
 import { toPersianDigits } from "@/lib/digits";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useState } from "react";
@@ -52,7 +53,7 @@ export default function ControlRoom() {
   const load = useCallback(async () => {
     try {
       setData(await api("control-room/"));
-      setUpdated(new Date().toLocaleTimeString("fa-IR"));
+      setUpdated(formatJalali(new Date(), "HH:mm:ss"));
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -154,9 +155,7 @@ export default function ControlRoom() {
                     {p.origin} ← {p.destination}
                   </td>
                   <td role="cell" data-label="آخرین اندازه‌گیری">
-                    {new Date(p.observed_at || p.created_at).toLocaleString(
-                      "fa-IR",
-                    )}
+                    {jalaliDateTime(p.observed_at || p.created_at)}
                   </td>
                   <td role="cell" data-label="دقت">
                     {number(p.accuracy)} متر

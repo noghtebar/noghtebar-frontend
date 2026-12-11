@@ -293,40 +293,37 @@ export default function Workspace({
         : updated,
     );
   }, []);
-  const awaitingOwnerReview = role === "owner" && user?.kyc_status === "pending";
-  const awaitingDriverReview = role === "driver" && user?.driver_onboarding_status === "submitted" && section !== "onboarding";
+  const reviewStatus = role === "owner" ? user?.kyc_status : user?.driver_onboarding_status;
+  const awaitingReview =
+    (role === "owner" && reviewStatus === "pending") ||
+    (role === "driver" && reviewStatus === "submitted");
   useEffect(() => {
-    if (!awaitingOwnerReview && !awaitingDriverReview) return;
-    const controller = new AbortController();
-    let checking = false;
-    async function refreshReview() {
-      if (checking || document.hidden) return;
-      checking = true;
-      try {
-        const updated = await api<User>("auth/me/", "GET", undefined, controller.signal);
-        if (controller.signal.aborted) return;
-        setUser((current) => {
-          if (current?.id !== updated.id) return current;
-          return current.kyc_status === updated.kyc_status &&
-            current.driver_onboarding_status === updated.driver_onboarding_status &&
-            current.owner_shipment_block === updated.owner_shipment_block
-            ? current
-            : updated;
-        });
-      } catch {
-        // Keep the current session view and retry on the next poll.
-      } finally {
-        checking = false;
-      }
+    if (!userId || !reviewStatus || (role !== "owner" && role !== "driver")) return;
+    const key = `alamut:document-review:${role}:${userId}`;
+    if (awaitingReview) {
+      sessionStorage.setItem(key, "pending");
+      return;
     }
-    const timer = window.setInterval(() => void refreshReview(), 15000);
-    window.addEventListener("focus", refreshReview);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refreshReview);
-    };
-  }, [awaitingOwnerReview, awaitingDriverReview]);
+    if (!sessionStorage.getItem(key)) return;
+    sessionStorage.removeItem(key);
+    if (reviewStatus === "approved") {
+      const destination = role === "driver" ? driverShipmentHref("offered") : base + "/shipments/new";
+      if (window.location.pathname !== destination) router.replace(destination);
+    }
+  }, [awaitingReview, base, reviewStatus, role, router, userId]);
+  usePortalRefresh(awaitingReview, (event) => event.type === "notifications.changed", async (signal) => {
+    const updated = await api<User>("auth/me/", "GET", undefined, signal);
+    if (signal.aborted) return;
+    setUser((current) => {
+      if (current?.id !== updated.id) return current;
+      return current.kyc_status === updated.kyc_status &&
+        current.driver_onboarding_status === updated.driver_onboarding_status &&
+        current.driver_market_enabled === updated.driver_market_enabled &&
+        current.owner_shipment_block === updated.owner_shipment_block
+        ? current
+        : updated;
+    });
+  }, `${role}:${userId}`);
   useEffect(() => {
     let alive = true;
     setAuthError(null);
