@@ -2,6 +2,7 @@
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { api, type Shipment } from "@/lib/api";
 import { useState } from "react";
+import { PhotoUploadPicker, SavedAttachment } from "../upload-preview";
 
 const CHECKLIST = [
   { key: "vehicle_present", label: "خودرو در محل بارگیری حاضر است" },
@@ -65,6 +66,7 @@ export default function InspectorVisit({
       setPhotos(saved.photos || []);
     } catch (reason) {
       setError((reason as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -117,24 +119,18 @@ export default function InspectorVisit({
       </label>
       <div className="wizard-actions">
         {KINDS.map(([kind, label]) => (
-          <label className="secondary-btn upload-btn" key={kind}>
+          <PhotoUploadPicker key={kind} accept="image/png,image/jpeg" disabled={busy}
+            onUpload={(file) => upload(kind, file)}>
             {label}
-            <input
-              className="sr-only"
-              type="file"
-              accept="image/png,image/jpeg"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void upload(kind, file);
-                event.target.value = "";
-              }}
-            />
-          </label>
+          </PhotoUploadPicker>
         ))}
       </div>
       {photos.length > 0 && (
-        <p className="muted">{photos.length} عکس بازرسی ذخیره شده است.</p>
+        <div className="attachment-grid">
+          {photos.map((photo) => (
+            <SavedAttachment key={photo.id} url={photo.url} name={photo.name || "عکس بازرسی"} image />
+          ))}
+        </div>
       )}
       <label>
         یادداشت

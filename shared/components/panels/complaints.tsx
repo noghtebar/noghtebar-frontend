@@ -1,4 +1,5 @@
 "use client";
+import { SavedAttachment, SelectedUploadPreviews } from "../upload-preview";
 import { usePortalRefresh } from "@/lib/realtime";
 import { LocalizedTextarea } from "@/components/input-normalizer";
 import { toPersianDigits } from "@/lib/digits";
@@ -35,7 +36,8 @@ export default function Complaints({ role }: { role: Role }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("");
-  const [photoCount, setPhotoCount] = useState(0);
+  const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
+  const photoCount = selectedPhotos.length;
   const isOwner = role === "owner";
   const photoLimit = 10;
 
@@ -88,7 +90,7 @@ export default function Complaints({ role }: { role: Role }) {
         await api("complaints/" + created.id + "/photos/", "POST", body);
       }
       form.reset();
-      setPhotoCount(0);
+      setSelectedPhotos([]);
       await load(created.id);
     } catch (e) {
       setError((e as Error).message);
@@ -188,13 +190,11 @@ export default function Complaints({ role }: { role: Role }) {
         {selected.description}
       </p>
       {selected.photos.length > 0 && (
-        <p className={isOwner ? "owner-complaints-photos" : undefined}>
+        <div className="attachment-grid">
           {selected.photos.map((photo, index) => (
-            <a key={photo.id} href={photo.url}>
-              تصویر {isOwner ? toPersianDigits(index + 1) : index + 1}
-            </a>
+            <SavedAttachment key={photo.id} url={photo.url} name={"تصویر " + toPersianDigits(index + 1)} image />
           ))}
-        </p>
+        </div>
       )}
       {selected.messages.map((message) => (
         <div className="list-row" key={message.id}>
@@ -317,13 +317,12 @@ export default function Complaints({ role }: { role: Role }) {
                     accept="image/jpeg,image/png"
                     multiple
                     onChange={(event) =>
-                      setPhotoCount(
-                        Math.min(event.target.files?.length ?? 0, photoLimit),
-                      )
+                      setSelectedPhotos(Array.from(event.target.files ?? []).slice(0, photoLimit))
                     }
                   />
                 </span>
               </label>
+              <SelectedUploadPreviews files={selectedPhotos} />
               <div className="full owner-complaints-submit">
                 <button className="btn" disabled={busy}>
                   <Send size={16} aria-hidden="true" />

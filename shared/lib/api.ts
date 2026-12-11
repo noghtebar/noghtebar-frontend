@@ -85,10 +85,12 @@ export type Shipment = {
     sms_sent: boolean;
     code_verified: boolean;
     photo_url: string;
+    photo_name?: string;
     code?: string;
   } | null;
   pod?: {
     photo_count: number;
+    photos?: { id: number; name: string; url: string }[];
     otp_sent: boolean;
     verified: boolean;
     exception_reason: string;
@@ -131,7 +133,7 @@ export type Shipment = {
     decision?: string;
     decision_note?: string;
     checklist?: { key: string; label: string; checked: boolean; note: string }[];
-    photos?: { id: number; kind: string; url: string }[];
+    photos?: { id: number; kind: string; name?: string; url: string }[];
     created_at: string;
   }[];
   documents: { id: number; name: string; url: string }[];

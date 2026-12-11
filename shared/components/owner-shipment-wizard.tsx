@@ -8,6 +8,7 @@ import cargoTypes from "../data/cargo-types.json";
 import cities from "../data/iran-cities.json";
 import LocationPicker from "./location-picker";
 import PersianDate from "./persian-date";
+import { SelectedUploadPreviews } from "./upload-preview";
 import {
   api,
   ApiError,
@@ -743,13 +744,7 @@ export default function OwnerShipmentWizard({
               }
             />
           </label>
-          {photos.length > 0 && (
-            <ul className="full">
-              {photos.map((file) => (
-                <li key={file.name + file.size}>{file.name}</li>
-              ))}
-            </ul>
-          )}
+          <SelectedUploadPreviews files={photos} />
           <label className="full">
             توضیحات حمل
             <LocalizedTextarea

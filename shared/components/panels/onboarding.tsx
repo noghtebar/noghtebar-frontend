@@ -8,7 +8,7 @@ import { ActionForm, type Field } from "../forms";
 import VehicleWizard from "./vehicle-wizard";
 import { describeVehicle } from "@/lib/vehicle-config";
 import { Loading } from "../ui";
-import { UploadPreview, previewSource } from "../upload-preview";
+import { PhotoUploadPicker, SavedAttachment, UploadPreview, previewSource } from "../upload-preview";
 type Credential = {
   id: number;
   kind: string;
@@ -348,23 +348,15 @@ export default function Onboarding({
                 <span className="avatar large">{data.user.first_name?.[0] || "ر"}</span>
               )}
               <div>
-                <label className="secondary-btn upload-btn">
+                <PhotoUploadPicker accept=".jpg,.jpeg,.png" onUpload={async (file) => {
+                  const body = new FormData();
+                  body.set("file", file);
+                  await api("onboarding/avatar/", "POST", body);
+                  await load();
+                }}>
                   انتخاب عکس پروفایل
-                  <input
-                    className="sr-only"
-                    type="file"
-                    accept=".jpg,.jpeg,.png"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const body = new FormData();
-                      body.set("file", file);
-                      await api("onboarding/avatar/", "POST", body);
-                      await load();
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
+                </PhotoUploadPicker>
+                {data.user.avatar_url && <a className="text-link" href={data.user.avatar_url} download>دانلود عکس پروفایل</a>}
                 {data.user.avatar_url && (
                   <button
                     type="button"
@@ -463,9 +455,7 @@ export default function Onboarding({
                   />
                   {doc ? (
                     <>
-                      <a className="text-link" href={doc.url}>
-                        دریافت {doc.name}
-                      </a>
+                      <SavedAttachment url={doc.url} name={doc.name} />
                       {doc.note && <p className="error">{doc.note}</p>}
                     </>
                   ) : (
