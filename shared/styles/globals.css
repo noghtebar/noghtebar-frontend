@@ -942,15 +942,8 @@ label .required {
   min-height: 100svh;
   display: grid;
   grid-template:
-    "tools tools" auto
     "form photo" 1fr / minmax(0, 1.1fr) minmax(0, 1fr);
   background: #fafbf7;
-}
-.auth-layout > .app-entry-tools {
-  grid-area: tools;
-}
-.app-entry-tools:has(.pwa-tools:empty) {
-  display: none;
 }
 .auth-form-side {
   grid-area: form;
@@ -1313,6 +1306,17 @@ label .required {
   width: 1px;
   background: var(--line);
   margin: 0 5px;
+}
+.workspace-header-controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+}
+.workspace-header-controls > .icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
 }
 .notification-btn {
   position: relative;
@@ -4228,13 +4232,6 @@ textarea[name="body"] {
   }
 }
 
-.app-entry-tools {
-  padding: 12px max(22px, calc((100vw - 1180px) / 2));
-  border-bottom: 1px solid var(--line);
-}
-.app-entry-tools .pwa-tools {
-  margin: 0;
-}
 .pwa-ready {
   color: #527564;
   display: inline-block;

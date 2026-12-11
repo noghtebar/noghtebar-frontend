@@ -11,7 +11,7 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
     kyc_status: "approved",
     capabilities: [],
   };
-  await page.routeWebSocket("**/ws/v1/events/", () => {});
+  await page.routeWebSocket("**/ws/v1/events/**", () => {});
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     const responses: Record<string, unknown> = {
@@ -147,7 +147,7 @@ test("first vehicle uses the license saved in the identity step", async ({ page 
   const user = { id: 12, role: "driver", name: "کاربر آزمون", first_name: "", last_name: "" };
   let profile = { status: "draft", national_id: "", license_number: "" };
   let vehicle: Record<string, unknown> | null = null;
-  await page.routeWebSocket("**/ws/v1/events/", () => {});
+  await page.routeWebSocket("**/ws/v1/events/**", () => {});
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;

@@ -1,3 +1,5 @@
+import { panelRole } from "./panels";
+
 export type Role = "owner" | "driver" | "operator" | "inspector";
 export type User = {
   id: number;
@@ -297,11 +299,17 @@ async function requestJSON(path: string, init: RequestInit = {}) {
   const controller = new AbortController(),
     timeout = setTimeout(() => controller.abort(), 30000);
   const cancel = () => controller.abort();
+  const headers = new Headers(init.headers);
+  if (process.env.NEXT_PUBLIC_ALAMUT_MULTI_APP === "0" && typeof window !== "undefined") {
+    const role = panelRole(window.location.pathname.split("/")[1]);
+    if (role) headers.set("X-Alamut-Panel", role);
+  }
   if (init.signal?.aborted) cancel();
   else init.signal?.addEventListener("abort", cancel, { once: true });
   try {
     const response = await fetch(path, {
       ...init,
+      headers,
       signal: controller.signal,
       credentials: "same-origin",
       cache: "no-store",

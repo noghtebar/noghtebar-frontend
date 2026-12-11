@@ -5,7 +5,6 @@ import { panelApps, type PanelKey } from "@/lib/panels";
 import Auth from "./auth";
 import LogoutConfirmation from "./logout-confirmation";
 import Workspace from "./workspace";
-import PWA from "./pwa";
 import { Loading } from "./ui";
 import { useNotificationStore } from "./notification-provider";
 export default function PanelEntry({ panel }: { panel: PanelKey }) {
@@ -27,6 +26,11 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
   useEffect(() => {
     void load();
   }, [panel]);
+  useEffect(() => {
+    const expire = () => setUser(null);
+    window.addEventListener("alamut:session-expired", expire);
+    return () => window.removeEventListener("alamut:session-expired", expire);
+  }, []);
   if (error)
     return (
       <main id="main" className="standalone-state">
@@ -50,9 +54,6 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
   if (user)
     return (
       <main id="main" className="standalone-state">
-        <div className="app-entry-tools">
-          <PWA panel={panel} />
-        </div>
         <h1>این برنامه ویژهٔ {app.short} است.</h1>
         <p>
           حساب فعلی به نقش دیگری تعلق دارد. برای استفاده، از حساب فعلی خارج و با
@@ -81,7 +82,6 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
       <Auth
         fixedRole={app.role}
         onSignedIn={setUser}
-        entryTools={<PWA panel={panel} />}
       />
     </Suspense>
   );
