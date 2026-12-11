@@ -3,7 +3,6 @@ import { number, statuses } from "@/lib/api";
 import type { Dash } from "@/lib/workspace-types";
 import { Download } from "lucide-react";
 import { Empty } from "../ui";
-import { PageTitle } from "./shared";
 export default function Reports({
   dash,
   canExport = true,
@@ -13,7 +12,6 @@ export default function Reports({
 }) {
   return (
     <>
-      <PageTitle title="گزارش‌ها" />
       <div className="reports-grid">
         <section className="card report-card">
           <h2>توزیع وضعیت محموله‌ها</h2>

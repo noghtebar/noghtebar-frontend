@@ -9,7 +9,7 @@ test("unread badge follows the summary and only a new notice opens the snackbar"
     latest_unread_id: 5,
   };
   const notices = [{ id: 5, title: "اعلان قبلی", read: false }];
-  await page.routeWebSocket("**/ws/v1/events/", () => {});
+  await page.routeWebSocket("**/ws/v1/events/**", () => {});
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const data: Record<string, unknown> = {

@@ -24,11 +24,7 @@ export default function Support({
 }) {
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>گفت‌وگو، تا حل مسئله.</h1>
-          <p>درخواست‌های پشتیبانی و پاسخ تیم عملیات</p>
-        </div>
+      <div className="section-actions">
         <button className="btn" onClick={() => setModal({ kind: "ticket" })}>
           <Plus size={18} />
           تیکت جدید

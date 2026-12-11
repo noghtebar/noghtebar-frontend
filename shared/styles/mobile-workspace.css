@@ -87,7 +87,6 @@
   .workspace-header > .desktop-crumb,
   .workspace .header-divider,
   .workspace .header-user > span:last-child,
-  .workspace .workspace-footer,
   .workspace .desktop-back,
   .workspace .attention-card {
     display: none;
@@ -535,8 +534,7 @@
     gap: 0 10px;
     padding: 2px 9px;
   }
-  .workspace .pwa-toolbar button,
-  .app-entry-tools .pwa-toolbar button {
+  .workspace .pwa-toolbar button {
     min-height: 44px;
   }
   .workspace .pwa-toolbar > span {
@@ -544,10 +542,6 @@
   }
   .workspace .pwa-tools {
     margin-bottom: 12px;
-  }
-  .workspace:not([data-section="dashboard"], [data-section="settings"])
-    .pwa-toolbar {
-    display: none;
   }
   .workspace .onboarding-steps {
     display: grid;
@@ -656,14 +650,6 @@
     height: 34px;
     border-radius: 9px;
   }
-  .app-menu-links .app-menu-logout,
-  .app-menu-logout .app-menu-icon {
-    color: #9a3834;
-  }
-  .app-menu-logout .app-menu-icon {
-    background: #fcebea;
-  }
-
   .auth-layout .auth-form-side {
     padding-inline: max(17px, env(safe-area-inset-right))
       max(17px, env(safe-area-inset-left));
@@ -680,9 +666,6 @@
   .auth-layout .auth-box > p,
   .auth-layout .auth-box label {
     font-size: 14px;
-  }
-  .app-entry-tools {
-    padding-top: max(10px, env(safe-area-inset-top));
   }
 }
 
@@ -704,8 +687,7 @@
 
 @media (max-width: 760px) and (display-mode: standalone),
   (max-width: 950px) and (max-height: 500px) and (pointer: coarse) and (display-mode: standalone) {
-  .workspace:not([data-section="settings"]) .pwa-toolbar,
-  .app-entry-tools .pwa-toolbar {
+  .workspace:not([data-section="settings"]) .pwa-toolbar {
     display: none;
   }
 }
@@ -729,14 +711,6 @@
 }
 
 @media (min-width: 761px) and (max-height: 500px) {
-  .auth-layout {
-    grid-template-areas: "form tools" "form photo";
-  }
-  .auth-layout > .app-entry-tools {
-    padding: 8px 16px;
-  }
-  .auth-layout .pwa-toolbar > span,
-  .auth-layout .pwa-toolbar .pwa-ready,
   .auth-top .brand small {
     display: none;
   }

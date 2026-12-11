@@ -36,7 +36,6 @@ import {
   ClipboardList,
   Download,
   LayoutDashboard,
-  LogOut,
   Mountain,
   MessageSquare,
   Package,
@@ -66,6 +65,8 @@ import OwnerShipmentWizard from "./owner-shipment-wizard";
 import Overview from "./panels/dashboard";
 import Finance from "./panels/invoices";
 import Notifications, { NotificationBell } from "./panels/notifications";
+import ThemeToggle, { usePanelTheme } from "./theme-toggle";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 import {
   setUnreadCount,
   useNotificationStore,
@@ -93,6 +94,28 @@ import MobileNavigation, { type WorkspaceLink } from "./mobile-navigation";
 import { PanelBoundary, PanelError } from "./panel-feedback";
 import type { PanelKey } from "@/lib/panels";
 import { siteHref } from "@/lib/deployment-links";
+
+const materialOptions = {
+  direction: "rtl" as const,
+  typography: {
+    fontFamily: "var(--font-vazir, Vazirmatn), Arial, sans-serif",
+    button: { textTransform: "none" as const },
+  },
+};
+const lightMaterialTheme = createTheme({
+  ...materialOptions,
+  palette: { primary: { main: "#087f8c" } },
+});
+const darkMaterialTheme = createTheme({
+  ...materialOptions,
+  palette: {
+    mode: "dark",
+    primary: { main: "#84d8ca" },
+    background: { default: "#101919", paper: "#192726" },
+    text: { primary: "#edf5f2", secondary: "#adbfba" },
+    divider: "#394d49",
+  },
+});
 const nav = [
   {
     key: "articles",
@@ -137,7 +160,7 @@ const nav = [
     icon: Wallet,
     only: ["owner", "driver", "operator"],
   },
-  { key: "reports", label: "گزارش‌ها", icon: ChartNoAxesCombined },
+  { key: "reports", label: "گزارش‌ها", icon: ChartNoAxesCombined, only: ["operator", "inspector"] },
   { key: "tickets", label: "مرکز پشتیبانی", icon: MessageSquare },
   {
     key: "complaints",
@@ -200,6 +223,7 @@ export default function Workspace({
   section: string;
   detailId?: string;
 }) {
+  const dark = usePanelTheme();
   const notificationStore = useNotificationStore();
   const unreadCount = useUnreadCount();
   const router = useRouter(),
@@ -238,7 +262,7 @@ export default function Workspace({
     [authVersion, setAuthVersion] = useState(0);
   const requestVersion = useRef(0);
   const currentNav = nav.find((n) => n.key === section);
-  const title =
+  const title = isNew ? "ثبت درخواست حمل" :
     currentNav?.label ||
     (section === "notifications"
       ? "اعلان‌ها"
@@ -268,40 +292,37 @@ export default function Workspace({
         : updated,
     );
   }, []);
-  const awaitingOwnerReview = role === "owner" && user?.kyc_status === "pending";
-  const awaitingDriverReview = role === "driver" && user?.driver_onboarding_status === "submitted" && section !== "onboarding";
+  const reviewStatus = role === "owner" ? user?.kyc_status : user?.driver_onboarding_status;
+  const awaitingReview =
+    (role === "owner" && reviewStatus === "pending") ||
+    (role === "driver" && reviewStatus === "submitted");
   useEffect(() => {
-    if (!awaitingOwnerReview && !awaitingDriverReview) return;
-    const controller = new AbortController();
-    let checking = false;
-    async function refreshReview() {
-      if (checking || document.hidden) return;
-      checking = true;
-      try {
-        const updated = await api<User>("auth/me/", "GET", undefined, controller.signal);
-        if (controller.signal.aborted) return;
-        setUser((current) => {
-          if (current?.id !== updated.id) return current;
-          return current.kyc_status === updated.kyc_status &&
-            current.driver_onboarding_status === updated.driver_onboarding_status &&
-            current.owner_shipment_block === updated.owner_shipment_block
-            ? current
-            : updated;
-        });
-      } catch {
-        // Keep the current session view and retry on the next poll.
-      } finally {
-        checking = false;
-      }
+    if (!userId || !reviewStatus || (role !== "owner" && role !== "driver")) return;
+    const key = `alamut:document-review:${role}:${userId}`;
+    if (awaitingReview) {
+      sessionStorage.setItem(key, "pending");
+      return;
     }
-    const timer = window.setInterval(() => void refreshReview(), 15000);
-    window.addEventListener("focus", refreshReview);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refreshReview);
-    };
-  }, [awaitingOwnerReview, awaitingDriverReview]);
+    if (!sessionStorage.getItem(key)) return;
+    sessionStorage.removeItem(key);
+    if (reviewStatus === "approved") {
+      const destination = role === "driver" ? driverShipmentHref("offered") : base + "/shipments/new";
+      if (window.location.pathname !== destination) router.replace(destination);
+    }
+  }, [awaitingReview, base, reviewStatus, role, router, userId]);
+  usePortalRefresh(awaitingReview, (event) => event.type === "notifications.changed", async (signal) => {
+    const updated = await api<User>("auth/me/", "GET", undefined, signal);
+    if (signal.aborted) return;
+    setUser((current) => {
+      if (current?.id !== updated.id) return current;
+      return current.kyc_status === updated.kyc_status &&
+        current.driver_onboarding_status === updated.driver_onboarding_status &&
+        current.driver_market_enabled === updated.driver_market_enabled &&
+        current.owner_shipment_block === updated.owner_shipment_block
+        ? current
+        : updated;
+    });
+  }, `${role}:${userId}`);
   useEffect(() => {
     let alive = true;
     setAuthError(null);
@@ -321,6 +342,14 @@ export default function Workspace({
       alive = false;
     };
   }, [role, router, authVersion, base]);
+  useEffect(() => {
+    const expire = () => {
+      setUser(null);
+      router.replace(base + "/app");
+    };
+    window.addEventListener("alamut:session-expired", expire);
+    return () => window.removeEventListener("alamut:session-expired", expire);
+  }, [base, router]);
   useEffect(() => {
     setPage(1);
     setSearch("");
@@ -464,10 +493,8 @@ export default function Workspace({
     if (detail) setTicket((previous) => previous?.id === detail.id ? detail : previous);
   }, `${userId}:${page}:${ticket?.id ?? ""}`);
   useEffect(() => {
-    const storedTheme = localStorage.getItem("alamut-theme") === "dark";
     const storedMenu = localStorage.getItem("alamut-sidebar") === "collapsed";
     setCollapsed(storedMenu);
-    document.documentElement.dataset.theme = storedTheme ? "dark" : "light";
   }, []);
   useEffect(() => {
     if (!toast) return;
@@ -721,10 +748,7 @@ export default function Workspace({
     if (isNew) {
       content = (
         <section className="card form-card request-form-card">
-          <div className="card-head">
-            <div>
-              <h1>ثبت درخواست حمل</h1>
-            </div>
+          <div className="section-actions">
             <Link className="text-link desktop-back" href={base + "/shipments"}>
               بازگشت
               <ArrowLeft size={17} />
@@ -785,20 +809,14 @@ export default function Workspace({
           {role === "operator" && section === "inspections" && (
             <InspectorAdmin />
           )}
-          <div className="page-heading">
-            <div>
-              <h1>
-                {section === "inspections" ? "مأموریت‌های بازرسی" : "مدیریت محموله‌ها"}
-              </h1>
-              <p>از اولین هماهنگی تا تحویل نهایی، جزئیات در دسترس شماست.</p>
-            </div>
-            {["owner", "operator"].includes(role) && (
+          {["owner", "operator"].includes(role) && (
+            <div className="section-actions">
               <Link className="btn" href={base + "/shipments/new"}>
                 <Plus size={18} />
                 درخواست حمل جدید
               </Link>
-            )}
-          </div>
+            </div>
+          )}
           <div className="card">
             <div className="list-toolbar">
               <ShipmentFilters
@@ -897,6 +915,7 @@ export default function Workspace({
         role={role}
         setUser={setUser}
         setToast={setToast}
+        onLogout={() => setConfirmingLogout(true)}
       />
     );
 
@@ -917,7 +936,7 @@ export default function Workspace({
   const showOwnerDocuments = section === "documents" && role === "owner" && user;
   if (showOwnerDocuments)
     content = <OwnerDocuments user={showOwnerDocuments} onChange={setUser} />;
-  return (
+  const workspace = (
     <div
       className={"workspace" + (collapsed ? " menu-collapsed" : "")}
       data-role={role}
@@ -993,10 +1012,6 @@ export default function Workspace({
               گفت‌وگو با پشتیبانی <ArrowLeft size={15} />
             </Link>
           </div>
-          <button className="logout" onClick={() => setConfirmingLogout(true)}>
-            <LogOut size={18} />
-            <span>خروج از حساب</span>
-          </button>
         </div>
       </aside>
       <div className="workspace-body">
@@ -1022,19 +1037,22 @@ export default function Workspace({
             )}
             <span className="app-heading-copy">
               <small>نقطه بار · {roles[role]}</small>
-              <b>{isNew ? "ثبت درخواست حمل" : title}</b>
+              <b>{title}</b>
             </span>
           </div>
           <div>
-            {user && (
-              <NotificationBell
-                base={base}
-                onReadAll={async () => {
-                  await markAllNotifications();
-                  void load();
-                }}
-              />
-            )}
+            <div className="workspace-header-controls">
+              <ThemeToggle />
+              {user && (
+                <NotificationBell
+                  base={base}
+                  onReadAll={async () => {
+                    await markAllNotifications();
+                    void load();
+                  }}
+                />
+              )}
+            </div>
             <span className="header-divider" />
             <Link
               className="header-user"
@@ -1058,7 +1076,8 @@ export default function Workspace({
           </div>
         </header>
         <main id="main" className="workspace-main">
-          <PWA panel={panelPaths[role] as PanelKey} />
+          {(!detailId || isNew) && <h1 className="sr-only">{title}</h1>}
+          <PWA panel={panelPaths[role] as PanelKey} showInstallation={false} />
           {authError ? (
             <PanelError
               error={authError}
@@ -1092,10 +1111,6 @@ export default function Workspace({
             </PanelBoundary>
           )}
         </main>
-        <footer className="workspace-footer">
-          <span>نقطه بار · هر مسیر، یک تعهد است.</span>
-          <Link href={siteHref("/help#" + role)}>راهنمای پنل</Link>
-        </footer>
       </div>
       {user && (
         <MobileNavigation
@@ -1103,7 +1118,6 @@ export default function Workspace({
           tabs={tabs}
           links={links}
           help={siteHref("/help#" + role)}
-          onLogout={() => setConfirmingLogout(true)}
         />
       )}
       <SupportContact />
@@ -1380,5 +1394,10 @@ export default function Workspace({
         </Modal>
       )}
     </div>
+  );
+  return (
+    <ThemeProvider theme={dark ? darkMaterialTheme : lightMaterialTheme}>
+      {workspace}
+    </ThemeProvider>
   );
 }

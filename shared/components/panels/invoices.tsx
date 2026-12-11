@@ -30,12 +30,6 @@ export default function Finance({
   const [selected, setSelected] = useState<Invoice | null>(null);
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>حسابداری و تسویه محموله‌ها</h1>
-          <p>پرداخت‌های جزئی، مانده حساب و مرجع هر تراکنش ثبت‌شده</p>
-        </div>
-      </div>
       <div className="financial-summary">
         <div>
           <span>مجموع دریافتی ثبت‌شده</span>

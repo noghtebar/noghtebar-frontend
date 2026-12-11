@@ -32,11 +32,7 @@ export default function Addresses() {
   }, [page]);
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>دفترچه نشانی و گیرندگان</h1>
-          <p>نشانی‌های پرتکرار حمل را در حساب خود نگه دارید.</p>
-        </div>
+      <div className="section-actions">
         <button className="btn" onClick={() => setSelected("new")}>
           نشانی جدید
         </button>

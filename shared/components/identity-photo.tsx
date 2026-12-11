@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { previewSource, UploadPreview } from "./upload-preview";
+import { previewSource, SavedAttachment, UploadPreview } from "./upload-preview";
 
 export function IdentityPhoto({
   label,
@@ -31,7 +31,6 @@ export function IdentityPhoto({
   const [pending, setPending] = useState<{ file: File; url: string } | null>(
     null,
   );
-  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const card = useRef<HTMLElement>(null);
@@ -64,7 +63,6 @@ export function IdentityPhoto({
     try {
       await onUpload(pending.file);
       setPending(null);
-      setShow(false);
     } catch (reason) {
       uploadTop.current = null;
       setError((reason as Error).message);
@@ -77,25 +75,7 @@ export function IdentityPhoto({
     <article className="credential identity-photo" ref={card}>
       <h3>{label}</h3>
       <p className="muted">{url ? status || "بارگذاری شد" : "بارگذاری نشده"}</p>
-      {url && (
-        <div className="identity-photo-actions">
-          <button
-            type="button"
-            className="text-link"
-            aria-expanded={show}
-            onClick={() => setShow(!show)}
-          >
-            {show ? "بستن پیش‌نمایش" : "دیدن تصویر"}
-          </button>
-        </div>
-      )}
-      {show && url && (
-        <img
-          className="identity-photo-image"
-          src={url + "?preview=1"}
-          alt={label}
-        />
-      )}
+      {url && <SavedAttachment url={url} name={label} image />}
       {!locked && pending && (
         <UploadPreview
           file={pending.file}
