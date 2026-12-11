@@ -48,20 +48,6 @@ export default function Overview({
               : "settings";
   return (
     <>
-      <div className="welcome">
-        <div>
-          <h1>
-            {user?.first_name ? user.first_name + "، خوش آمدید" : "نمای کلی"}
-            <span className="welcome-dot">.</span>
-          </h1>
-        </div>
-        <div className="today">
-          <span>امروز</span>
-          <b>
-            {formatJalali(new Date(), "dddd jD jMMMM")}
-          </b>
-        </div>
-      </div>
       {role === "driver" && dash.driver && (
         <>
           {dash.driver.rejected_documents.slice(0, 3).map((item) => (

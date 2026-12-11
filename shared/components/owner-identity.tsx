@@ -58,12 +58,6 @@ export function OwnerKycReview() {
   }
   return (
     <section className="card">
-      <div className="page-heading">
-        <div>
-          <h1>احراز هویت صاحب‌بارها</h1>
-          <p>مدرک و سلفی را ببینید و نتیجه را ثبت کنید.</p>
-        </div>
-      </div>
       {error && <p className="error">{error}</p>}
       {rows.length === 0 && <p className="muted">درخواستی ثبت نشده است.</p>}
       {rows.map((row) => (
@@ -264,9 +258,6 @@ export function OwnerDocuments({
 
   return (
     <div className="owner-documents">
-      <div className="page-heading">
-        <h1>پرونده و مدارک من</h1>
-      </div>
       <div className="owner-documents-sections">
         <section
           className="card form-card"

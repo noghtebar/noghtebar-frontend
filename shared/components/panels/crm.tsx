@@ -92,10 +92,7 @@ export default function CRM() {
     );
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>ارتباط با مشتریان</h1>
-        </div>
+      <div className="section-actions">
         <div className="shipment-actions">
           <button className="btn" onClick={() => setModal("lead")}>
             سرنخ جدید

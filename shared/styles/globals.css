@@ -933,6 +933,23 @@ label .required {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
+.shipment-weight {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+}
+.shipment-weight-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  direction: ltr;
+}
+.shipment-weight-controls input {
+  min-width: 0;
+  text-align: center;
+}
 .form-actions {
   margin-top: 26px;
   display: flex;
@@ -1230,17 +1247,6 @@ label .required {
   justify-content: center;
   gap: 12px;
   margin-top: 14px;
-}
-.logout {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  color: #91968a;
-  background: none;
-  padding: 14px 23px;
-  border-top: 1px solid var(--line);
-  width: 100%;
-  font-size: 11px;
 }
 .workspace-body {
   margin-right: 242px;
@@ -1710,20 +1716,26 @@ tbody tr:hover {
   background: #f0f1ec;
   color: #98a08e;
 }
-.workspace-footer {
-  display: flex;
-  justify-content: space-between;
-  border-top: 1px solid #e4e9dd;
-  color: #a0aa94;
-  padding: 15px 40px;
-  font-size: 9px;
-}
 .page-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
   margin-bottom: 27px;
+}
+.section-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.control-refresh {
+  justify-content: space-between;
+}
+.request-form-card > .section-actions {
+  margin-bottom: 0;
 }
 .page-heading h1 {
   font-size: 27px;
@@ -2909,13 +2921,6 @@ dd {
   .table-route + small {
     font-size: 8px;
   }
-  .workspace-footer {
-    padding: 14px 17px;
-    font-size: 8px;
-  }
-  .workspace-footer > span:last-child {
-    display: none;
-  }
   .page-heading {
     align-items: start;
     gap: 13px;
@@ -3271,7 +3276,6 @@ dd {
 .route-summary,
 .table-route + small,
 .shipment-name small,
-.workspace-footer,
 .financial-summary span,
 .pagination,
 .detail-grid dt,
@@ -3380,8 +3384,7 @@ th {
 .timeline small,
 .notice small,
 .ticket-item p,
-.profile-summary p,
-.workspace-footer {
+.profile-summary p {
   font-size: 12px;
 }
 .detail-grid dd {
@@ -4265,13 +4268,11 @@ textarea[name="body"] {
 .workspace.menu-collapsed .sidebar nav a span,
 .workspace.menu-collapsed .sidebar nav a small,
 .workspace.menu-collapsed .sidebar-help,
-.workspace.menu-collapsed .logout span,
 .workspace.menu-collapsed .nav-create span {
   display: none;
 }
 .workspace.menu-collapsed .sidebar nav a,
 .workspace.menu-collapsed .nav-create,
-.workspace.menu-collapsed .logout,
 .workspace.menu-collapsed .sidebar-brand {
   justify-content: center;
   padding-inline: 0;
@@ -5372,9 +5373,6 @@ html[data-theme="dark"]:has(.workspace, .auth-layout) .suggestion-menu {
 .personal-account {
   max-inline-size: 720px;
   margin-inline: auto;
-}
-.personal-account > .page-heading {
-  margin-block-end: 18px;
 }
 .personal-account-card {
   display: grid;

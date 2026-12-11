@@ -73,11 +73,8 @@ export default function ControlRoom() {
     );
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>اتاق کنترل عملیات</h1>
-          <p>به‌روزرسانی هر ۱۵ ثانیه · آخرین دریافت {updated}</p>
-        </div>
+      <div className="section-actions control-refresh">
+        <small className="muted">آخرین دریافت {updated}</small>
         <button className="secondary-btn" onClick={() => void load()}>
           به‌روزرسانی
         </button>

@@ -5,7 +5,6 @@ import { number, roles, vehicles, type User } from "@/lib/api";
 import type { Mutate } from "@/lib/workspace-types";
 import Link from "@/lib/navigation";
 import { ShieldCheck } from "lucide-react";
-import { PageTitle } from "./shared";
 import { useState } from "react";
 export default function Team({
   team,
@@ -33,7 +32,6 @@ export default function Team({
   );
   return (
     <>
-      <PageTitle title="کاربران" />
       <section className="card">
         <div className="list-toolbar">
           <label>
