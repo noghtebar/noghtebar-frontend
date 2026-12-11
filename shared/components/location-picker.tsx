@@ -74,7 +74,7 @@ export default function LocationPicker({
         color: "#087f8c",
       }).addTo(current.map);
     } else current.marker.setLatLng([nextLat, nextLng]);
-    current.map.setView([nextLat, nextLng], 15);
+    current.map.setView([nextLat, nextLng], 15, { animate: false });
     const address = await reverseGeocode(nextLat, nextLng).catch(() => null);
     if (address && selectionVersion.current === version)
       onPickRef.current(nextLat, nextLng, address);
@@ -87,7 +87,9 @@ export default function LocationPicker({
       const { lat, lng, center } = positionRef.current;
       const start: [number, number] =
         lat && lng ? [Number(lat), Number(lng)] : center ? [center.lat, center.lng] : [35.6997, 51.338];
-      const map = L.map(holder.current).setView(start, lat ? 15 : center ? 12 : 11);
+      const map = L.map(holder.current, { zoomAnimation: false }).setView(
+        start, lat ? 15 : center ? 12 : 11,
+      );
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap",
       }).addTo(map);
@@ -116,7 +118,8 @@ export default function LocationPicker({
     selectionVersion.current++;
     current.marker?.remove();
     current.marker = null;
-    if (centerLat != null && centerLng != null) current.map.setView([centerLat, centerLng], 12);
+    if (centerLat != null && centerLng != null)
+      current.map.setView([centerLat, centerLng], 12, { animate: false });
   }, [centerLat, centerLng, lat, lng]);
 
   useEffect(() => {

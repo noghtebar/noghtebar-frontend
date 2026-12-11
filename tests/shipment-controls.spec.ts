@@ -52,6 +52,8 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
 test("owner selects route cities with keyboard and validates the pin and origin address", async ({
   page,
 }) => {
+  const browserErrors: string[] = [];
+  page.on("pageerror", (error) => browserErrors.push(error.message));
   await mockPanel(page, "owner");
   await page.setViewportSize({ width: 360, height: 800 });
   await page.addInitScript(() =>
@@ -121,6 +123,7 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await expect(page.getByText("گیرنده همان حساب شماست", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" }).click();
   await expect(page.getByLabel(/نام و نام خانوادگی گیرنده/)).toBeEditable();
+  expect(browserErrors).toEqual([]);
 });
 
 test("mobile shipment drawer applies and removes filters from the API and CSV", async ({
