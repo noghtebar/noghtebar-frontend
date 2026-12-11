@@ -55,6 +55,9 @@ export function usePortalSocket(userId?: number) {
 
     function connect() {
       const url = new URL("/ws/v1/events/", window.location.href);
+      if (process.env.NEXT_PUBLIC_ALAMUT_MULTI_APP === "0") {
+        url.searchParams.set("panel", window.location.pathname.split("/")[1]);
+      }
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       socket = new WebSocket(url);
       socket.onmessage = ({ data }) => {

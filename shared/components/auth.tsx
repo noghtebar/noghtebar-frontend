@@ -13,7 +13,7 @@ import { siteHref } from "@/lib/deployment-links";
 import { ArrowLeft } from "lucide-react";
 import Link from "@/lib/navigation";
 import { useRouter, useSearchParams } from "@/lib/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Brand } from "./ui";
 import SupportContact from "./support-contact";
 import { usePanelTheme } from "./theme-toggle";
@@ -33,11 +33,9 @@ const demoPhones: Partial<Record<Role, string>> = {
 export default function Auth({
   fixedRole,
   onSignedIn,
-  entryTools,
 }: {
   fixedRole?: Role;
   onSignedIn?: (user: User) => void;
-  entryTools?: ReactNode;
 }) {
   usePanelTheme();
   const params = useSearchParams(),
@@ -172,7 +170,6 @@ export default function Auth({
       className={"auth-layout" + (fixedRole ? " role-auth" : "")}
       data-role={role}
     >
-      {entryTools && <div className="app-entry-tools">{entryTools}</div>}
       <div className="auth-form-side">
         <div className="auth-top">
           <Brand />
