@@ -11,6 +11,7 @@ import {
   number,
   panelPaths,
   roles,
+  shipmentVehicleLabel,
   vehicles,
   type Page,
   type Role,
@@ -605,7 +606,7 @@ export default function Workspace({
                     <span>{s.destination}</span>
                   </div>
                   <small className="muted">
-                    {vehicles[s.vehicle_type]} · {number(s.weight)} تن
+                    {shipmentVehicleLabel(s)} · {number(s.weight)} تن
                     <small className="muted">
                       {" "}
                       ({number(Math.round(Number(s.weight) * 1000))} کیلوگرم)
@@ -740,6 +741,7 @@ export default function Workspace({
               </div>
             ) : user ? (
               <OwnerShipmentWizard
+                user={user}
                 onBlocked={(message) => {
                   setUser(
                     (current) =>

@@ -1,35 +1,34 @@
 "use client";
-import Autocomplete from "@mui/material/Autocomplete";
-import TextField from "@mui/material/TextField";
-import SuggestedInput from "./suggested-input";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import cargoTypes from "../data/cargo-types.json";
-import cities from "../data/iran-cities.json";
-import LocationPicker from "./location-picker";
+import dimensions from "../data/vehicle-dimensions.json";
+import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones } from "./owner-shipment-place";
+import ShipmentSearchSelect from "./shipment-search-select";
 import PersianDate from "./persian-date";
 import {
   api,
   ApiError,
   handlingMethods,
   pickupWindows,
-  trailerTypes,
-  vehicles,
   type Shipment,
+  type User,
 } from "@/lib/api";
-import { nationalIdOk } from "@/lib/national-id";
+import { TRACTOR_TYPES, TRAILER_TYPES } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
-import { ArrowLeft, ArrowRight, Mic } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, Mic, Minus, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
 
 const windows = Object.keys(pickupWindows);
-const tehranZones = [
-  "مرکز، شمال و بافت متراکم",
-  "غرب و شمال غرب",
-  "غرب مرکزی و جنوب غرب صنعتی",
-  "شرق و شمال شرق",
-  "جنوب و جنوب شرق",
-];
+const otherCargo = { id: "سایر", name: "سایر" };
+const cargoOptions = [...new Set(cargoTypes)].filter((name) => name !== "سایر")
+  .map((name) => ({ id: name, name })).concat(otherCargo);
+const dimensionFields = { length_m: "طول", width_m: "عرض", height_m: "ارتفاع" } as const;
+const tractorWeights = { khavar: 5, single_truck: 10, tandem_truck: 15, trailer: 27 };
+type Tractor = keyof typeof TRAILER_TYPES;
+type Capacity = { lengthCm: number | null; widthCm: number | null; heightCm: number | null };
+const vehicleDimensions: Record<Tractor, { trailers: Record<string, Capacity> }> = dimensions.tractors;
+const specialTrailers = new Set(["lowboy", "container", "blade_container", "bogie", "dump"]);
 const steps = [
   "کالا",
   "مبدأ",
@@ -45,18 +44,20 @@ type Draft = {
   title: string;
   cargo_type: string;
   cargo_note: string;
-  packaging: string;
-  package_count: string;
   weight: string;
   length_m: string;
   width_m: string;
   height_m: string;
   origin: string;
+  origin_city_id: number | null;
+  origin_province: string;
   origin_zone: string;
   origin_address: string;
   origin_lat: string;
   origin_lng: string;
   destination: string;
+  destination_city_id: number | null;
+  destination_province: string;
   destination_zone: string;
   destination_address: string;
   destination_lat: string;
@@ -65,13 +66,14 @@ type Draft = {
   recipient_phone: string;
   recipient_national_id: string;
   recipient_postal_code: string;
+  recipient_choice: "" | "yes" | "no";
   pickup_date: string;
   urgency: string;
   pickup_windows: string[];
   loading_method: string;
   unloading_method: string;
-  vehicle_type: string;
-  trailer_type: string;
+  tractor_type: Tractor | "";
+  trailer_variants: string[];
   price: string;
   cargo_value_rial: string;
   insurance_requested: boolean;
@@ -82,18 +84,20 @@ const emptyDraft = (): Draft => ({
   title: "",
   cargo_type: "",
   cargo_note: "",
-  packaging: "",
-  package_count: "",
   weight: "",
   length_m: "",
   width_m: "",
   height_m: "",
   origin: "",
+  origin_city_id: null,
+  origin_province: "",
   origin_zone: "",
   origin_address: "",
   origin_lat: "",
   origin_lng: "",
   destination: "",
+  destination_city_id: null,
+  destination_province: "",
   destination_zone: "",
   destination_address: "",
   destination_lat: "",
@@ -102,44 +106,72 @@ const emptyDraft = (): Draft => ({
   recipient_phone: "",
   recipient_national_id: "",
   recipient_postal_code: "",
+  recipient_choice: "",
   pickup_date: "",
   urgency: "",
   pickup_windows: [],
   loading_method: "",
   unloading_method: "",
-  vehicle_type: "",
-  trailer_type: "",
+  tractor_type: "",
+  trailer_variants: [],
   price: "",
   cargo_value_rial: "",
   insurance_requested: false,
   requires_inspector: false,
   notes: "",
 });
-const cityRows = cities as { name: string; province: string }[];
+const weightEntry = /^\d{0,6}(?:\.\d?)?$/;
+const maxWeightTenths = 400;
 
-function suggestVehicle(weight: number, trailer: string) {
-  if (trailer.includes("یخچال")) return "refrigerated";
-  if (weight <= 2) return "pickup";
-  if (weight <= 15) return "truck";
-  return "trailer";
+function restoreWeight(value?: string) {
+  const weight = toAsciiDecimal(String(value ?? "").trim());
+  if (weightEntry.test(weight)) return weight;
+  if (!/^\d{1,6}\.\d{2,}$/.test(weight)) return "";
+  const amount = Number(weight);
+  const tenths = Math.max(amount > 0 ? 1 : 0, Math.round(amount * 10));
+  return String(tenths / 10);
+}
+
+function validPostalCode(value: string) {
+  return !value || (/^\d{10}$/.test(value) && !/[02]/.test(value.slice(0, 5))
+    && value[4] !== "5" && !/^(\d)\1{3}/.test(value));
+}
+
+function fits(draft: Draft, capacity: Capacity) {
+  return (capacity.lengthCm === null || Math.round(Number(draft.length_m) * 100) <= capacity.lengthCm)
+    && (capacity.widthCm === null || Math.round(Number(draft.width_m) * 100) <= capacity.widthCm)
+    && (capacity.heightCm === null || Math.round(Number(draft.height_m) * 100) <= capacity.heightCm);
+}
+
+function tractorFits(draft: Draft, tractor: Tractor) {
+  const standard = Object.entries(vehicleDimensions[tractor].trailers)
+    .filter(([kind]) => !specialTrailers.has(kind)).map(([, capacity]) => capacity);
+  return Number(draft.weight) <= tractorWeights[tractor] && fits(draft, {
+    lengthCm: Math.max(...standard.map((capacity) => capacity.lengthCm ?? 0)),
+    widthCm: Math.max(...standard.map((capacity) => capacity.widthCm ?? 0)),
+    heightCm: Math.max(...standard.map((capacity) => capacity.heightCm ?? 0)),
+  });
 }
 function fromShipment(shipment: Shipment): Draft {
   const draft = emptyDraft();
   draft.title = shipment.title;
-  draft.cargo_type = shipment.cargo_type || "";
-  draft.cargo_note = shipment.cargo_note || "";
-  draft.packaging = shipment.packaging || "";
-  draft.package_count = shipment.package_count ? String(shipment.package_count) : "";
-  draft.weight = String(shipment.weight || "");
+  const knownCargo = cargoOptions.some((item) => item.id === shipment.cargo_type);
+  draft.cargo_type = knownCargo ? shipment.cargo_type : shipment.cargo_type ? "سایر" : "";
+  draft.cargo_note = knownCargo ? shipment.cargo_note || "" : shipment.cargo_type || "";
+  draft.weight = restoreWeight(shipment.weight);
   draft.length_m = shipment.length_m || "";
   draft.width_m = shipment.width_m || "";
   draft.height_m = shipment.height_m || "";
   draft.origin = shipment.origin;
+  draft.origin_city_id = shipment.origin_city_id || null;
+  draft.origin_province = shipment.origin_province || findCity(shipment.origin)?.province || "";
   draft.origin_zone = shipment.origin_zone || "";
   draft.origin_address = shipment.origin_address || "";
   draft.origin_lat = shipment.origin_lat || "";
   draft.origin_lng = shipment.origin_lng || "";
   draft.destination = shipment.destination;
+  draft.destination_city_id = shipment.destination_city_id || null;
+  draft.destination_province = shipment.destination_province || findCity(shipment.destination)?.province || "";
   draft.destination_zone = shipment.destination_zone || "";
   draft.destination_address = shipment.destination_address || "";
   draft.destination_lat = shipment.destination_lat || "";
@@ -148,6 +180,7 @@ function fromShipment(shipment: Shipment): Draft {
   draft.recipient_phone = shipment.recipient_phone;
   draft.recipient_national_id = shipment.recipient_national_id || "";
   draft.recipient_postal_code = shipment.recipient_postal_code || "";
+  draft.recipient_choice = "no";
   draft.pickup_date = shipment.pickup_date;
   draft.urgency = shipment.urgency || "";
   draft.pickup_windows = (shipment.pickup_window || "")
@@ -155,8 +188,10 @@ function fromShipment(shipment: Shipment): Draft {
     .filter((item) => windows.includes(item));
   draft.loading_method = shipment.loading_method || "";
   draft.unloading_method = shipment.unloading_method || "";
-  draft.vehicle_type = shipment.vehicle_type;
-  draft.trailer_type = shipment.trailer_type || "";
+  if (shipment.tractor_type && Object.hasOwn(TRAILER_TYPES, shipment.tractor_type)) {
+    draft.tractor_type = shipment.tractor_type as Tractor;
+    draft.trailer_variants = shipment.trailer_variants || [];
+  }
   draft.price = String(shipment.price || "");
   draft.cargo_value_rial = String((shipment.cargo_value || 0) * 10);
   draft.insurance_requested = Boolean(shipment.insurance_requested);
@@ -166,9 +201,11 @@ function fromShipment(shipment: Shipment): Draft {
 }
 
 export default function OwnerShipmentWizard({
+  user,
   onDone,
   onBlocked,
 }: {
+  user: User;
   onDone: (shipment: Shipment) => void;
   onBlocked: (message: string) => void;
 }) {
@@ -181,20 +218,21 @@ export default function OwnerShipmentWizard({
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<File[]>([]);
   const [created, setCreated] = useState<Shipment | null>(null);
-  const weight = Number(toAsciiDecimal(draft.weight).replace(/[^\d.]/g, "")) || 0;
-  const suggested = suggestVehicle(weight, draft.trailer_type);
-  const cargoMatches = useMemo(
-    () =>
-      draft.cargo_type.trim().length < 1
-        ? []
-        : (cargoTypes as string[])
-            .filter(
-              (name) =>
-                name !== "سایر" && name.includes(draft.cargo_type.trim()),
-            )
-            .slice(0, 8),
-    [draft.cargo_type],
-  );
+  const weight = Number(draft.weight) || 0;
+  const trailerOptions = draft.tractor_type ? TRAILER_TYPES[draft.tractor_type] : [];
+  const selectedCargo = cargoOptions.find((option) => option.id === draft.cargo_type) || null;
+  const recipientPhone = toAsciiDigits(draft.recipient_phone);
+  const recipientNationalId = toAsciiDigits(draft.recipient_national_id);
+  const recipientPostalCode = toAsciiDigits(draft.recipient_postal_code);
+  const badRecipientPhone = Boolean(recipientPhone && !/^09\d{9}$/.test(recipientPhone));
+  const badRecipientNationalId = Boolean(recipientNationalId && !/^\d{10}$/.test(recipientNationalId));
+  const badRecipientPostalCode = !validPostalCode(recipientPostalCode);
+  const dimensionProblems = Object.entries(dimensionFields).map(([field, label]) => {
+    const raw = draft[field as keyof typeof dimensionFields];
+    return raw && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || +raw < 0.01 || +raw > 20)
+      ? label + " باید بین ۰٫۰۱ و ۲۰ متر باشد و حداکثر دو رقم اعشار داشته باشد."
+      : "";
+  });
 
   useEffect(() => {
     let alive = true;
@@ -211,7 +249,17 @@ export default function OwnerShipmentWizard({
         if (saved) {
           try {
             const parsed = JSON.parse(saved) as Partial<Draft>;
-            if (alive) setDraft({ ...emptyDraft(), ...parsed });
+            if (alive) {
+              const restored = { ...emptyDraft(), ...parsed, weight: restoreWeight(parsed.weight) };
+              restored.origin_province ||= findCity(restored.origin)?.province || "";
+              restored.destination_province ||= findCity(restored.destination)?.province || "";
+              if (!restored.recipient_choice && restored.recipient_name) restored.recipient_choice = "no";
+              if (restored.cargo_type && !cargoOptions.some((item) => item.id === restored.cargo_type)) {
+                restored.cargo_note = restored.cargo_type;
+                restored.cargo_type = "سایر";
+              }
+              setDraft(restored);
+            }
           } catch {
             localStorage.removeItem("owner-shipment-draft");
           }
@@ -232,21 +280,52 @@ export default function OwnerShipmentWizard({
   function patch(partial: Partial<Draft>) {
     setDraft((current) => ({ ...current, ...partial }));
   }
+  function changeWeight(value: string) {
+    const weight = toAsciiDecimal(value.trim());
+    if (weightEntry.test(weight)) patch({ weight });
+  }
+  function stepWeight(direction: -1 | 1) {
+    const tenths = Math.round(weight * 10) + direction;
+    if (tenths < 1 || (tenths > maxWeightTenths && direction > 0)) return;
+    patch({ weight: (tenths / 10).toFixed(1) });
+  }
+  function chooseRecipient(choice: "yes" | "no") {
+    if (choice === draft.recipient_choice) return;
+    const self = choice === "yes";
+    patch({
+      recipient_choice: choice,
+      recipient_name: self ? user.name || user.phone : "",
+      recipient_phone: self ? user.phone : "",
+      recipient_national_id: self ? user.national_id || "" : "",
+      recipient_postal_code: self ? user.postal_code || "" : "",
+    });
+  }
+  function placeFor(side: "origin" | "destination") {
+    return {
+      city: draft[side], cityId: draft[`${side}_city_id`], province: draft[`${side}_province`],
+      zone: draft[`${side}_zone`],
+      address: draft[`${side}_address`], lat: draft[`${side}_lat`], lng: draft[`${side}_lng`],
+    };
+  }
   function placeProblem(side: "origin" | "destination") {
     const label = side === "origin" ? "مبدأ" : "مقصد";
-    if (!draft[side].trim())
+    const { city, cityId, province, zone, address, lat, lng } = placeFor(side);
+    const selected = findCity(city, province, cityId);
+    if (!selected)
       return {
         field: "city",
         message: "شهر " + label + " را از فهرست انتخاب کنید.",
       };
-    if (!draft[`${side}_lat`] || !draft[`${side}_lng`])
+    if (city === "تهران" && !tehranZones.includes(zone))
+      return { field: "zone", message: "محدوده تهران را انتخاب کنید." };
+    if (side === "origin" && (!lat || !lng))
       return {
         field: "map",
         message: "نقطهٔ " + label + " را روی نقشه ثبت کنید.",
       };
-    if (draft[side] === "تهران" && !draft[`${side}_zone`])
-      return { field: "zone", message: "محدوده تهران را انتخاب کنید." };
-    if (side === "origin" && !draft.origin_address.trim())
+    if (lat && lng && !pinWithinCity(Number(lat), Number(lng), selected))
+      return { field: "map", message: `این نقطه داخل «${city}» نیست.` };
+    if (side === "origin" && address.trim().length < 5)
       return {
         field: "address",
         message: "نشانی دقیق بارگیری را بنویسید یا از نقشه پر کنید.",
@@ -254,33 +333,31 @@ export default function OwnerShipmentWizard({
   }
   function problem(index: number) {
     if (index === 0) {
-      if (!draft.title.trim() || !draft.cargo_type.trim())
-        return "عنوان و نوع کالا را بنویسید.";
-      if (draft.cargo_type.trim() === "سایر" && !draft.cargo_note.trim())
-        return "برای کالای سایر، توضیح نوع کالا لازم است.";
+      if (!draft.title.trim() || !selectedCargo)
+        return "عنوان را بنویسید و نوع کالا را از فهرست انتخاب کنید.";
+      if (draft.cargo_type === "سایر" && (draft.cargo_note.trim().length < 2 || draft.cargo_note.trim().length > 150))
+        return "برای کالای سایر، توضیح ۲ تا ۱۵۰ نویسه‌ای وارد کنید.";
       if (!(weight > 0)) return "وزن را به تن وارد کنید.";
+      if (weight > 40) return "وزن بار حداکثر ۴۰ تن است.";
+      return dimensionProblems.find(Boolean) || "";
     }
     if (index === 1 || index === 2)
       return (
         placeProblem(index === 1 ? "origin" : "destination")?.message || ""
       );
     if (index === 3) {
-      if (!draft.recipient_name.trim() || !/^09\d{9}$/.test(toAsciiDigits(draft.recipient_phone)))
+      if (!draft.recipient_choice) return "مشخص کنید گیرندهٔ بار چه کسی است.";
+      if (draft.recipient_name.trim().length < 2 || !recipientPhone || badRecipientPhone)
         return "نام و موبایل گیرنده را کامل کنید.";
-      if (
-        draft.recipient_national_id &&
-        !nationalIdOk(draft.recipient_national_id)
-      )
-        return "کد ملی گیرنده معتبر نیست.";
-      if (
-        draft.recipient_postal_code &&
-        !/^\d{10}$/.test(toAsciiDigits(draft.recipient_postal_code))
-      )
-        return "کد پستی گیرنده باید ۱۰ رقم باشد.";
+      if (badRecipientNationalId)
+        return "کد ملی گیرنده باید دقیقاً ۱۰ رقم باشد.";
+      if (draft.recipient_choice === "no" && badRecipientPostalCode)
+        return "کد پستی گیرنده معتبر نیست.";
     }
     if (index === 4 && !draft.pickup_date)
       return "تاریخ بارگیری را انتخاب کنید.";
-    if (index === 5 && !draft.vehicle_type) return "نوع خودرو را انتخاب کنید.";
+    if (index === 5 && (!draft.tractor_type || !draft.trailer_variants.length))
+      return "نوع کشنده و حداقل یک نوع گاری را انتخاب کنید.";
     if (index === 6) {
       const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/\D/g, ""));
       const fare = Number(toAsciiDigits(draft.price).replace(/\D/g, ""));
@@ -290,10 +367,13 @@ export default function OwnerShipmentWizard({
     return "";
   }
   function go(next: number) {
-    const message = problem(step);
-    if (next > step && message) {
-      setError(message);
-      return;
+    for (let index = step; index < next; index += 1) {
+      const message = problem(index);
+      if (message) {
+        setStep(index);
+        setError(message);
+        return;
+      }
     }
     setError("");
     setStep(next);
@@ -314,15 +394,17 @@ export default function OwnerShipmentWizard({
       const shipment = await api<Shipment>("shipments/", "POST", {
         title: draft.title.trim(),
         cargo_type: draft.cargo_type.trim(),
-        cargo_note: draft.cargo_note.trim(),
-        packaging: draft.packaging.trim(),
-        package_count: draft.package_count ? Number(toAsciiDigits(draft.package_count)) : null,
-        weight: toAsciiDecimal(draft.weight),
-        length_m: draft.length_m || null,
-        width_m: draft.width_m || null,
-        height_m: draft.height_m || null,
+        cargo_note: draft.cargo_type === "سایر" ? draft.cargo_note.trim() : "",
+        weight: String(weight),
+        length_m: draft.length_m ? Number(draft.length_m) : null,
+        width_m: draft.width_m ? Number(draft.width_m) : null,
+        height_m: draft.height_m ? Number(draft.height_m) : null,
         origin: draft.origin.trim(),
         destination: draft.destination.trim(),
+        origin_province: draft.origin_province,
+        destination_province: draft.destination_province,
+        origin_city_id: draft.origin_city_id || findCity(draft.origin, draft.origin_province)?.id,
+        destination_city_id: draft.destination_city_id || findCity(draft.destination, draft.destination_province)?.id,
         origin_address: draft.origin_address.trim(),
         destination_address: draft.destination_address.trim(),
         origin_zone: draft.origin_zone,
@@ -332,16 +414,18 @@ export default function OwnerShipmentWizard({
         destination_lat: draft.destination_lat,
         destination_lng: draft.destination_lng,
         recipient_name: draft.recipient_name.trim(),
-        recipient_phone: toAsciiDigits(draft.recipient_phone),
-        recipient_national_id: toAsciiDigits(draft.recipient_national_id),
-        recipient_postal_code: toAsciiDigits(draft.recipient_postal_code),
+        recipient_phone: recipientPhone,
+        recipient_national_id: recipientNationalId,
+        recipient_postal_code: recipientPostalCode,
+        recipient_is_self: draft.recipient_choice === "yes",
         pickup_date: draft.pickup_date,
         urgency: draft.urgency,
         pickup_window: draft.pickup_windows.join(","),
         loading_method: draft.loading_method,
         unloading_method: draft.unloading_method,
-        vehicle_type: draft.vehicle_type,
-        trailer_type: draft.trailer_type,
+        vehicle_type: draft.tractor_type === "trailer" ? "trailer" : "truck",
+        tractor_type: draft.tractor_type,
+        trailer_variants: draft.trailer_variants,
         price: Number(toAsciiDigits(draft.price).replace(/\D/g, "")),
         cargo_value: Math.floor(rial / 10),
         insurance_requested: draft.insurance_requested,
@@ -356,6 +440,9 @@ export default function OwnerShipmentWizard({
       localStorage.removeItem("owner-shipment-draft");
       setCreated(shipment);
     } catch (reason) {
+      if (reason instanceof ApiError && reason.code === "owner_documents_required") {
+        onBlocked(reason.message);
+      }
       setError((reason as Error).message);
     } finally {
       setBusy(false);
@@ -400,53 +487,48 @@ export default function OwnerShipmentWizard({
               onValueChange={(inputValue) => patch({ title: inputValue })}
             />
           </label>
-          <SuggestedInput
-            className="full"
-            label="نوع کالا"
-            required
-            value={draft.cargo_type}
-            maxLength={80}
-            options={[...cargoMatches, "سایر"]}
-            onValueChange={(inputValue) => patch({ cargo_type: inputValue })}
-          />
-          {draft.cargo_type.trim() === "سایر" && (
+          <div className="full">
+            <ShipmentSearchSelect options={cargoOptions} value={selectedCargo}
+              onChange={(option) => patch({ cargo_type: option?.id || "" })}
+              label="نوع کالا" placeholder="جستجو یا انتخاب نوع کالا"
+              emptyMessage="نوع کالایی با این مشخصات یافت نشد" sticky={otherCargo} />
+          </div>
+          {draft.cargo_type === "سایر" && (
             <label className="full">
               توضیح نوع کالا *
               <LocalizedInput
                 value={draft.cargo_note}
-                maxLength={200}
+                maxLength={150}
+                placeholder="نوع کالا را توضیح دهید"
                 onValueChange={(inputValue) => patch({ cargo_note: inputValue })}
               />
             </label>
           )}
-          <label>
-            بسته‌بندی
-            <LocalizedInput
-              value={draft.packaging}
-              maxLength={80}
-              onValueChange={(inputValue) => patch({ packaging: inputValue })}
-            />
-          </label>
-          <label>
-            تعداد بسته
-            <LocalizedInput
-              inputMode="numeric"
-              value={draft.package_count}
-              onValueChange={(inputValue) => patch({ package_count: inputValue })}
-            />
-          </label>
-          <label>
-            وزن (تن) *
-            <LocalizedInput
-              inputMode="decimal"
-              value={draft.weight}
-              onValueChange={(inputValue) => patch({ weight: inputValue })}
-            />
-          </label>
-          <p className="muted">
-            {weight
-              ? Math.round(weight * 1000).toLocaleString("fa-IR") + " کیلوگرم"
-              : "وزن هم به تن ذخیره می‌شود و هم به کیلوگرم نمایش داده می‌شود."}
+          <div className="shipment-weight">
+            <label htmlFor="shipment-weight">وزن (تن) *</label>
+            <div className="shipment-weight-controls">
+              <button type="button" className="icon-btn" aria-label="کاهش وزن به اندازه یک‌دهم تن"
+                disabled={weight <= 0.1} onClick={() => stepWeight(-1)}>
+                <Minus size={18} aria-hidden="true" />
+              </button>
+              <LocalizedInput
+                id="shipment-weight"
+                inputMode="decimal"
+                value={draft.weight}
+                onValueChange={changeWeight}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  stepWeight(event.key === "ArrowUp" ? 1 : -1);
+                }}
+              />
+              <button type="button" className="icon-btn" aria-label="افزایش وزن به اندازه یک‌دهم تن"
+                disabled={weight >= maxWeightTenths / 10} onClick={() => stepWeight(1)}>
+                <Plus size={18} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <div className="shipment-weight-voice">
             <button
               type="button"
               className="text-link"
@@ -469,8 +551,8 @@ export default function OwnerShipmentWizard({
                 recognition.lang = "fa-IR";
                 recognition.onresult = (event) => {
                   const heard = event.results[0][0].transcript;
-                  const found = heard.match(/[0-9۰-۹.]+/);
-                  if (found) patch({ weight: toAsciiDigits(found[0]) });
+                  const found = toAsciiDecimal(heard).match(/\d+(?:\.\d+)?/);
+                  if (found) patch({ weight: restoreWeight(found[0]) });
                   else setError("وزنی در جمله شنیده نشد: " + heard);
                 };
                 recognition.start();
@@ -478,97 +560,116 @@ export default function OwnerShipmentWizard({
             >
               <Mic size={14} /> گفتن وزن
             </button>
-          </p>
-          {(["length_m", "width_m", "height_m"] as const).map((key) => (
-            <label key={key}>
-              {key === "length_m" ? "طول" : key === "width_m" ? "عرض" : "ارتفاع"}{" "}
-              (متر)
-              <LocalizedInput
-                inputMode="decimal"
-                value={draft[key]}
-                onValueChange={(inputValue) => patch({ [key]: inputValue })}
-              />
-            </label>
-          ))}
+          </div>
+          <fieldset className="shipment-dimensions full">
+            <legend>ابعاد بار (اختیاری)</legend>
+            {(Object.keys(dimensionFields) as (keyof typeof dimensionFields)[]).map((key, index) => (
+              <label key={key}>
+                {dimensionFields[key]} (متر)
+                <LocalizedInput
+                  inputMode="decimal"
+                  value={draft[key]}
+                  maxLength={12}
+                  aria-invalid={Boolean(dimensionProblems[index])}
+                  aria-describedby={dimensionProblems[index] ? "cargo-dimension-" + key : undefined}
+                  onValueChange={(inputValue) => patch({ [key]: toAsciiDecimal(inputValue).trim() })}
+                />
+                {dimensionProblems[index] && (
+                  <small id={"cargo-dimension-" + key} className="error">{dimensionProblems[index]}</small>
+                )}
+              </label>
+            ))}
+          </fieldset>
         </div>
       )}
-      {step === 1 && (
-        <PlaceFields
-          issue={error ? placeProblem("origin") : undefined}
-          label="مبدأ"
-          city={draft.origin}
-          zone={draft.origin_zone}
-          address={draft.origin_address}
-          lat={draft.origin_lat}
-          lng={draft.origin_lng}
-          addressRequired
-          onChange={(place) =>
-            patch({
-              origin: place.city,
-              origin_zone: place.zone,
-              origin_address: place.address,
-              origin_lat: place.lat,
-              origin_lng: place.lng,
-            })
-          }
-        />
-      )}
-      {step === 2 && (
-        <PlaceFields
-          issue={error ? placeProblem("destination") : undefined}
-          label="مقصد"
-          city={draft.destination}
-          zone={draft.destination_zone}
-          address={draft.destination_address}
-          lat={draft.destination_lat}
-          lng={draft.destination_lng}
-          onChange={(place) =>
-            patch({
-              destination: place.city,
-              destination_zone: place.zone,
-              destination_address: place.address,
-              destination_lat: place.lat,
-              destination_lng: place.lng,
-            })
-          }
-        />
-      )}
+      {([["origin", "مبدأ"], ["destination", "مقصد"]] as const).map(([side, label], index) => {
+        if (step !== index + 1) return null;
+        return (
+          <OwnerShipmentPlace key={side}
+            issue={error ? placeProblem(side) : undefined}
+            label={label}
+            place={placeFor(side)}
+            addressRequired={side === "origin"}
+            onChange={(changes) => {
+              const place = { ...placeFor(side), ...changes };
+              patch({
+                [side]: place.city,
+                [`${side}_city_id`]: place.cityId,
+                [`${side}_province`]: place.province,
+                [`${side}_zone`]: place.zone,
+                [`${side}_address`]: place.address,
+                [`${side}_lat`]: place.lat,
+                [`${side}_lng`]: place.lng,
+              });
+            }}
+          />
+        );
+      })}
       {step === 3 && (
         <div className="form-grid">
-          <label>
-            نام گیرنده *
-            <LocalizedInput
-              value={draft.recipient_name}
-              maxLength={100}
-              onValueChange={(inputValue) => patch({ recipient_name: inputValue })}
-            />
-          </label>
-          <label>
-            موبایل گیرنده *
-            <LocalizedInput
-              dir="ltr"
-              value={draft.recipient_phone}
-              onValueChange={(inputValue) => patch({ recipient_phone: inputValue })}
-            />
-          </label>
-          <label>
-            کد ملی گیرنده
-            <LocalizedInput
-              dir="ltr"
-              maxLength={10}
-              value={draft.recipient_national_id}
-              onValueChange={(inputValue) => patch({ recipient_national_id: inputValue })}
-            />
-          </label>
-          <label>
-            کد پستی گیرنده
-            <LocalizedInput
-              dir="ltr"
-              maxLength={10}
-              value={draft.recipient_postal_code}
-              onValueChange={(inputValue) => patch({ recipient_postal_code: inputValue })}
-            />
-          </label>
+          <div className="full">
+            <h2>گیرندهٔ بار</h2>
+            <p className="muted">این بار برای خودتان است؟</p>
+          </div>
+          <div className="shipment-choices full">
+            <button type="button" className="secondary-btn" aria-pressed={draft.recipient_choice === "yes"}
+              onClick={() => chooseRecipient("yes")}>بله، بار برای خودم است</button>
+            <button type="button" className="secondary-btn" aria-pressed={draft.recipient_choice === "no"}
+              onClick={() => chooseRecipient("no")}>خیر، بار برای شخص دیگری است</button>
+          </div>
+          {draft.recipient_choice === "yes" && (
+            <p className="info-note full">گیرنده همان حساب شماست ({draft.recipient_name}، <bdi>{draft.recipient_phone}</bdi>).</p>
+          )}
+          {draft.recipient_choice === "no" && (
+            <div className="shipment-recipient-fields full">
+              <label>
+                نام و نام خانوادگی گیرنده *
+                <LocalizedInput
+                  value={draft.recipient_name}
+                  maxLength={100}
+                  placeholder="علی رضایی"
+                  onValueChange={(inputValue) => patch({ recipient_name: inputValue })}
+                />
+              </label>
+              <label>
+                شماره تماس گیرنده *
+                <LocalizedInput
+                  dir="ltr"
+                  inputMode="numeric"
+                  maxLength={11}
+                  placeholder="۰۹۱۲۳۴۵۶۷۸۹"
+                  value={draft.recipient_phone}
+                  aria-invalid={badRecipientPhone}
+                  onValueChange={(inputValue) => patch({ recipient_phone: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                />
+                {badRecipientPhone && <small className="error">شماره موبایل معتبر نیست.</small>}
+              </label>
+              <label>
+                کد ملی گیرنده (اختیاری)
+                <LocalizedInput
+                  dir="ltr"
+                  maxLength={10}
+                  inputMode="numeric"
+                  value={draft.recipient_national_id}
+                  aria-invalid={badRecipientNationalId}
+                  onValueChange={(inputValue) => patch({ recipient_national_id: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                />
+                {badRecipientNationalId && <small className="error">کد ملی گیرنده باید دقیقاً ۱۰ رقم باشد.</small>}
+              </label>
+              <label>
+                کد پستی گیرنده (اختیاری)
+                <LocalizedInput
+                  dir="ltr"
+                  maxLength={10}
+                  inputMode="numeric"
+                  aria-invalid={badRecipientPostalCode}
+                  value={draft.recipient_postal_code}
+                  onValueChange={(inputValue) => patch({ recipient_postal_code: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                />
+                {badRecipientPostalCode && <small className="error">کد پستی گیرنده معتبر نیست.</small>}
+              </label>
+            </div>
+          )}
         </div>
       )}
       {step === 4 && (
@@ -645,46 +746,44 @@ export default function OwnerShipmentWizard({
       )}
       {step === 5 && (
         <div className="form-grid">
-          <p className="info-note full">
-            دسته‌های قدیمی خاور، تک و جفت در این سامانه کامیون هستند و بار سنگین
-            تریلی است. پیشنهاد بر اساس وزن: {vehicles[suggested]}. اگر بار سرد
-            است، نوع گاری یخچال‌دار را انتخاب کنید.
-          </p>
-          <label>
-            نوع خودرو *
-            <select
-              value={draft.vehicle_type}
-              onChange={(event) => patch({ vehicle_type: event.target.value })}
-            >
-              <option value="">انتخاب کنید</option>
-              {Object.entries(vehicles).map(([value, label]) => (
-                <option key={value} value={value}>
+          <fieldset className="shipment-choices full">
+            <legend>نوع کشنده *</legend>
+            {TRACTOR_TYPES.map(({ value, label }) => {
+              const tractor = value as Tractor;
+              const recommended = tractorFits(draft, tractor);
+              return (
+                <button key={tractor} type="button" className="secondary-btn"
+                  aria-pressed={draft.tractor_type === tractor}
+                  onClick={() => {
+                    if (draft.tractor_type !== tractor) patch({ tractor_type: tractor, trailer_variants: [] });
+                  }}>
                   {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={() => patch({ vehicle_type: suggested })}
-          >
-            استفاده از پیشنهاد
-          </button>
-          <label className="full">
-            نوع گاری
-            <select
-              value={draft.trailer_type}
-              onChange={(event) => patch({ trailer_type: event.target.value })}
-            >
-              <option value="">انتخاب کنید</option>
-              {Object.keys(trailerTypes).map((label) => (
-                <option key={label} value={label}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+                  <small>تا {toPersianDigits(String(tractorWeights[tractor]))} تن{recommended ? "" : " · خارج از ظرفیت معمول"}</small>
+                </button>
+              );
+            })}
+          </fieldset>
+          {draft.tractor_type && (
+            <fieldset className="shipment-choices full">
+              <legend>نوع گاری *</legend>
+              {trailerOptions.map(({ value, label }) => {
+                const selected = draft.trailer_variants.includes(value);
+                const capacity = vehicleDimensions[draft.tractor_type as Tractor].trailers[value];
+                return (
+                  <button key={value} type="button" className="secondary-btn" aria-pressed={selected}
+                    onClick={() => setDraft((current) => ({
+                      ...current,
+                      trailer_variants: current.trailer_variants.includes(value)
+                        ? current.trailer_variants.filter((item) => item !== value)
+                        : [...current.trailer_variants, value],
+                    }))}>
+                    {label}
+                    {capacity && !fits(draft, capacity) && <small>خارج از ابعاد معمول این گاری</small>}
+                  </button>
+                );
+              })}
+            </fieldset>
+          )}
         </div>
       )}
       {step === 6 && (
@@ -743,13 +842,6 @@ export default function OwnerShipmentWizard({
               }
             />
           </label>
-          {photos.length > 0 && (
-            <ul className="full">
-              {photos.map((file) => (
-                <li key={file.name + file.size}>{file.name}</li>
-              ))}
-            </ul>
-          )}
           <label className="full">
             توضیحات حمل
             <LocalizedTextarea
@@ -773,8 +865,8 @@ export default function OwnerShipmentWizard({
                 (draft.destination_zone ? " · " + draft.destination_zone : ""),
             ],
             ["وزن", weight + " تن"],
-            ["خودرو", vehicles[draft.vehicle_type] || ""],
-            ["گاری", draft.trailer_type],
+            ["خودرو", TRACTOR_TYPES.find((item) => item.value === draft.tractor_type)?.label || ""],
+            ["گاری", trailerOptions.filter((option) => draft.trailer_variants.includes(option.value)).map((option) => option.label).join("، ")],
             ["بازه", draft.pickup_windows.map((item) => pickupWindows[item]).join("، ")],
           ]
             .filter(([, value]) => value)
@@ -808,164 +900,6 @@ export default function OwnerShipmentWizard({
             {busy ? "در حال ثبت…" : "ثبت درخواست حمل"}
           </button>
         )}
-      </div>
-    </div>
-  );
-}
-
-function PlaceFields({
-  issue,
-  label,
-  city,
-  zone,
-  address,
-  lat,
-  lng,
-  addressRequired,
-  onChange,
-}: {
-  issue?: { field: string; message: string };
-  label: string;
-  city: string;
-  zone: string;
-  address: string;
-  lat: string;
-  lng: string;
-  addressRequired?: boolean;
-  onChange: (place: {
-    city: string;
-    zone: string;
-    address: string;
-    lat: string;
-    lng: string;
-  }) => void;
-}) {
-  const [query, setQuery] = useState(city);
-  const [province, setProvince] = useState("");
-  const selected =
-    cityRows.find(
-      (item) => item.name === city && (!province || item.province === province),
-    ) ?? (city ? { name: city, province: "" } : null);
-  return (
-    <div className="form-grid">
-      <Autocomplete
-        className="full"
-        options={cityRows}
-        value={selected}
-        inputValue={query}
-        getOptionKey={(item) => item.province + "-" + item.name}
-        getOptionLabel={(item) => item.name}
-        isOptionEqualToValue={(a, b) =>
-          a.name === b.name && a.province === b.province
-        }
-        noOptionsText="شهری پیدا نشد."
-        clearText="پاک کردن"
-        openText="نمایش شهرها"
-        closeText="بستن"
-        filterOptions={(rows, { inputValue }) => {
-          const text = inputValue.trim().replace(/ي/g, "ی").replace(/ك/g, "ک");
-          if (!text) return rows.slice(0, 30);
-          return [
-            ...rows.filter((row) => row.name === text),
-            ...rows.filter(
-              (row) => row.name !== text && row.name.includes(text),
-            ),
-            ...rows.filter(
-              (row) => !row.name.includes(text) && row.province.includes(text),
-            ),
-          ].slice(0, 30);
-        }}
-        renderOption={(props, item) => {
-          const { key, ...rest } = props;
-          return (
-            <li key={key} {...rest}>
-              {item.name} · {item.province}
-            </li>
-          );
-        }}
-        onInputChange={(_, value, reason) => {
-          if (reason === "input" || reason === "clear") {
-            setQuery(value);
-            if (city)
-              onChange({ city: "", zone: "", address, lat: "", lng: "" });
-          }
-        }}
-        onChange={(_, item) => {
-          const name = item?.name || "";
-          setProvince(item?.province || "");
-          setQuery(name);
-          if (name !== city || item?.province !== selected?.province)
-            onChange({ city: name, zone: "", address, lat: "", lng: "" });
-        }}
-        renderInput={(params) => (
-          <TextField
-            {...params}
-            required
-            label={"شهر " + label}
-            error={issue?.field === "city"}
-            helperText={issue?.field === "city" && issue.message}
-          />
-        )}
-      />
-      {city.trim() === "تهران" && (
-        <label className="full">
-          محدوده تهران *
-          <select
-            value={zone}
-            onChange={(event) =>
-              onChange({ city, zone: event.target.value, address, lat, lng })
-            }
-          >
-            <option value="">انتخاب کنید</option>
-            {tehranZones.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-          {issue?.field === "zone" && (
-            <span className="error" role="alert">
-              {issue.message}
-            </span>
-          )}
-        </label>
-      )}
-      <label className="full">
-        نشانی دقیق {label}
-        {addressRequired ? " *" : " (اختیاری)"}
-        <LocalizedTextarea
-          rows={3}
-          value={address}
-          onValueChange={(inputValue) => onChange({ city, zone, address: inputValue, lat, lng })}
-        />
-      </label>
-      {issue?.field === "address" && (
-        <span className="full error" role="alert">
-          {issue.message}
-        </span>
-      )}
-      <div className="full">
-        {issue?.field === "map" && (
-          <p className="error" role="alert">
-            {issue.message}
-          </p>
-        )}
-        <LocationPicker
-          key={label + city}
-          lat={lat}
-          lng={lng}
-          focus={[city, selected?.province].filter(Boolean).join("، ")}
-          placeholder={"جستجوی نشانی " + label}
-          onPick={(nextLat, nextLng, found) =>
-            onChange({
-              city,
-              zone,
-              address: found || address,
-              lat: nextLat.toFixed(6),
-              lng: nextLng.toFixed(6),
-            })
-          }
-        />
       </div>
     </div>
   );
