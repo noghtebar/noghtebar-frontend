@@ -22,6 +22,7 @@ for (const role of ["owner", "driver"] as const) {
         "/api/onboarding/": {
           user, profile: { status: driverStatus, national_id: user.national_id, license_number: "0123456789" },
           vehicle: null, documents: [], required_documents: ["license", "license_selfie"], editable,
+          documents_expired: driverStatus === "approved",
         },
       };
       return route.fulfill({ json: responses[path] ?? {} });
@@ -52,6 +53,8 @@ for (const role of ["owner", "driver"] as const) {
       driverStatus = "approved";
       await page.reload();
       await expect(identity).toBeDisabled();
+      await expect(page.getByText(/اعتبار مدارک تمام شده است/)).toBeVisible();
+      await expect(support).toHaveAttribute("href", "/driver/tickets");
       const steps = page.getByRole("tab");
       await expect(steps).toHaveCount(4);
       for (const step of await steps.all()) {

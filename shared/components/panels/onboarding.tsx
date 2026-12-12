@@ -49,6 +49,7 @@ type RecordData = {
   vehicle: Vehicle | null;
   required_documents: string[];
   editable?: boolean;
+  documents_expired?: boolean;
 };
 const labels: Record<string, string> = {
   draft: "تکمیل اطلاعات",
@@ -274,7 +275,7 @@ export default function Onboarding({
                   ? "مرحلهٔ " + number(step + 1) + " از ۴"
                   : labels[p.status]}
               </b>
-              {!data.user.driver_market_enabled && (
+              {!data.user.driver_market_enabled && !data.documents_expired && (
                 <span role="status">
                   {p.status === "approved"
                     ? "برای فعال شدن بازار، وضعیت احراز و اعتبار مدارک را بررسی کنید."
@@ -288,7 +289,10 @@ export default function Onboarding({
               value={reviewState ? 4 : savedStep}
             />
             {!editable && (
-              <p className="info-note">برای اصلاح پرونده از <Link href="/driver/tickets">مرکز پشتیبانی</Link> پیام بفرستید.</p>
+              <p className="info-note">
+                {data.documents_expired ? "اعتبار مدارک تمام شده است. برای تمدید از " : "برای اصلاح پرونده از "}
+                <Link href="/driver/tickets">مرکز پشتیبانی</Link> پیام بفرستید.
+              </p>
             )}
           </div>
           <Stepper
