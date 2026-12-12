@@ -114,18 +114,16 @@ test("phone-only owner can open account sections but new freight requires docume
   page,
 }) => {
   const menu = await setup(page, "owner");
-  await expect(
-    page.getByRole("heading", { name: /نمای کلی/ }),
-  ).toBeVisible();
+  await expect(page.locator(".desktop-crumb b")).toHaveText("نمای کلی");
+  await expect(menu.getByRole("link", { name: "گزارش‌ها" })).toHaveCount(0);
   for (const [label, path] of [
     ["محموله‌ها", "/owner/shipments"],
-    ["گزارش‌ها", "/owner/reports"],
     ["مرکز پشتیبانی", "/owner/tickets"],
     ["دفترچه نشانی", "/owner/addresses"],
   ] as const) {
     await menu.getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(roleOrigin("owner") + path);
-    await expect(page.locator("main h1").first()).toBeVisible();
+    await expect(page.locator(".desktop-crumb b")).toHaveText(label);
     await expect(page.getByText("کد ملی را کامل کنید")).toHaveCount(0);
   }
   await menu.getByRole("link", { name: "ثبت بار", exact: true }).click();
@@ -144,6 +142,7 @@ test("phone-only driver sees shipments and gets the documents message when accep
   page,
 }) => {
   const menu = await setup(page, "driver");
+  await expect(menu.getByRole("link", { name: "گزارش‌ها" })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "بازار بار", exact: true })).toHaveCount(0);
   await menu.getByRole("link", { name: "محموله‌ها", exact: true }).click();
   await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments");

@@ -1,9 +1,10 @@
 "use client";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { api, type Shipment } from "@/lib/api";
-import { CheckCircle2, Phone } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import type { Mutate } from "@/lib/workspace-types";
+import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
 
 const STEPS = [
   ["assigned", "قبول‌شده"],
@@ -17,29 +18,19 @@ const STEPS = [
   ["completed", "تکمیل‌شده"],
 ] as const;
 
-export function SosLink({ phone }: { phone?: string }) {
-  const dial = (phone || "09915051383").replace(/\D/g, "");
-  return (
-    <a className="danger-btn" href={"tel:" + dial}>
-      <Phone size={16} /> تماس با اپراتور
-    </a>
-  );
-}
-
 export default function DriverTrip({
   shipment,
   busy,
   mutate,
-  supportPhone,
 }: {
   shipment: Shipment;
   busy: boolean;
   mutate: Mutate;
-  supportPhone?: string;
 }) {
   const [code, setCode] = useState("");
   const [reason, setReason] = useState("");
   const [photos, setPhotos] = useState(shipment.pod?.photo_count || 0);
+  const [deliveryPhotos, setDeliveryPhotos] = useState(shipment.pod?.photos || []);
   const index = STEPS.findIndex((step) => step[0] === shipment.status);
   const inspection = shipment.inspections?.find((item) => item.stage === "loading");
   const next: Record<string, [string, string]> = {
@@ -53,12 +44,13 @@ export default function DriverTrip({
   async function uploadPhoto(file: File) {
     const body = new FormData();
     body.set("file", file);
-    const saved = await api<{ count: number }>(
+    const saved = await api<{ count: number; id: number; name: string; url: string }>(
       "shipments/" + shipment.id + "/delivery-photos/",
       "POST",
       body,
     );
     setPhotos(saved.count);
+    setDeliveryPhotos((items) => [...items, saved]);
   }
 
   return (
@@ -122,9 +114,9 @@ export default function DriverTrip({
             <p>کد تأیید شد. در انتظار بارگذاری عکس بارنامه توسط اپراتور...</p>
           )}
           {waybill?.photo_url && (
-            <a href={waybill.photo_url} target="_blank" rel="noreferrer">
-              عکس بارنامه صادرشده
-            </a>
+            <SavedAttachment url={waybill.photo_url} name={waybill.photo_name || "بارنامه"}
+              image={!waybill.photo_name || isImageName(waybill.photo_name)}
+              downloadUrl={waybill.photo_url + "?download=1"} />
           )}
           {shipment.destination_locked && (
             <p className="muted">آدرس دقیق پس از صدور بارنامه نمایش داده می‌شود.</p>
@@ -157,20 +149,14 @@ export default function DriverTrip({
         <div className="pod-box">
           <h3>تحویل بار</h3>
           <p>حداقل ۳ عکس از پلمب و بار، سپس کد تحویل گیرنده.</p>
-          <label className="secondary-btn upload-btn">
+          <PhotoUploadPicker accept="image/*" capture="environment" disabled={busy} onUpload={uploadPhoto}>
             افزودن عکس ({photos} از ۳)
-            <input
-              className="sr-only"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void uploadPhoto(file).catch(() => undefined);
-                e.target.value = "";
-              }}
-            />
-          </label>
+          </PhotoUploadPicker>
+          {deliveryPhotos.length > 0 && (
+            <div className="attachment-grid">
+              {deliveryPhotos.map((photo) => <SavedAttachment key={photo.id} {...photo} />)}
+            </div>
+          )}
           <button
             className="secondary-btn"
             type="button"
@@ -234,7 +220,6 @@ export default function DriverTrip({
           {shipment.eta_hours ? " · حدود " + shipment.eta_hours + " ساعت" : ""}
         </p>
       )}
-      <SosLink phone={supportPhone} />
     </section>
   );
 }

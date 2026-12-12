@@ -70,6 +70,30 @@ export function proxy(request: NextRequest) {
       return reject(404, "برنامه از نشانی پنل در دسترس است.");
     return NextResponse.next();
   }
+  if (process.env.NODE_ENV === "development" && !app &&
+      ["GET", "HEAD"].includes(request.method)) {
+    const [, panel, section, record] = request.nextUrl.pathname.split("/");
+    if (panel === "admin" || panel === "operator") {
+      const target = request.nextUrl.clone();
+      target.search = "";
+      target.pathname = "/django-admin/";
+      if (section === "settings") target.pathname = "/django-admin/security/";
+      if (section === "operations") {
+        target.pathname = "/django-admin/operations/";
+        target.search = request.nextUrl.search;
+      }
+      if (section === "shipments") {
+        if (record && /^[1-9]\d{0,9}$/.test(record)) {
+          target.pathname = "/django-admin/operations/";
+          target.searchParams.set("section", "shipment");
+          target.searchParams.set("record", record);
+        } else {
+          target.pathname = "/django-admin/logistics/shipment/";
+        }
+      }
+      return NextResponse.redirect(target, { headers: privateHeaders });
+    }
+  }
   if (!app) return NextResponse.next();
   // The public edge sets Host from its validated virtual host.
   const host = request.headers.get("host")?.toLowerCase();

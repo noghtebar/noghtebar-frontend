@@ -82,16 +82,24 @@ test("apps have distinct identities, scoped starts and actual PNG icons", async 
     expect(m.start_url).toBe("/" + panel + "/app");
     expect(m.display).toBe("standalone");
     expect(m.dir).toBe("rtl");
+    expect(m.name).toMatch(/^نقطه بار · /);
+    expect(m.icons).toHaveLength(3);
     for (const icon of m.icons) {
+      expect(new URL(icon.src, "http://localhost").searchParams.get("v")).toBe(
+        "noghtebar",
+      );
       const result = await appRequest.get(icon.src);
       expect(result.status()).toBe(200);
       const png = await result.body();
       expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`).toBe(icon.sizes);
     }
     const app = await appRequest.get(m.start_url);
     expect(app.status()).toBe(200);
-    expect(await app.text()).toContain(
-      "/pwa/" + panel + "/manifest.webmanifest",
+    const html = await app.text();
+    expect(html).toContain("/pwa/" + panel + "/manifest.webmanifest");
+    expect(html).toContain(
+      `rel="apple-touch-icon" href="/pwa/icons/${panel}-192.png?v=noghtebar"`,
     );
     await appRequest.dispose();
   }

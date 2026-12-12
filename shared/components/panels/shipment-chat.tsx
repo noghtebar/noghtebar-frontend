@@ -1,4 +1,5 @@
 "use client";
+import { jalaliDateTime } from "@/lib/jalali-date";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { useChatSubscription, usePortalRefresh } from "@/lib/realtime";
 import { ApiError, api } from "@/lib/api";
@@ -89,7 +90,7 @@ export default function ShipmentChat({
             <p key={item.id} className={item.mine ? "mine" : ""}>
               <b>{item.author_name}</b>
               <span>{item.body}</span>
-              <small>{new Date(item.created_at).toLocaleString("fa-IR")}</small>
+              <small>{jalaliDateTime(item.created_at)}</small>
             </p>
           ))
         ) : (

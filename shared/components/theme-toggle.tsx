@@ -1,27 +1,50 @@
 "use client";
 import { Moon, Sun } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+
+const themeKey = "alamut-theme";
+const themeChanged = "alamut:theme-changed";
+
+function readDarkTheme() {
+  return localStorage.getItem(themeKey) === "dark";
+}
+
+function subscribe(onChange: () => void) {
+  window.addEventListener(themeChanged, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(themeChanged, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function useDarkTheme() {
+  return useSyncExternalStore(subscribe, readDarkTheme, () => false);
+}
+
+export function usePanelTheme() {
+  const dark = useDarkTheme();
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+  return dark;
+}
 
 export default function ThemeToggle() {
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const saved = localStorage.getItem("alamut-theme") === "dark";
-    setDark(saved);
-    document.documentElement.dataset.theme = saved ? "dark" : "light";
-  }, []);
+  const dark = useDarkTheme();
+  const label = dark ? "تغییر به حالت روشن" : "تغییر به حالت تیره";
   return (
     <button
       type="button"
       className="icon-btn"
-      aria-label={dark ? "زمینه روشن" : "زمینه تیره"}
+      aria-label={label}
+      title={label}
       onClick={() => {
-        const next = !dark;
-        setDark(next);
-        document.documentElement.dataset.theme = next ? "dark" : "light";
-        localStorage.setItem("alamut-theme", next ? "dark" : "light");
+        localStorage.setItem(themeKey, readDarkTheme() ? "light" : "dark");
+        window.dispatchEvent(new Event(themeChanged));
       }}
     >
-      {dark ? <Sun size={18} /> : <Moon size={18} />}
+      {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
     </button>
   );
 }

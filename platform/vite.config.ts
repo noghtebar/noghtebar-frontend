@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { panelApps } from "../shared/lib/panels";
+import { panelApps, panelIconHref } from "../shared/lib/panels";
 
 const frontend = fileURLToPath(new URL("..", import.meta.url));
 export function panelConfig(
@@ -23,13 +23,13 @@ export function panelConfig(
     background_color: "#f3f7f5",
     theme_color: panelApps[panel].color,
     icons: [
-      ...[192, 512].map((size) => ({
-        src: `/pwa/icons/${panel}-${size}.png`,
+      ...([192, 512] as const).map((size) => ({
+        src: panelIconHref(panel, size),
         sizes: `${size}x${size}`,
         type: "image/png",
       })),
       {
-        src: `/pwa/icons/${panel}-maskable.png`,
+        src: panelIconHref(panel, "maskable"),
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",

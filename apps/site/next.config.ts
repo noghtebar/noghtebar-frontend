@@ -32,16 +32,27 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   async rewrites() {
     if (process.env.MULTI_APP !== "0") return [];
-    return [
+    const backend = (process.env.API_INTERNAL_URL || "http://127.0.0.1:8001").replace(/\/$/, "");
+    const localAdmin = process.env.NODE_ENV === "development";
+    return {
+      beforeFiles: localAdmin ? [
+        { source: "/django-admin/:path*", destination: backend + "/django-admin/:path*/" },
+        { source: "/static/admin/:path*", destination: backend + "/static/admin/:path*" },
+        { source: "/static/alamut/:path*", destination: backend + "/static/alamut/:path*" },
+        { source: "/static/logistics/:path*", destination: backend + "/static/logistics/:path*" },
+      ] : [],
+      afterFiles: [
       {
         source: "/ws/v1/events/",
-        destination: `${process.env.API_INTERNAL_URL || "http://127.0.0.1:8001"}/ws/v1/events/`,
+        destination: backend + "/ws/v1/events/",
       },
       {
         source: "/api/:path*",
-        destination: `${process.env.API_INTERNAL_URL || "http://127.0.0.1:8001"}/api/:path*/`,
+        destination: backend + "/api/:path*/",
       },
-    ];
+      ],
+      fallback: [],
+    };
   },
   async headers() {
     return [

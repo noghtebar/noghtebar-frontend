@@ -44,8 +44,6 @@ export default function Alerts() {
   if (!rows) return error ? <PanelError error={error} retry={load} /> : <Loading />;
   return (
     <section className="stack">
-      <h1>هشدارهای عملیات</h1>
-      <p>قطع GPS، انحراف از مسیر، تأخیر اعزام و غیبت متصدی تا وقتی بسته نشوند اینجا می‌مانند.</p>
       {rows.length === 0 && <Empty title="هشدار بازی نیست" text="ناوگان در مسیر، موقعیت تازه دارد." />}
       {rows.map((row) => (
         <article className="card detail-section" key={row.id}>

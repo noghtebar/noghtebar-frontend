@@ -55,6 +55,9 @@ export function usePortalSocket(userId?: number) {
 
     function connect() {
       const url = new URL("/ws/v1/events/", window.location.href);
+      if (process.env.NEXT_PUBLIC_ALAMUT_MULTI_APP === "0") {
+        url.searchParams.set("panel", window.location.pathname.split("/")[1]);
+      }
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       socket = new WebSocket(url);
       socket.onmessage = ({ data }) => {
@@ -83,6 +86,8 @@ export function usePortalSocket(userId?: number) {
       socket.onclose = ({ code }) => {
         if (!active) return;
         publish({ v: 1, type: "disconnected" });
+        if (code === 4401)
+          window.dispatchEvent(new CustomEvent("alamut:session-expired"));
         if (code === 4401 || code === 4403) return;
         retry = setTimeout(connect, delay * (1 + Math.random() / 3));
         delay = Math.min(delay * 2, 30_000);

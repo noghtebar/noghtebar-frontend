@@ -1,4 +1,5 @@
 "use client";
+import { formatJalali } from "@/lib/jalali-date";
 import { number, type Role, type Shipment, type User } from "@/lib/api";
 import type { Dash } from "@/lib/workspace-types";
 import {
@@ -12,9 +13,8 @@ import {
 import Link from "@/lib/navigation";
 import type { ReactNode } from "react";
 import type { WorkspaceLink } from "../mobile-navigation";
-import { SosLink } from "./driver-trip";
 function dateLabel(value: string) {
-  return value ? new Date(value).toLocaleDateString("fa-IR") : "—";
+  return formatJalali(value);
 }
 export default function Overview({
   dash,
@@ -48,24 +48,6 @@ export default function Overview({
               : "settings";
   return (
     <>
-      <div className="welcome">
-        <div>
-          <h1>
-            {user?.first_name ? user.first_name + "، خوش آمدید" : "نمای کلی"}
-            <span className="welcome-dot">.</span>
-          </h1>
-        </div>
-        <div className="today">
-          <span>امروز</span>
-          <b>
-            {new Date().toLocaleDateString("fa-IR", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
-          </b>
-        </div>
-      </div>
       {role === "driver" && dash.driver && (
         <>
           {dash.driver.rejected_documents.slice(0, 3).map((item) => (
@@ -101,7 +83,6 @@ export default function Overview({
             {number(dash.driver.mission_count)} مأموریت از{" "}
             {dateLabel(dash.driver.joined)}
           </p>
-          <SosLink phone={dash.driver.support_phone || dash.support_phone} />
         </>
       )}
       {mobileAction && (

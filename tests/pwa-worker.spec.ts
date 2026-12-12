@@ -153,6 +153,9 @@ test("activation preserves other roles and update activation requires an explici
   expect(w.skip).toBe(0);
   w.listeners.message({ data: { type: "SKIP_WAITING" } });
   expect(w.skip).toBe(1);
+  w.offline();
+  const icon = await w.request("/pwa/icons/driver-192.png?v=noghtebar");
+  expect(icon?.ok).toBe(true);
 });
 test("invalid role and invalid panel routes cannot produce a usable app", async () => {
   const w = await worker("invalid");

@@ -32,7 +32,11 @@ test("owner navigation keeps the same workspace shell", async ({ page }) => {
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(roleOrigin("owner") + "/owner/app");
-  await expect(page.locator(".welcome")).toBeVisible();
+  const overview = page.locator("main").getByRole("heading", {
+    name: "وضعیت محموله‌ها",
+    exact: true,
+  });
+  await expect(overview).toBeVisible();
   const shell = page.locator(".workspace");
   const sidebar = page.getByRole("navigation", { name: "منوی پنل" });
   const sidebarNode = await sidebar.elementHandle();
@@ -40,7 +44,7 @@ test("owner navigation keeps the same workspace shell", async ({ page }) => {
   await page.getByRole("button", { name: "جمع کردن منو" }).click();
   await sidebar.getByRole("link", { name: "محموله‌ها", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "مدیریت محموله‌ها" }),
+    page.getByRole("heading", { name: "محموله‌ای پیدا نشد" }),
   ).toBeVisible();
   await expect(shell).toHaveClass(/menu-collapsed/);
 
@@ -51,17 +55,15 @@ test("owner navigation keeps the same workspace shell", async ({ page }) => {
   await create.click();
   await expect(page).toHaveURL(/\/owner\/shipments\/new$/);
   await expect(create).toHaveAttribute("aria-current", "page");
-  await expect(
-    page.getByRole("heading", { name: "ثبت درخواست حمل" }),
-  ).toBeVisible();
+  await expect(page.getByText("تکمیل مدارک لازم است.", { exact: true })).toBeVisible();
 
   await tabs.getByRole("link", { name: "مالی" }).click();
   await expect(
-    page.getByRole("heading", { name: "حسابداری و تسویه محموله‌ها" }),
+    page.getByRole("heading", { name: "صورتحساب‌ها", exact: true }),
   ).toBeVisible();
   const home = tabs.getByRole("link", { name: "خانه" });
   await home.click();
-  await expect(page.locator(".welcome")).toBeVisible();
+  await expect(overview).toBeVisible();
   await expect(home).toHaveAttribute("aria-current", "page");
   await page.goBack();
   await expect(tabs.getByRole("link", { name: "مالی" })).toHaveAttribute(
@@ -73,4 +75,10 @@ test("owner navigation keeps the same workspace shell", async ({ page }) => {
     expect(await node.evaluate((element) => element.isConnected)).toBe(true);
   }
   await expect(shell).toHaveClass(/menu-collapsed/);
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent("alamut:session-expired"));
+  });
+  await expect(page).toHaveURL(/\/owner\/app$/);
+  await expect(page.locator('input[name="phone"]')).toBeVisible();
 });

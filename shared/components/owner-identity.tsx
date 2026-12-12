@@ -1,11 +1,11 @@
 "use client";
+import { SavedAttachment } from "./upload-preview";
 import { fullName, splitFullName } from "@/lib/personal-name";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { ActionForm, type Field } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { IdentityDetails, IdentityPhoto } from "./identity-photo";
-import Link from "@/lib/navigation";
 import { Loading } from "./ui";
 import { IdCard, ShieldCheck } from "lucide-react";
 
@@ -58,12 +58,6 @@ export function OwnerKycReview() {
   }
   return (
     <section className="card">
-      <div className="page-heading">
-        <div>
-          <h1>احراز هویت صاحب‌بارها</h1>
-          <p>مدرک و سلفی را ببینید و نتیجه را ثبت کنید.</p>
-        </div>
-      </div>
       {error && <p className="error">{error}</p>}
       {rows.length === 0 && <p className="muted">درخواستی ثبت نشده است.</p>}
       {rows.map((row) => (
@@ -74,13 +68,11 @@ export function OwnerKycReview() {
               {row.id_type === "birth_certificate" ? "شناسنامه" : "کارت ملی"} ·{" "}
               {labels[row.status] || row.status}
             </p>
-            <p>
+            <div className="attachment-grid">
               {row.files.map((file) => (
-                <a key={file.id} href={file.url}>
-                  {file.slot === "selfie" ? "سلفی" : "مدرک"}{" "}
-                </a>
+                <SavedAttachment key={file.id} url={file.url} name={file.slot === "selfie" ? "سلفی" : "مدرک"} image />
               ))}
-            </p>
+            </div>
           </div>
           {row.status === "pending" && row.files.length === 2 && (
             <div className="shipment-actions">
@@ -266,9 +258,6 @@ export function OwnerDocuments({
 
   return (
     <div className="owner-documents">
-      <div className="page-heading">
-        <h1>پرونده و مدارک من</h1>
-      </div>
       <div className="owner-documents-sections">
         <section
           className="card form-card"
@@ -384,13 +373,6 @@ export function OwnerDocuments({
                 ارسال دوباره برای بررسی
               </button>
             )}
-          {approved && (
-            <p className="info-note">
-              <Link className="text-link" href="/owner/shipments/new">
-                ثبت بار جدید
-              </Link>
-            </p>
-          )}
         </section>
       </div>
     </div>

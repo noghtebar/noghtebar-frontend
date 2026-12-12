@@ -1,4 +1,4 @@
-import { panelApps, type PanelKey } from "@/lib/panels";
+import { panelApps, panelIconHref, type PanelKey } from "@/lib/panels";
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ panel: string }> },
@@ -25,19 +25,19 @@ export async function GET(
       categories: ["business", "productivity"],
       icons: [
         {
-          src: "/pwa/icons/" + panel + "-192.png",
+          src: panelIconHref(panel),
           sizes: "192x192",
           type: "image/png",
           purpose: "any",
         },
         {
-          src: "/pwa/icons/" + panel + "-512.png",
+          src: panelIconHref(panel, 512),
           sizes: "512x512",
           type: "image/png",
           purpose: "any",
         },
         {
-          src: "/pwa/icons/" + panel + "-maskable.png",
+          src: panelIconHref(panel, "maskable"),
           sizes: "512x512",
           type: "image/png",
           purpose: "maskable",

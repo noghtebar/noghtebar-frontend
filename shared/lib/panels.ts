@@ -30,6 +30,9 @@ export const panelApps = {
   },
 } as const;
 export type PanelKey = keyof typeof panelApps;
+export function panelIconHref(panel: string, variant: 192 | 512 | "maskable" = 192) {
+  return `/pwa/icons/${panel}-${variant}.png?v=noghtebar`;
+}
 export function panelRole(panel: string): Role | undefined {
   return Object.hasOwn(panelApps, panel)
     ? panelApps[panel as PanelKey].role
@@ -48,7 +51,6 @@ export function validPanelRoute(
       "dashboard",
       "shipments",
       "invoices",
-      "reports",
       "tickets",
       "notifications",
       "settings",
@@ -63,7 +65,6 @@ export function validPanelRoute(
       "shipments",
       "market",
       "invoices",
-      "reports",
       "tickets",
       "notifications",
       "settings",

@@ -1,4 +1,5 @@
 "use client";
+import { jalaliDateTime } from "@/lib/jalali-date";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { toPersianDigits } from "@/lib/digits";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
@@ -91,10 +92,7 @@ export default function CRM() {
     );
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <h1>ارتباط با مشتریان</h1>
-        </div>
+      <div className="section-actions">
         <div className="shipment-actions">
           <button className="btn" onClick={() => setModal("lead")}>
             سرنخ جدید
@@ -233,7 +231,7 @@ export default function CRM() {
               <b>{t.title}</b>
               <small>
                 {t.lead_name} · سررسید{" "}
-                {new Date(t.due_at).toLocaleString("fa-IR")}
+                {jalaliDateTime(t.due_at)}
               </small>
             </div>
             <span
@@ -352,7 +350,7 @@ export default function CRM() {
                 {
                   ...values,
                   ...(d.due_at
-                    ? { due_at: new Date(d.due_at).toISOString() }
+                    ? { due_at: d.due_at }
                     : {}),
                 },
               );
