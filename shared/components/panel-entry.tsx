@@ -1,18 +1,43 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { api, ApiError, type User } from "@/lib/api";
-import { panelApps, type PanelKey } from "@/lib/panels";
+import { usePathname, useRouter } from "@/lib/navigation";
+import { panelApps, validPanelRoute, type PanelKey } from "@/lib/panels";
 import Auth from "./auth";
 import LogoutConfirmation from "./logout-confirmation";
 import Workspace from "./workspace";
 import { Loading } from "./ui";
 import { useNotificationStore } from "./notification-provider";
-export default function PanelEntry({ panel }: { panel: PanelKey }) {
+export function OwnerPanel() {
+  const [panel, ...segments] = usePathname().split("/").filter(Boolean);
+  if (
+    panel !== "owner" ||
+    !segments.length ||
+    !validPanelRoute(panel, segments)
+  )
+    return null;
+  const [section, detailId] = segments;
+  return <PanelEntry panel={panel} section={section} detailId={detailId} />;
+}
+
+export default function PanelEntry({
+  panel,
+  section = "app",
+  detailId,
+}: {
+  panel: PanelKey;
+  section?: string;
+  detailId?: string;
+}) {
   const notificationStore = useNotificationStore();
+  const router = useRouter();
   const [user, setUser] = useState<User | null | undefined>(),
     [error, setError] = useState(""),
     [confirmingLogout, setConfirmingLogout] = useState(false);
   const app = panelApps[panel];
+  const needsEntry =
+    section !== "app" && user !== undefined && user?.role !== app.role;
+  const expireSession = useCallback(() => setUser(null), []);
   async function load() {
     setError("");
     try {
@@ -27,10 +52,12 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
     void load();
   }, [panel]);
   useEffect(() => {
-    const expire = () => setUser(null);
-    window.addEventListener("alamut:session-expired", expire);
-    return () => window.removeEventListener("alamut:session-expired", expire);
-  }, []);
+    if (needsEntry) router.replace("/" + panel + "/app");
+  }, [needsEntry, panel, router]);
+  useEffect(() => {
+    window.addEventListener("alamut:session-expired", expireSession);
+    return () => window.removeEventListener("alamut:session-expired", expireSession);
+  }, [expireSession]);
   if (error)
     return (
       <main id="main" className="standalone-state">
@@ -43,14 +70,22 @@ export default function PanelEntry({ panel }: { panel: PanelKey }) {
         </button>
       </main>
     );
-  if (user === undefined)
+  if (user === undefined || needsEntry)
     return (
       <main id="main">
         <Loading />
       </main>
     );
   if (user?.role === app.role)
-    return <Workspace role={app.role} section="dashboard" />;
+    return (
+      <Workspace
+        role={app.role}
+        section={section === "app" ? "dashboard" : section}
+        detailId={detailId}
+        sessionUser={panel === "owner" ? user : undefined}
+        onSessionExpired={panel === "owner" ? expireSession : undefined}
+      />
+    );
   if (user)
     return (
       <main id="main" className="standalone-state">
