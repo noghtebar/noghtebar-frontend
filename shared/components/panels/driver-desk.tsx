@@ -127,7 +127,6 @@ export default function DriverDesk({
   const [totals, setTotals] = useState<Partial<Record<DriverShipmentTab, number>>>({});
   return (
     <section className="driver-desk">
-      <div className="page-heading"><h1>محموله‌ها</h1></div>
       <nav className="driver-mission-tabs" aria-label="دسته‌های محموله">
         {tabs.map(({ key, label, icon: Icon }) => {
           const count = totals[key] ?? counts?.[key];

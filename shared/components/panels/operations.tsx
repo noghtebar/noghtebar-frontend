@@ -3,11 +3,9 @@ import { toPersianDigits } from "@/lib/digits";
 import { date } from "@/lib/api";
 import type { Ops } from "@/lib/workspace-types";
 import { Empty } from "../ui";
-import { PageTitle } from "./shared";
 export default function Operations({ ops }: { ops: Ops }) {
   return (
     <>
-      <PageTitle title="رویدادهای عملیات" />
       <section className="card detail-section">
         <h2>درخواست‌های تماس</h2>
         {ops.contacts.length ? (

@@ -7,7 +7,13 @@ type InstallEvent = Event & {
   userChoice: Promise<{ outcome: string }>;
 };
 const installPrompts: Partial<Record<PanelKey, InstallEvent>> = {};
-export default function PWA({ panel }: { panel: PanelKey }) {
+export default function PWA({
+  panel,
+  showInstallation = true,
+}: {
+  panel: PanelKey;
+  showInstallation?: boolean;
+}) {
   const [prompt, setPrompt] = useState<InstallEvent | null>(null),
     [installed, setInstalled] = useState(false),
     [online, setOnline] = useState(true),
@@ -31,6 +37,7 @@ export default function PWA({ panel }: { panel: PanelKey }) {
     setPrompt(installPrompts[panel] || null);
     const network = () => setOnline(navigator.onLine),
       onInstall = (e: Event) => {
+        if (!showInstallation) return;
         e.preventDefault();
         installPrompts[panel] = e as InstallEvent;
         setPrompt(e as InstallEvent);
@@ -89,7 +96,7 @@ export default function PWA({ panel }: { panel: PanelKey }) {
       if ("serviceWorker" in navigator)
         navigator.serviceWorker.removeEventListener("controllerchange", change);
     };
-  }, [panel]);
+  }, [panel, showInstallation]);
   async function install() {
     if (!prompt) {
       setHelp(!help);
@@ -109,9 +116,10 @@ export default function PWA({ panel }: { panel: PanelKey }) {
       setBusy(false);
     }
   }
+  if (!showInstallation && online && !session && !waiting && !error) return null;
   return (
     <div className="pwa-tools">
-      {!installed && (
+      {showInstallation && !installed && (
         <div className="pwa-toolbar">
           <span>برنامه موبایل {app.short}</span>
           {prepared && (
@@ -171,7 +179,7 @@ export default function PWA({ panel }: { panel: PanelKey }) {
           </button>
         </div>
       )}
-      {help && !installed && (
+      {showInstallation && help && !installed && (
         <div className="info-note">
           <b>نصب مستقل {app.name}</b>
           <p>

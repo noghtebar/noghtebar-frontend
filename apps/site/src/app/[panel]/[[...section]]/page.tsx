@@ -3,6 +3,7 @@ import Workspace from "@/components/workspace";
 import PanelEntry from "@/components/panel-entry";
 import {
   panelApps,
+  panelIconHref,
   panelRole,
   validPanelRoute,
   type PanelKey,
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     robots: { index: false, follow: false },
     manifest: "/pwa/" + panel + "/manifest.webmanifest",
     appleWebApp: { capable: true, statusBarStyle: "default", title: app.name },
-    icons: { apple: "/pwa/icons/" + panel + "-192.png" },
+    icons: { apple: panelIconHref(panel) },
   };
 }
 export default async function PanelPage({ params, searchParams }: Props) {
@@ -35,6 +36,7 @@ export default async function PanelPage({ params, searchParams }: Props) {
   ) redirect("/" + panel + "/app");
   if (!validPanelRoute(panel, section)) notFound();
   if (!section.length) redirect("/" + panel + "/app");
+  if (panel === "owner") return null; // The panel layout renders the owner workspace.
   if (panel === "driver" && section[0] === "market") {
     const { tab } = await searchParams;
     redirect(driverShipmentHref(driverShipmentTab(typeof tab === "string" ? tab : null), section[1]));

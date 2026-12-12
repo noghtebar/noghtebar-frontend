@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   Ellipsis,
   LifeBuoy,
-  LogOut,
   type LucideIcon,
 } from "lucide-react";
 import Link from "@/lib/navigation";
@@ -23,17 +22,18 @@ export type WorkspaceLink = {
 };
 
 export default function MobileNavigation({
+  route,
   tabs,
   links,
   help,
-  onLogout,
 }: {
+  route: string;
   tabs: WorkspaceLink[];
   links: WorkspaceLink[];
   help: string;
-  onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [route]);
   useEffect(() => {
     if (!open) return;
     const mobile = window.matchMedia(
@@ -105,19 +105,6 @@ export default function MobileNavigation({
               <span>راهنمای پنل</span>
               <ChevronLeft size={16} />
             </Link>
-            <button
-              type="button"
-              className="app-menu-logout"
-              onClick={() => {
-                setOpen(false);
-                onLogout();
-              }}
-            >
-              <span className="app-menu-icon">
-                <LogOut size={20} strokeWidth={1.8} />
-              </span>
-              <span>خروج از حساب</span>
-            </button>
           </nav>
         </Modal>
       )}

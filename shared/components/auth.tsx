@@ -10,14 +10,13 @@ import {
   type User,
 } from "@/lib/api";
 import { siteHref } from "@/lib/deployment-links";
-import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "@/lib/navigation";
 import { useRouter, useSearchParams } from "@/lib/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Brand } from "./ui";
 import SupportContact from "./support-contact";
-
-const phoneRoles: Role[] = ["owner", "driver", "inspector"];
+import { usePanelTheme } from "./theme-toggle";
 
 function countdown(seconds: number) {
   return toPersianDigits(
@@ -27,18 +26,18 @@ function countdown(seconds: number) {
 const demoPhones: Partial<Record<Role, string>> = {
   owner: "09120000001",
   driver: "09120000002",
+  operator: "09120000003",
   inspector: "09120000004",
 };
 
 export default function Auth({
   fixedRole,
   onSignedIn,
-  entryTools,
 }: {
   fixedRole?: Role;
   onSignedIn?: (user: User) => void;
-  entryTools?: ReactNode;
 }) {
+  usePanelTheme();
   const params = useSearchParams(),
     router = useRouter();
   const initial = fixedRole || (params.get("role") as Role);
@@ -47,10 +46,8 @@ export default function Auth({
     ),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [show, setShow] = useState(false),
     [demo, setDemo] = useState(false),
     [localLoginCodes, setLocalLoginCodes] = useState(false),
-    [usePassword, setUsePassword] = useState(false),
     [demoCode, setDemoCode] = useState(""),
     [sent, setSent] = useState(false),
     [phone, setPhone] = useState(""),
@@ -61,10 +58,8 @@ export default function Auth({
   const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000));
   const retryIn = Math.max(0, Math.ceil((retryAt - now) / 1000));
   const countingDown = remaining > 0 || retryIn > 0;
-  const localOperatorLogin = localLoginCodes && role === "operator";
-  const phoneLogin =
-    phoneRoles.includes(role) || (localOperatorLogin && !usePassword);
-  const staffPhoneLogin = role === "inspector" || localOperatorLogin;
+  const staffPhoneLogin = role === "inspector" || role === "operator";
+  const requiresPassword = role === "operator" && !localLoginCodes;
   const rememberDevice = (
     <label className="check-line">
       <input
@@ -89,7 +84,6 @@ export default function Auth({
     setPhone("");
     setDemoCode("");
     setError("");
-    setUsePassword(false);
     setExpiresAt(0);
     setRetryAt(0);
   }, [role]);
@@ -104,24 +98,6 @@ export default function Auth({
       return;
     }
     router.replace("/" + panelPaths[user.role] + "/app");
-  }
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const values = Object.fromEntries(new FormData(e.currentTarget));
-      const user = await api<User>("auth/login/", "POST", {
-        ...values,
-        role,
-        remember,
-      });
-      enter(user);
-    } catch (reason) {
-      setError((reason as Error).message);
-    } finally {
-      setBusy(false);
-    }
   }
   function showPhoneError(reason: unknown) {
     setError((reason as Error).message);
@@ -174,6 +150,9 @@ export default function Auth({
         await api<User>("auth/otp/verify/", "POST", {
           phone,
           code: String(data.get("code") || ""),
+          password: requiresPassword
+            ? String(data.get("password") || "")
+            : undefined,
           mfa: toAsciiDigits(String(data.get("mfa") || "")),
           remember,
           role,
@@ -191,7 +170,6 @@ export default function Auth({
       className={"auth-layout" + (fixedRole ? " role-auth" : "")}
       data-role={role}
     >
-      {entryTools && <div className="app-entry-tools">{entryTools}</div>}
       <div className="auth-form-side">
         <div className="auth-top">
           <Brand />
@@ -230,209 +208,139 @@ export default function Auth({
               ))}
             </div>
           )}
-          {phoneLogin ? (
-            <form
-              className="auth-phone-form"
-              onSubmit={(event) => void phoneSubmit(event)}
-            >
-              {sent ? (
-                <label key={expiresAt}>
-                  {localLoginCodes ? "کد ورود" : "کد پیامک"}
-                  <LocalizedInput
-                    name="code"
-                    dir="ltr"
-                    required
-                    inputMode="numeric"
-                    maxLength={4}
-                    pattern="[0-9۰-۹٠-٩]{4}"
-                    autoFocus
-                    autoComplete="one-time-code"
-                    disabled={!remaining || Boolean(retryIn)}
-                  />
-                </label>
-              ) : (
-                <label key={role}>
-                  {role === "inspector" ? "موبایل متصدی" : "شماره موبایل"}
-                  <LocalizedInput
-                    name="phone"
-                    dir="ltr"
-                    required
-                    inputMode="tel"
-                    pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"
-                    maxLength={11}
-                    autoComplete="tel"
-                    placeholder="09123456789"
-                    defaultValue={phone || (demo ? demoPhones[role] : "")}
-                  />
-                </label>
-              )}
-              {sent && staffPhoneLogin && (
-                <label>
-                  کد دومرحله‌ای (اگر فعال کرده‌اید)
-                  <LocalizedInput
-                    name="mfa"
-                    inputMode="numeric"
-                    maxLength={6}
-                    dir="ltr"
-                    pattern="[0-9۰-۹٠-٩]{6}"
-                  />
-                </label>
-              )}
-              {retryIn > 0 ? (
-                <p className="muted">
-                  زمان تا تلاش دوباره <bdi dir="ltr">{countdown(retryIn)}</bdi>
-                </p>
-              ) : (
-                sent && (
-                  <p className="muted">
-                    {remaining ? (
-                      <>
-                        اعتبار کد <bdi dir="ltr">{countdown(remaining)}</bdi>
-                      </>
-                    ) : (
-                      "اعتبار کد تمام شده است."
-                    )}
-                  </p>
-                )
-              )}
-              {!sent && rememberDevice}
-              {demoCode && remaining > 0 && (
-                <p className="demo-note">
-                  کد ورود توسعه <code>{toPersianDigits(demoCode)}</code>
-                </p>
-              )}
-              {error && (
-                <p className="error" role="alert">
-                  {error}
-                </p>
-              )}
-              <button
-                className="btn block"
-                disabled={busy || Boolean(retryIn) || (sent && !remaining)}
-              >
-                {sent ? "تأیید و ورود" : "دریافت کد"}
-              </button>
-              <div className="auth-form-links">
-                {sent && (
-                  <button
-                    type="button"
-                    className="text-link"
-                    disabled={busy || Boolean(remaining || retryIn)}
-                    onClick={() => void sendCode(phone)}
-                  >
-                    ارسال دوبارهٔ کد
-                  </button>
-                )}
-                {sent && (
-                  <button
-                    type="button"
-                    className="text-link"
-                    disabled={busy}
-                    onClick={() => {
-                      setSent(false);
-                      setDemoCode("");
-                      setError("");
-                      setExpiresAt(0);
-                      setRetryAt(0);
-                    }}
-                  >
-                    تغییر شماره
-                  </button>
-                )}
-                <Link className="text-link" href={siteHref("/privacy")}>
-                  حریم خصوصی
-                </Link>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={(event) => void submit(event)}>
-              <label>
-                نام کاربری
-                <input
-                  key={"username" + role}
-                  name="username"
+          <form
+            className="auth-phone-form"
+            onSubmit={(event) => void phoneSubmit(event)}
+          >
+            {sent ? (
+              <label key={expiresAt}>
+                {localLoginCodes ? "کد ورود" : "کد پیامک"}
+                <LocalizedInput
+                  name="code"
                   dir="ltr"
                   required
-                  autoComplete="username"
-                  placeholder={demo ? role + ".demo" : "نام کاربری"}
-                  maxLength={150}
+                  inputMode="numeric"
+                  maxLength={4}
+                  pattern="[0-9۰-۹٠-٩]{4}"
+                  autoFocus
+                  autoComplete="one-time-code"
+                  disabled={!remaining || Boolean(retryIn)}
                 />
               </label>
+            ) : (
+              <label key={role}>
+                {role === "inspector" ? "موبایل متصدی" : "شماره موبایل"}
+                <LocalizedInput
+                  name="phone"
+                  dir="ltr"
+                  required
+                  inputMode="tel"
+                  pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"
+                  maxLength={11}
+                  autoComplete="tel"
+                  placeholder="09123456789"
+                  defaultValue={
+                    phone || (demo || (localLoginCodes && staffPhoneLogin) ? demoPhones[role] : "")
+                  }
+                />
+              </label>
+            )}
+            {!sent && localLoginCodes && staffPhoneLogin && (
+              <p className="muted">
+                شمارهٔ نمونهٔ این پنل <bdi dir="ltr">{toPersianDigits(demoPhones[role] || "")}</bdi>.
+                پس از درخواست، کد توسعه داخل فرم نمایش داده می‌شود.
+              </p>
+            )}
+            {sent && requiresPassword && (
               <label>
                 رمز عبور
-                <div className="password-input">
-                  <input
-                    name="password"
-                    type={show ? "text" : "password"}
-                    required
-                    dir="ltr"
-                    autoComplete="current-password"
-                  />
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={show ? "پنهان کردن رمز" : "نمایش رمز"}
-                    onClick={() => setShow(!show)}
-                  >
-                    {show ? <EyeOff size={19} /> : <Eye size={19} />}
-                  </button>
-                </div>
+                <input
+                  name="password"
+                  type="password"
+                  dir="ltr"
+                  autoComplete="current-password"
+                  required
+                />
               </label>
+            )}
+            {sent && staffPhoneLogin && (
               <label>
                 کد دومرحله‌ای (اگر فعال کرده‌اید)
                 <LocalizedInput
-                  name="code"
+                  name="mfa"
                   inputMode="numeric"
                   maxLength={6}
                   dir="ltr"
-                  autoComplete="one-time-code"
                   pattern="[0-9۰-۹٠-٩]{6}"
                 />
               </label>
-              {error && (
-                <p className="error" role="alert">
-                  {error}
-                </p>
-              )}
-              {rememberDevice}
-              <button className="btn block" disabled={busy}>
-                {busy ? "لطفاً صبر کنید…" : "ورود به پنل " + roles[role]}
-                <ArrowLeft size={18} />
-              </button>
-            </form>
-          )}
-          {localOperatorLogin && (
-            <div className="auth-form-links">
-              <button
-                type="button"
-                className="text-link"
-                disabled={busy}
-                onClick={() => {
-                  setUsePassword(!usePassword);
-                  setSent(false);
-                  setError("");
-                }}
-              >
-                {phoneLogin
-                  ? "ورود با نام کاربری و رمز عبور"
-                  : "ورود با شماره موبایل"}
-              </button>
-            </div>
-          )}
-          {demo && !phoneLogin && (
-            <div className="demo-note">
-              <p>
-                نام کاربری: <code>{role}.demo</code>
-                <br />
-                رمز عبور: <code>AlamutDemo!2026</code>
+            )}
+            {retryIn > 0 ? (
+              <p className="muted">
+                زمان تا تلاش دوباره <bdi dir="ltr">{countdown(retryIn)}</bdi>
               </p>
+            ) : (
+              sent && (
+                <p className="muted">
+                  {remaining ? (
+                    <>
+                      اعتبار کد <bdi dir="ltr">{countdown(remaining)}</bdi>
+                    </>
+                  ) : (
+                    "اعتبار کد تمام شده است."
+                  )}
+                </p>
+              )
+            )}
+            {!sent && rememberDevice}
+            {demoCode && remaining > 0 && (
+              <p className="demo-note">
+                کد ورود توسعه <code>{toPersianDigits(demoCode)}</code>
+              </p>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <button
+              className="btn block"
+              disabled={busy || Boolean(retryIn) || (sent && !remaining)}
+            >
+              {sent ? "تأیید و ورود" : "دریافت کد"}
+            </button>
+            <div className="auth-form-links">
+              {sent && (
+                <button
+                  type="button"
+                  className="text-link"
+                  disabled={busy || Boolean(remaining || retryIn)}
+                  onClick={() => void sendCode(phone)}
+                >
+                  ارسال دوبارهٔ کد
+                </button>
+              )}
+              {sent && (
+                <button
+                  type="button"
+                  className="text-link"
+                  disabled={busy}
+                  onClick={() => {
+                    setSent(false);
+                    setDemoCode("");
+                    setError("");
+                    setExpiresAt(0);
+                    setRetryAt(0);
+                  }}
+                >
+                  تغییر شماره
+                </button>
+              )}
+              <Link className="text-link" href={siteHref("/privacy")}>
+                حریم خصوصی
+              </Link>
             </div>
-          )}
-          {!phoneLogin && (
-            <small className="muted">
-              <Link href={siteHref("/privacy")}>حریم خصوصی</Link>
-            </small>
-          )}
+          </form>
         </div>
       </div>
       <aside className="auth-photo">

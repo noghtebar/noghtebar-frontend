@@ -4,19 +4,21 @@ import Security from "./security";
 import ThemeToggle from "../theme-toggle";
 import { api, roles, type Role, type User } from "@/lib/api";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Camera, UserRound } from "lucide-react";
+import { Camera, LogOut, UserRound } from "lucide-react";
 import { ActionForm } from "../forms";
-import { PageTitle } from "./shared";
+import { PhotoUploadPicker } from "../upload-preview";
 export default function Account({
   user,
   role,
   setUser,
   setToast,
+  onLogout,
 }: {
   user: User;
   role: Role;
   setUser: Dispatch<SetStateAction<User | null>>;
   setToast: Dispatch<SetStateAction<string>>;
+  onLogout: () => void;
 }) {
   const [savingPhoto, setSavingPhoto] = useState(false);
 
@@ -38,36 +40,29 @@ export default function Account({
       setToast(file ? "تصویر پروفایل ذخیره شد." : "تصویر پروفایل حذف شد.");
     } catch (reason) {
       setToast((reason as Error).message);
+      return false;
     } finally {
       setSavingPhoto(false);
     }
   }
 
   const personal = role === "owner" || role === "driver";
+  const logoutButton = (
+    <button type="button" className="danger-btn" onClick={onLogout}>
+      <LogOut size={18} aria-hidden="true" />
+      خروج از حساب
+    </button>
+  );
   const avatarPicker = (
-    <label
-      className={
-        personal ? "secondary-btn upload-btn account-photo-picker" : "text-link"
-      }
-    >
+    <PhotoUploadPicker accept=".jpg,.jpeg,.png" disabled={savingPhoto} onUpload={updatePhoto}
+      labelClassName={personal ? "secondary-btn upload-btn account-photo-picker" : "text-link"}>
       {personal && <Camera size={19} aria-hidden="true" />}
       {savingPhoto
         ? "در حال ذخیره…"
         : personal
           ? "تغییر عکس پروفایل"
           : "تصویر پروفایل"}
-      <input
-        className="sr-only"
-        type="file"
-        accept=".jpg,.jpeg,.png"
-        disabled={savingPhoto}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) void updatePhoto(file);
-        }}
-      />
-    </label>
+    </PhotoUploadPicker>
   );
   if (personal) {
     const review =
@@ -89,7 +84,6 @@ export default function Account({
     };
     return (
       <div className="personal-account">
-        <PageTitle title="حساب کاربری" />
         <section
           className="card form-card personal-account-card"
           aria-label="اطلاعات شخصی"
@@ -126,6 +120,7 @@ export default function Account({
           </dl>
           <div className="personal-account-actions">
             {avatarPicker}
+            {user.avatar_url && <a className="text-link" href={user.avatar_url} download>دانلود عکس پروفایل</a>}
             {role === "driver" && user.avatar_url && (
               <button
                 type="button"
@@ -136,6 +131,7 @@ export default function Account({
                 حذف عکس
               </button>
             )}
+            {logoutButton}
           </div>
         </section>
       </div>
@@ -144,7 +140,6 @@ export default function Account({
 
   return (
     <>
-      <PageTitle title="حساب کاربری" />
       <div className="settings-grid">
         <section className="card form-card">
           <h2>ظاهر برنامه</h2>
@@ -174,6 +169,7 @@ export default function Account({
                 {user.verified ? "احراز شده" : "در انتظار احراز"}
               </p>
               {avatarPicker}
+              {user.avatar_url && <a className="text-link" href={user.avatar_url} download>دانلود عکس پروفایل</a>}
             </div>
           </div>
           <ActionForm
@@ -215,6 +211,7 @@ export default function Account({
               setToast("اطلاعات حساب ذخیره شد.");
             }}
           />
+          <div className="form-actions">{logoutButton}</div>
         </section>
         <section className="card form-card">
           <h2>تغییر رمز عبور</h2>

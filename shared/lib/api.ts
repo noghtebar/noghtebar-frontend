@@ -1,4 +1,6 @@
 import { TRACTOR_TYPES, TRAILER_TYPES } from "./vehicle-config";
+import { formatJalali } from "./jalali-date";
+import { panelRole } from "./panels";
 
 export type Role = "owner" | "driver" | "operator" | "inspector";
 export type User = {
@@ -90,10 +92,12 @@ export type Shipment = {
     sms_sent: boolean;
     code_verified: boolean;
     photo_url: string;
+    photo_name?: string;
     code?: string;
   } | null;
   pod?: {
     photo_count: number;
+    photos?: { id: number; name: string; url: string }[];
     otp_sent: boolean;
     verified: boolean;
     exception_reason: string;
@@ -136,7 +140,7 @@ export type Shipment = {
     decision?: string;
     decision_note?: string;
     checklist?: { key: string; label: string; checked: boolean; note: string }[];
-    photos?: { id: number; kind: string; url: string }[];
+    photos?: { id: number; kind: string; name?: string; url: string }[];
     created_at: string;
   }[];
   documents: { id: number; name: string; url: string }[];
@@ -251,8 +255,7 @@ export const complaintStatuses: Record<string, string> = {
 };
 export const number = (n: number | string | undefined) =>
   Number(n || 0).toLocaleString("fa-IR");
-export const date = (s: string) =>
-  s ? new Date(s).toLocaleDateString("fa-IR") : "—";
+export const date = (s: string) => formatJalali(s);
 export const ago = (s: string) => {
   const minutes = Math.floor((Date.now() - new Date(s).getTime()) / 60000);
   if (!s || Number.isNaN(minutes)) return "—";
@@ -314,11 +317,17 @@ async function requestJSON(path: string, init: RequestInit = {}) {
   const controller = new AbortController(),
     timeout = setTimeout(() => controller.abort(), 30000);
   const cancel = () => controller.abort();
+  const headers = new Headers(init.headers);
+  if (process.env.NEXT_PUBLIC_ALAMUT_MULTI_APP === "0" && typeof window !== "undefined") {
+    const role = panelRole(window.location.pathname.split("/")[1]);
+    if (role) headers.set("X-Alamut-Panel", role);
+  }
   if (init.signal?.aborted) cancel();
   else init.signal?.addEventListener("abort", cancel, { once: true });
   try {
     const response = await fetch(path, {
       ...init,
+      headers,
       signal: controller.signal,
       credentials: "same-origin",
       cache: "no-store",

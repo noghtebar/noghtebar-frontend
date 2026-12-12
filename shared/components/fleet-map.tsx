@@ -1,4 +1,5 @@
 "use client";
+import { jalaliDateTime } from "@/lib/jalali-date";
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
 export type MapPoint = {
@@ -94,7 +95,7 @@ export default function FleetMap({
         (p.label || "موقعیت راننده") +
         (p.created_at
           ? " · " +
-            new Date(p.observed_at || p.created_at).toLocaleString("fa-IR")
+            jalaliDateTime(p.observed_at || p.created_at)
           : "");
       L.circleMarker([lat, lng], {
         radius: 9,

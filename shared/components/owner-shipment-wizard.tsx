@@ -6,6 +6,7 @@ import dimensions from "../data/vehicle-dimensions.json";
 import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones } from "./owner-shipment-place";
 import ShipmentSearchSelect from "./shipment-search-select";
 import PersianDate from "./persian-date";
+import { SelectedUploadPreviews } from "./upload-preview";
 import {
   api,
   ApiError,
@@ -842,6 +843,7 @@ export default function OwnerShipmentWizard({
               }
             />
           </label>
+          <SelectedUploadPreviews files={photos} />
           <label className="full">
             توضیحات حمل
             <LocalizedTextarea

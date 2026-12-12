@@ -22,8 +22,6 @@ import {
   ArrowUpLeft,
   Check,
   ChevronLeft,
-  Download,
-  FileText,
   MapPin,
   Paperclip,
   ShieldCheck,
@@ -39,6 +37,7 @@ import DriverTrip from "./driver-trip";
 import { OfferExpiry } from "./driver-desk";
 import InspectorVisit from "./inspector-visit";
 import ShipmentChat from "./shipment-chat";
+import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
 export default function ShipmentDetail({
   shipment,
   user,
@@ -62,6 +61,12 @@ export default function ShipmentDetail({
   mutate: Mutate;
   reload?: () => Promise<void>;
 }) {
+  function uploadDocument(file: File, endpoint: "documents" | "waybill-photo") {
+    const data = new FormData();
+    data.set("file", file);
+    return mutate("shipments/" + shipment.id + "/" + endpoint + "/", data);
+  }
+
   const driverView = role === "driver";
   const driverPreview = driverView && (!user || shipment.driver !== user.id);
   const driverHistory = driverView && ["delivered", "completed", "cancelled"].includes(shipment.status);
@@ -394,25 +399,10 @@ export default function ShipmentDetail({
                     >
                       صدور کد بارنامه
                     </button>
-                    <label className="secondary-btn upload-btn">
+                    <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
+                      onUpload={(file) => uploadDocument(file, "waybill-photo")}>
                       عکس بارنامه
-                      <input
-                        className="sr-only"
-                        type="file"
-                        accept=".pdf,.png,.jpg,.jpeg"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          const data = new FormData();
-                          data.set("file", file);
-                          await mutate(
-                            "shipments/" + shipment.id + "/waybill-photo/",
-                            data,
-                          );
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
+                    </PhotoUploadPicker>
                     {shipment.waybill?.code && (
                       <p className="info-note">
                         کد بارنامه: <b dir="ltr">{toPersianDigits(shipment.waybill.code ?? "")}</b>
@@ -574,22 +564,15 @@ export default function ShipmentDetail({
                   </button>
                   {shipment.waybill_code && <p>کد پیامک‌شده: <b>{toPersianDigits(shipment.waybill_code ?? "")}</b></p>}
                   {shipment.waybill_verified && (
-                    <form
-                      className="rating-form"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const input = event.currentTarget.elements.namedItem("photo") as HTMLInputElement;
-                        const file = input.files?.[0];
-                        if (!file) return;
+                    <PhotoUploadPicker accept="image/jpeg,image/png,image/webp" disabled={busy}
+                      onUpload={(file) => {
                         const body = new FormData();
-                        body.append("action", "photo");
-                        body.append("photo", file);
-                        void mutate("shipments/" + shipment.id + "/waybill/", body, "عکس بارنامه ذخیره شد.");
-                      }}
-                    >
-                      <label>عکس بارنامه<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
-                      <button className="btn" disabled={busy}>بارگذاری عکس بارنامه</button>
-                    </form>
+                        body.set("action", "photo");
+                        body.set("photo", file);
+                        return mutate("shipments/" + shipment.id + "/waybill/", body, "عکس بارنامه ذخیره شد.");
+                      }}>
+                      بارگذاری عکس بارنامه
+                    </PhotoUploadPicker>
                   )}
                   <form
                     className="rating-form"
@@ -664,7 +647,6 @@ export default function ShipmentDetail({
               shipment={shipment}
               busy={busy}
               mutate={mutate}
-              supportPhone={undefined}
             />
           )}
           {Boolean(shipment.offers?.length) && (
@@ -691,30 +673,33 @@ export default function ShipmentDetail({
               </dl>
             </section>
           )}
+          {!driverPreview && (!driverView || driverHistory) && shipment.waybill?.photo_url && (
+            <section className="card detail-section">
+              <h2>بارنامه</h2>
+              <SavedAttachment
+                url={shipment.waybill.photo_url}
+                downloadUrl={shipment.waybill.photo_url + "?download=1"}
+                name={shipment.waybill.photo_name || "بارنامه"}
+                image={!shipment.waybill.photo_name || isImageName(shipment.waybill.photo_name)}
+              />
+            </section>
+          )}
+          {!driverPreview && (!driverView || driverHistory) && Boolean(shipment.pod?.photos?.length) && (
+            <section className="card detail-section">
+              <h2>تصاویر تحویل</h2>
+              <div className="attachment-grid">
+                {shipment.pod?.photos?.map((photo) => <SavedAttachment key={photo.id} {...photo} />)}
+              </div>
+            </section>
+          )}
           {!driverPreview && <section className="card detail-section">
             <div className="card-head">
               <h2>اسناد و پیوست‌ها</h2>
               {(role !== "driver" || shipment.driver === user?.id) && (
-                <label className="secondary-btn upload-btn">
+                <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
+                  onUpload={(file) => uploadDocument(file, "documents")}>
                   <Paperclip size={16} /> افزودن سند
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg"
-                    className="sr-only"
-                    disabled={busy}
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const data = new FormData();
-                      data.set("file", file);
-                      await mutate(
-                        "shipments/" + shipment.id + "/documents/",
-                        data,
-                      );
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
+                </PhotoUploadPicker>
               )}
             </div>
             <p className="muted small">
@@ -722,13 +707,9 @@ export default function ShipmentDetail({
               با محموله
             </p>
             {shipment.documents?.length ? (
-              <div className="documents">
-                {shipment.documents.map((d) => (
-                  <a href={d.url} key={d.id}>
-                    <FileText size={22} />
-                    <span>{d.name}</span>
-                    <Download size={17} />
-                  </a>
+              <div className="attachment-grid">
+                {shipment.documents.map((doc) => (
+                  <SavedAttachment key={doc.id} name={doc.name} url={doc.url} />
                 ))}
               </div>
             ) : (
@@ -816,6 +797,13 @@ export default function ShipmentDetail({
                       پلمب: {i.seal_number} · {date(i.created_at)}
                     </p>
                     <p>{i.notes}</p>
+                    {Boolean(i.photos?.length) && (
+                      <div className="attachment-grid">
+                        {i.photos?.map((photo) => (
+                          <SavedAttachment key={photo.id} url={photo.url} name={photo.name || "عکس بازرسی"} image />
+                        ))}
+                      </div>
+                    )}
                     {driverView && i.decision && (
                       <p>
                         {({ pending: "در انتظار بررسی", approved: "تأیید شد", corrected: "تأیید با اصلاح", stopped: "توقف بار" } as Record<string, string>)[i.decision]}

@@ -2,13 +2,13 @@
 import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "@/lib/navigation";
 import { api, vehicles, number, type User } from "@/lib/api";
+import { formatJalali } from "@/lib/jalali-date";
 import { ActionForm, type Field } from "../forms";
 import VehicleWizard from "./vehicle-wizard";
 import { describeVehicle } from "@/lib/vehicle-config";
 import { Loading } from "../ui";
-import { UploadPreview, previewSource } from "../upload-preview";
+import { PhotoUploadPicker, SavedAttachment, UploadPreview, previewSource } from "../upload-preview";
 type Credential = {
   id: number;
   kind: string;
@@ -254,20 +254,12 @@ export default function Onboarding({
   const step = selectedStep ?? (reviewState ? 3 : savedStep);
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">پرونده همکاری راننده</span>
-          <h1>
-            {review ? "بررسی مدارک " + data.user.name : "تکمیل ثبت‌نام راننده"}
-          </h1>
-          <p>
-            {review
-              ? "مدارک و مشخصات را پیش از اعلام نتیجه بررسی کنید."
-              : "هر مرحله پس از ذخیره در پروندهٔ شما می‌ماند."}
-          </p>
+      {review && (
+        <div className="page-heading">
+          <h1>بررسی مدارک {data.user.name}</h1>
+          <span className="badge">{labels[p.status]}</span>
         </div>
-        <span className="badge">{labels[p.status]}</span>
-      </div>
+      )}
       {p.review_note && (
         <p className="info-note">آخرین نظر اپراتور، {p.review_note}</p>
       )}
@@ -280,24 +272,19 @@ export default function Onboarding({
                   ? "مرحلهٔ " + number(step + 1) + " از ۴"
                   : labels[p.status]}
               </b>
-              <span role="status">
-                {data.user.driver_market_enabled
-                  ? "دسترسی بازار بار فعال است."
-                  : p.status === "approved"
+              {!data.user.driver_market_enabled && (
+                <span role="status">
+                  {p.status === "approved"
                     ? "برای فعال شدن بازار، وضعیت احراز و اعتبار مدارک را بررسی کنید."
                     : "بازار بار پس از تأیید پرونده و اعتبار مدارک باز می‌شود."}
-              </span>
+                </span>
+              )}
             </div>
             <progress
               aria-label="پیشرفت پرونده"
               max={4}
               value={reviewState ? 4 : savedStep}
             />
-            {data.user.driver_market_enabled && !editing && (
-              <Link href="/driver/market" className="btn">
-                ورود به بازار بار
-              </Link>
-            )}
             {data.renewal_required && !editing && (
               <button
                 className="secondary-btn"
@@ -353,23 +340,15 @@ export default function Onboarding({
                 <span className="avatar large">{data.user.first_name?.[0] || "ر"}</span>
               )}
               <div>
-                <label className="secondary-btn upload-btn">
+                <PhotoUploadPicker accept=".jpg,.jpeg,.png" onUpload={async (file) => {
+                  const body = new FormData();
+                  body.set("file", file);
+                  await api("onboarding/avatar/", "POST", body);
+                  await load();
+                }}>
                   انتخاب عکس پروفایل
-                  <input
-                    className="sr-only"
-                    type="file"
-                    accept=".jpg,.jpeg,.png"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const body = new FormData();
-                      body.set("file", file);
-                      await api("onboarding/avatar/", "POST", body);
-                      await load();
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
+                </PhotoUploadPicker>
+                {data.user.avatar_url && <a className="text-link" href={data.user.avatar_url} download>دانلود عکس پروفایل</a>}
                 {data.user.avatar_url && (
                   <button
                     type="button"
@@ -468,9 +447,7 @@ export default function Onboarding({
                   />
                   {doc ? (
                     <>
-                      <a className="text-link" href={doc.url}>
-                        دریافت {doc.name}
-                      </a>
+                      <SavedAttachment url={doc.url} name={doc.name} />
                       {doc.note && <p className="error">{doc.note}</p>}
                     </>
                   ) : (
@@ -564,9 +541,7 @@ export default function Onboarding({
                 <dt>{f.label}</dt>
                 <dd>
                   {f.type === "date" && f.value
-                    ? new Date(
-                        String(f.value) + "T12:00:00Z",
-                      ).toLocaleDateString("fa-IR")
+                    ? formatJalali(String(f.value))
                     : String(f.value || "تکمیل نشده")}
                 </dd>
               </div>
