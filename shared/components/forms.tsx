@@ -250,7 +250,6 @@ export function ShipmentForm({
     {
       name: "destination_address",
       label: "نشانی دقیق تخلیه",
-      required: true,
       type: "textarea",
       value: get("destination_address"),
     },

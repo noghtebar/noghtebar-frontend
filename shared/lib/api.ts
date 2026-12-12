@@ -1,3 +1,4 @@
+import { TRACTOR_TYPES, TRAILER_TYPES } from "./vehicle-config";
 import { formatJalali } from "./jalali-date";
 import { panelRole } from "./panels";
 
@@ -39,6 +40,10 @@ export type Shipment = {
   title: string;
   origin: string;
   destination: string;
+  origin_province?: string;
+  destination_province?: string;
+  origin_city_id?: number | null;
+  destination_city_id?: number | null;
   origin_address: string;
   destination_address: string;
   recipient_name: string;
@@ -70,6 +75,8 @@ export type Shipment = {
   destination_lat?: string | null;
   destination_lng?: string | null;
   trailer_type?: string;
+  tractor_type?: string;
+  trailer_variants?: string[];
   requires_inspector?: boolean;
   cancel_reason?: string;
   operator_price?: number | null;
@@ -211,6 +218,15 @@ export const trailerTypes: Record<string, string> = {
   "ترانزیت چادری": "ترانزیت چادری",
   کانتینربر: "کانتینربر",
 };
+export function shipmentVehicleLabel(shipment: Pick<Shipment, "tractor_type" | "vehicle_type">) {
+  return TRACTOR_TYPES.find(({ value }) => value === shipment.tractor_type)?.label
+    || vehicles[shipment.vehicle_type] || shipment.vehicle_type;
+}
+export function shipmentTrailerLabel(shipment: Pick<Shipment, "tractor_type" | "trailer_variants" | "trailer_type">) {
+  const options = TRAILER_TYPES[shipment.tractor_type as keyof typeof TRAILER_TYPES] || [];
+  return options.filter(({ value }) => shipment.trailer_variants?.includes(value))
+    .map(({ label }) => label).join("، ") || shipment.trailer_type || "";
+}
 export const pickupWindows: Record<string, string> = {
   "08-12": "۸ تا ۱۲",
   "12-16": "۱۲ تا ۱۶",

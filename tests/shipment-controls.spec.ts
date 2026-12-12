@@ -6,6 +6,7 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
     id: 12,
     role,
     name: "کاربر آزمون",
+    phone: "09123456789",
     national_id: "1234567891",
     postal_code: "1234567890",
     kyc_status: "approved",
@@ -51,12 +52,14 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
 test("owner selects route cities with keyboard and validates the pin and origin address", async ({
   page,
 }) => {
+  const browserErrors: string[] = [];
+  page.on("pageerror", (error) => browserErrors.push(error.message));
   await mockPanel(page, "owner");
   await page.setViewportSize({ width: 360, height: 800 });
   await page.addInitScript(() =>
     localStorage.setItem(
       "owner-shipment-draft",
-      JSON.stringify({ title: "بار تست", cargo_type: "کاغذ", weight: "2" }),
+      JSON.stringify({ title: "بار تست", weight: "2" }),
     ),
   );
   await page.route("https://*.tile.openstreetmap.org/**", (route) =>
@@ -67,6 +70,28 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   );
   await page.goto(roleOrigin("owner") + "/owner/shipments/new");
   const next = page.getByRole("button", { name: "مرحله بعد" });
+  const cargo = page.getByRole("combobox", { name: "نوع کالا" });
+  await cargo.press("ArrowDown");
+  const cargoList = page.getByRole("listbox");
+  await expect(cargoList.getByRole("option")).toHaveCount(49);
+  await cargoList.evaluate((list) => { list.scrollTop = list.scrollHeight; });
+  await expect(cargoList.getByRole("option")).toHaveCount(97);
+  await cargo.fill("كاغذ");
+  await expect(page.getByRole("option", { name: "کاغذ تحریر", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "سایر", exact: true })).toBeInViewport();
+  await cargo.fill("بدون‌نتیجهٔ‌آزمایشی");
+  await page.getByRole("option", { name: "سایر", exact: true }).click();
+  await page.getByLabel(/توضیح نوع کالا/).fill("بار مخصوص تست");
+  const length = page.getByLabel("طول (متر)");
+  await length.fill("۲۰٫۰۱");
+  await expect(length).toHaveAttribute("aria-invalid", "true");
+  await next.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("۲۰ متر");
+  await length.fill("۶٫۲");
+  const bounds = await Promise.all(["طول (متر)", "عرض (متر)", "ارتفاع (متر)"].map(
+    (label) => page.getByLabel(label).boundingBox(),
+  ));
+  expect(new Set(bounds.map((box) => box?.y)).size).toBe(1);
   await next.click();
   await next.click();
   const origin = page.getByRole("combobox", { name: /شهر مبدأ/ });
@@ -77,6 +102,7 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await origin.press("Enter");
   await expect(origin).toHaveValue("قزوین");
   await expect(formAlert).toContainText("روی نقشه");
+  expect((await page.locator(".map-canvas").boundingBox())?.height).toBeGreaterThan(300);
   await page.locator(".map-canvas.leaflet-container").focus();
   await page.keyboard.press("ArrowRight");
   await page.getByRole("button", { name: "ثبت مرکز نقشه" }).press("Enter");
@@ -86,9 +112,18 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   const destination = page.getByRole("combobox", { name: /شهر مقصد/ });
   await destination.fill("تهران");
   await page
-    .getByRole("option", { name: "تهران · تهران", exact: true })
+    .getByRole("option", { name: "تهران استان تهران", exact: true })
     .click();
-  await expect(page.getByLabel(/محدوده تهران/)).toBeVisible();
+  const zone = page.getByRole("combobox", { name: /محدودهٔ مقصد تهران/ });
+  await expect(zone).toBeVisible();
+  await zone.fill("غرب");
+  await page.getByRole("option", { name: "غرب و شمال غرب", exact: true }).click();
+  await next.click();
+  await page.getByRole("button", { name: "بله، بار برای خودم است" }).click();
+  await expect(page.getByText("گیرنده همان حساب شماست", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" }).click();
+  await expect(page.getByLabel(/نام و نام خانوادگی گیرنده/)).toBeEditable();
+  expect(browserErrors).toEqual([]);
 });
 
 test("mobile shipment drawer applies and removes filters from the API and CSV", async ({
