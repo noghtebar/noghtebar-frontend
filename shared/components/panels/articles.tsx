@@ -159,8 +159,7 @@ export default function Editorial() {
           onClose={() => setSelected(null)}
         >
           <p className="info-note">
-            متن ساده بنویسید. برای تیتر بخش از «## عنوان» در ابتدای خط استفاده
-            کنید. محتوای HTML اجرا نمی‌شود. پیش‌نویس برای عموم قابل مشاهده نیست.
+            برای تیتر بخش، «## عنوان» را در ابتدای خط بنویسید.
           </p>
           <ActionForm
             fields={[

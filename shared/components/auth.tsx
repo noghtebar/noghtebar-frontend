@@ -248,7 +248,6 @@ export default function Auth({
             {!sent && localLoginCodes && staffPhoneLogin && (
               <p className="muted">
                 شمارهٔ نمونهٔ این پنل <bdi dir="ltr">{toPersianDigits(demoPhones[role] || "")}</bdi>.
-                پس از درخواست، کد توسعه داخل فرم نمایش داده می‌شود.
               </p>
             )}
             {sent && requiresPassword && (

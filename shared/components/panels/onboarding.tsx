@@ -3,6 +3,7 @@ import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, vehicles, number, type User } from "@/lib/api";
+import Link from "@/lib/navigation";
 import { formatJalali } from "@/lib/jalali-date";
 import { ActionForm, type Field } from "../forms";
 import VehicleWizard from "./vehicle-wizard";
@@ -47,7 +48,8 @@ type RecordData = {
   documents: Credential[];
   vehicle: Vehicle | null;
   required_documents: string[];
-  renewal_required?: boolean;
+  editable?: boolean;
+  documents_expired?: boolean;
 };
 const labels: Record<string, string> = {
   draft: "تکمیل اطلاعات",
@@ -86,7 +88,6 @@ export default function Onboarding({
   const review = Boolean(driverId),
     [data, setData] = useState<RecordData | null>(null),
     [selectedStep, setStep] = useState<number | null>(null),
-    [editing, setEditing] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
@@ -125,10 +126,10 @@ export default function Onboarding({
   }, [load]);
   const status = data?.profile.status;
   useEffect(() => {
-    if (review || status !== "submitted" || editing) return;
+    if (review || status !== "submitted") return;
     const timer = setInterval(() => void load(true), 15000);
     return () => clearInterval(timer);
-  }, [review, status, editing, load]);
+  }, [review, status, load]);
   function stage(kind: string, file: File) {
     if (pending?.url) URL.revokeObjectURL(pending.url);
     setPending({ kind, file, url: previewSource(file) });
@@ -161,7 +162,7 @@ export default function Onboarding({
   const licenseFlow = Boolean(p.license_number || !data.vehicle);
   const nationalId: Field = {
     name: "national_id",
-    label: "کد ملی (۱۰ رقم)",
+    label: "کد ملی",
     value: p.national_id,
     required: true,
     maxLength: 10,
@@ -179,7 +180,7 @@ export default function Onboarding({
     nationalId,
     {
       name: "license_number",
-      label: "شماره گواهینامه (۱۰ رقم)",
+      label: "شماره گواهینامه",
       value: p.license_number || "",
       required: true,
       maxLength: 10,
@@ -249,9 +250,11 @@ export default function Onboarding({
       : missing.length
         ? 2
         : 3;
-  const reviewState = p.status === "submitted" || p.status === "approved";
-  const editable = !review && (!reviewState || editing);
-  const step = selectedStep ?? (reviewState ? 3 : savedStep);
+  const reviewState = p.status !== "draft";
+  const editable = !review && (data.editable ?? !reviewState);
+  const step = !editable && selectedStep !== null && selectedStep < 2
+    ? 3
+    : selectedStep ?? (reviewState ? 3 : savedStep);
   return (
     <>
       {review && (
@@ -272,7 +275,7 @@ export default function Onboarding({
                   ? "مرحلهٔ " + number(step + 1) + " از ۴"
                   : labels[p.status]}
               </b>
-              {!data.user.driver_market_enabled && (
+              {!data.user.driver_market_enabled && !data.documents_expired && (
                 <span role="status">
                   {p.status === "approved"
                     ? "برای فعال شدن بازار، وضعیت احراز و اعتبار مدارک را بررسی کنید."
@@ -285,16 +288,11 @@ export default function Onboarding({
               max={4}
               value={reviewState ? 4 : savedStep}
             />
-            {data.renewal_required && !editing && (
-              <button
-                className="secondary-btn"
-                onClick={() => {
-                  setEditing(true);
-                  setStep(0);
-                }}
-              >
-                تمدید مدارک
-              </button>
+            {!editable && (
+              <p className="info-note">
+                {data.documents_expired ? "اعتبار مدارک تمام شده است. برای تمدید از " : "برای اصلاح پرونده از "}
+                <Link href="/driver/tickets">مرکز پشتیبانی</Link> پیام بفرستید.
+              </p>
             )}
           </div>
           <Stepper
@@ -310,6 +308,10 @@ export default function Onboarding({
                 fontFamily: "inherit",
                 fontSize: "0.8rem",
               },
+              ...(p.status === "approved" && {
+                "& .MuiStepButton-root:disabled": { opacity: 1 },
+                "& .MuiStepLabel-label.Mui-completed.Mui-disabled": { color: "var(--ink)" },
+              }),
             }}
           >
             {steps.map((title, i) => (
@@ -378,10 +380,6 @@ export default function Onboarding({
       {editable && step === 1 && (
         <section className="card form-card">
           <h2>خودرو، پلاک و شماره هوشمند</h2>
-          <p className="muted">
-            شماره کارت هوشمند باید با پلاک همین خودرو یکی باشد. تطبیق خودکار با
-            سامانه دولتی انجام نمی‌شود.
-          </p>
           <VehicleWizard
             initial={data.vehicle || undefined}
             identityLicense={p.license_number}
@@ -396,11 +394,6 @@ export default function Onboarding({
       {(review || step === 2) && (
         <section className="card form-card">
           <h2>مدارک راننده و خودرو</h2>
-          <p className="muted">
-            {licenseFlow
-              ? "تصویر گواهینامه و سلفی با گواهینامه را بارگذاری کنید."
-              : "گواهینامه، کارت خودرو و بیمه‌نامه الزامی‌اند. برای هویت، کارت ملی همراه سلفی یا شناسنامه همراه سلفی را بارگذاری کنید."}
-          </p>
           <div className="credential-grid">
             {visibleKinds.map(([kind, label]) => {
               const doc = data.documents.find((d) => d.kind === kind);
@@ -570,12 +563,7 @@ export default function Onboarding({
             </div>
           </dl>
           {review ? (
-            p.status !== "submitted" ? (
-              <p className="info-note">
-                پرونده در انتظار بررسی نیست؛ نتیجه ثبت‌شده در بالای صفحه نمایش
-                داده می‌شود.
-              </p>
-            ) : (
+            p.status === "submitted" && (
               <ActionForm
                 fields={[
                   {
@@ -620,10 +608,6 @@ export default function Onboarding({
                   {missing.map((kind) => kinds[kind] || kind).join("، ")}
                 </p>
               )}
-              <p className="info-note">
-                تغییر مشخصات یا جایگزینی مدارک، تأیید قبلی را لغو می‌کند و به
-                بررسی مجدد نیاز دارد. تأیید اپراتور، استعلام دولتی نیست.
-              </p>
               {editable && (
                 <button
                   className="btn"
@@ -639,7 +623,6 @@ export default function Onboarding({
                     try {
                       await api("onboarding/submit/", "POST", {});
                       await load();
-                      setEditing(false);
                       setStep(3);
                       setMessage("پرونده برای بررسی ارسال شد.");
                     } catch (e) {

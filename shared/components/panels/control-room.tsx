@@ -99,7 +99,7 @@ export default function ControlRoom() {
       </div>
       <p className="info-note">
         پیام‌های در صف: {number(data.email_queue)} · ارسال ناموفق:{" "}
-        {number(data.email_failed)} · زمان آخرین موقعیت، ملاک تازگی داده است.
+        {number(data.email_failed)}
       </p>
       <section className="card form-card">
         <div className="card-head">
