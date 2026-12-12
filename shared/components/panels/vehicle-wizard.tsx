@@ -2,7 +2,7 @@
 import { toPersianDigits } from "@/lib/digits";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { Pencil } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import IranPlate, { PlatePreview } from "./iran-plate";
 import {
   TRAILER_TYPES,
@@ -61,7 +61,6 @@ export default function VehicleWizard({
     specs: Record<string, string>;
   }) => Promise<void>;
 }) {
-  const smartHelpId = useId();
   const [step, setStep] = useState(0);
   const [tractor, setTractor] = useState(initial?.tractor_type || "");
   const [trailer, setTrailer] = useState(initial?.trailer_type || "");
@@ -268,17 +267,12 @@ export default function VehicleWizard({
                 inputMode="numeric"
                 maxLength={7}
                 dir="ltr"
-                placeholder="مثال: ۴۱۲۱۳۹۴"
-                aria-describedby={smartHelpId}
                 data-vehicle-field="smart"
                 onValueChange={(inputValue) =>
                   setSmart(inputValue.replace(/\D/g, "").slice(0, 7))
                 }
               />
             </label>
-            <p className="info-note" id={smartHelpId}>
-              شماره هوشمند خودرو باید با شماره پلاک شما تطابق داشته باشد.
-            </p>
           </div>
           {fields.length > 0 && (
             <fieldset className="vehicle-specifications">

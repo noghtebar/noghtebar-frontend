@@ -1233,8 +1233,7 @@ export default function Workspace({
               }
             >
               <p className="info-note">
-                ظرفیت، نوع خودرو و سفر فعال راننده در سرور بررسی می‌شود. در صورت
-                وجود پیشنهاد، کرایه پیشنهادی همان راننده ثبت می‌شود.
+                اگر راننده کرایه‌ای پیشنهاد داده باشد، همان مبلغ ثبت می‌شود.
               </p>
             </ActionForm>
           )}
@@ -1268,7 +1267,7 @@ export default function Workspace({
               fields={[
                 {
                   name: "note",
-                  label: "دلیل لغو (حداقل ۵ نویسه)",
+                  label: "دلیل لغو",
                   type: "textarea",
                   full: true,
                   required: true,
@@ -1354,8 +1353,7 @@ export default function Workspace({
               }
             >
               <p className="info-note">
-                مبلغ: {money((modal.data as Invoice).amount)}. این اقدام، ثبت
-                پرداخت انجام‌شده در حسابداری است و انتقال وجه انجام نمی‌دهد.
+                مبلغ: {money((modal.data as Invoice).amount)}. این فرم برای ثبت پرداخت انجام‌شده است.
               </p>
             </ActionForm>
           )}

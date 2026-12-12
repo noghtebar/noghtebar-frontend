@@ -94,9 +94,6 @@ export default function InspectorVisit({
   return (
     <section className="card detail-section">
       <h2>چک‌لیست بازرسی {stage === "loading" ? "بارگیری" : "تحویل"}</h2>
-      <p className="muted">
-        بارگذاری عکس چک‌لیست را پاک نمی‌کند. توقف بار فقط پس از تصمیم مرکز عملیات است.
-      </p>
       {items.map((item) => (
         <label className="check-line" key={item.key}>
           <input

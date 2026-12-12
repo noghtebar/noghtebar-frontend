@@ -822,7 +822,6 @@ export default function ShipmentDetail({
         </div>
         {!driverPreview && <aside className="card timeline-card">
           <h2>داستان این مسیر</h2>
-          <p className="muted small">تمام تغییرات با نام ثبت‌کننده</p>
           <ol className="timeline">
             {shipment.events?.map((e, i) => (
               <li

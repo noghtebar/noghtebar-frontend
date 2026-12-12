@@ -143,9 +143,6 @@ export default function Account({
       <div className="settings-grid">
         <section className="card form-card">
           <h2>ظاهر برنامه</h2>
-          <p className="muted">
-            زمینه روشن یا تیره فقط روی همین دستگاه ذخیره می‌شود.
-          </p>
           <div className="theme-setting">
             <span>حالت نمایش</span>
             <ThemeToggle />
@@ -215,7 +212,6 @@ export default function Account({
         </section>
         <section className="card form-card">
           <h2>تغییر رمز عبور</h2>
-          <p className="muted">از رمز طولانی و غیرتکراری استفاده کنید.</p>
           <ActionForm
             fields={[
               {
