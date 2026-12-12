@@ -218,17 +218,21 @@ export default function Workspace({
   role,
   section,
   detailId,
+  sessionUser,
+  onSessionExpired,
 }: {
   role: Role;
   section: string;
   detailId?: string;
+  sessionUser?: User;
+  onSessionExpired?: () => void;
 }) {
   const dark = usePanelTheme();
   const notificationStore = useNotificationStore();
   const unreadCount = useUnreadCount();
   const router = useRouter(),
     base = "/" + panelPaths[role];
-  const [user, setUser] = useState<User | null>(null),
+  const [user, setUser] = useState<User | null>(sessionUser ?? null),
     [dash, setDash] = useState<Dash | null>(null),
     [shipments, setShipments] = useState<Page<Shipment> | null>(null),
     [shipment, setShipment] = useState<Shipment | null>(null),
@@ -239,6 +243,7 @@ export default function Workspace({
     [team, setTeam] = useState<User[]>([]),
     [ops, setOps] = useState<Ops | null>(null),
     [loading, setLoading] = useState(true),
+    [loadedRoute, setLoadedRoute] = useState<string>(),
     [error, setError] = useState(""),
     [toast, setToast] = useState(""),
     [confirmingLogout, setConfirmingLogout] = useState(false),
@@ -261,9 +266,10 @@ export default function Workspace({
   const [authError, setAuthError] = useState<unknown>(null),
     [authVersion, setAuthVersion] = useState(0);
   const requestVersion = useRef(0);
+  const route = section + ":" + (detailId ?? "");
   const currentNav = nav.find((n) => n.key === section);
-  const title = isNew ? "ثبت درخواست حمل" :
-    currentNav?.label ||
+  const title =
+    (isNew ? "ثبت درخواست حمل" : currentNav?.label) ||
     (section === "notifications"
       ? "اعلان‌ها"
       : section === "settings"
@@ -324,6 +330,7 @@ export default function Workspace({
     });
   }, `${role}:${userId}`);
   useEffect(() => {
+    if (sessionUser) return;
     let alive = true;
     setAuthError(null);
     api<User>("auth/me/")
@@ -341,21 +348,23 @@ export default function Workspace({
     return () => {
       alive = false;
     };
-  }, [role, router, authVersion, base]);
+  }, [role, router, authVersion, base, sessionUser]);
   useEffect(() => {
+    if (sessionUser) return;
     const expire = () => {
       setUser(null);
       router.replace(base + "/app");
     };
     window.addEventListener("alamut:session-expired", expire);
     return () => window.removeEventListener("alamut:session-expired", expire);
-  }, [base, router]);
+  }, [base, router, sessionUser]);
   useEffect(() => {
     setPage(1);
     setSearch("");
     setStatus("");
     setTicket(null);
     setShipment(null);
+    setModal(undefined);
     setError("");
     setDocumentsNotice("");
     requestVersion.current++;
@@ -444,12 +453,16 @@ export default function Workspace({
       await Promise.all(jobs);
     } catch (e) {
       if (current()) {
-        if (e instanceof ApiError && e.code === "not_authenticated")
-          router.replace(base + "/app");
-        else setError((e as Error).message);
+        if (e instanceof ApiError && e.code === "not_authenticated") {
+          if (onSessionExpired) onSessionExpired();
+          else router.replace(base + "/app");
+        } else setError((e as Error).message);
       }
     } finally {
-      if (current()) setLoading(false);
+      if (current()) {
+        setLoadedRoute(route);
+        setLoading(false);
+      }
     }
   }, [
     user,
@@ -463,6 +476,8 @@ export default function Workspace({
     role,
     router,
     base,
+    route,
+    onSessionExpired,
   ]);
   useEffect(() => {
     void load();
@@ -934,6 +949,7 @@ export default function Workspace({
   if (section === "owner-kyc" && role === "operator")
     content = <OwnerKycReview />;
   const showOwnerDocuments = section === "documents" && role === "owner" && user;
+  const showLoading = !showOwnerDocuments && (loading || loadedRoute !== route);
   if (showOwnerDocuments)
     content = <OwnerDocuments user={showOwnerDocuments} onChange={setUser} />;
   const workspace = (
@@ -1083,8 +1099,9 @@ export default function Workspace({
               error={authError}
               retry={() => setAuthVersion((v) => v + 1)}
             />
-          ) : null}
-          {authError ? null : error && !showOwnerDocuments ? (
+          ) : showLoading ? (
+            <Loading />
+          ) : error && !showOwnerDocuments ? (
             <div className="error-state">
               <h2>دریافت اطلاعات انجام نشد</h2>
               <p className="error" role="alert">
@@ -1094,10 +1111,8 @@ export default function Workspace({
                 تلاش مجدد
               </button>
             </div>
-          ) : loading && !showOwnerDocuments ? (
-            <Loading />
           ) : (
-            <PanelBoundary key={section + String(detailId)}>
+            <PanelBoundary key={route}>
               {content || (
                 <Empty
                   title="این صفحه در دسترس نقش شما نیست"
@@ -1114,7 +1129,7 @@ export default function Workspace({
       </div>
       {user && (
         <MobileNavigation
-          key={section + ":" + (detailId || "")}
+          route={route}
           tabs={tabs}
           links={links}
           help={siteHref("/help#" + role)}

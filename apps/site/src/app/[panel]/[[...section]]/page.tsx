@@ -36,6 +36,7 @@ export default async function PanelPage({ params, searchParams }: Props) {
   ) redirect("/" + panel + "/app");
   if (!validPanelRoute(panel, section)) notFound();
   if (!section.length) redirect("/" + panel + "/app");
+  if (panel === "owner") return null; // The panel layout renders the owner workspace.
   if (panel === "driver" && section[0] === "market") {
     const { tab } = await searchParams;
     redirect(driverShipmentHref(driverShipmentTab(typeof tab === "string" ? tab : null), section[1]));
