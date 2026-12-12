@@ -10,7 +10,8 @@ import {
   pickupWindows,
   statuses,
   urgencies,
-  vehicles,
+  shipmentTrailerLabel,
+  shipmentVehicleLabel,
   type Role,
   type Shipment,
   type User,
@@ -92,7 +93,7 @@ export default function ShipmentDetail({
     .map((part) => number(part || 0))
     .join(" × ");
   const facts: [string, string][] = [
-    ["نوع خودرو", vehicles[shipment.vehicle_type]],
+    ["نوع خودرو", shipmentVehicleLabel(shipment)],
     ["نوع کالا", shipment.cargo_type],
     ["بسته‌بندی", shipment.packaging],
     [
@@ -124,7 +125,7 @@ export default function ShipmentDetail({
     ],
     ["محدوده مبدأ", driverView ? "" : shipment.origin_zone || ""],
     ["محدوده مقصد", driverView ? "" : shipment.destination_zone || ""],
-    ["نوع گاری", shipment.trailer_type || ""],
+    ["نوع گاری", shipmentTrailerLabel(shipment)],
     [
       "بار حساس",
       shipment.requires_inspector ? "متصدی باید در بارگیری حاضر شود" : "",

@@ -33,18 +33,22 @@ export default function LocationPicker({
   lat,
   lng,
   focus,
+  center,
   placeholder,
   onPick,
 }: {
   lat?: string;
   lng?: string;
   focus?: string;
+  center?: Pin;
   placeholder: string;
-  onPick: (lat: number, lng: number, address: string | null) => void;
+  onPick: (lat: number, lng: number, address: string | null) => void | false;
 }) {
   const holder = useRef<HTMLDivElement>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  const positionRef = useRef({ lat, lng, center });
+  positionRef.current = { lat, lng, center };
   const mapRef = useRef<{
     map: import("leaflet").Map;
     marker: import("leaflet").CircleMarker | null;
@@ -59,8 +63,8 @@ export default function LocationPicker({
   const selectionVersion = useRef(0);
   async function choose(nextLat: number, nextLng: number) {
     if (!mapRef.current) return;
+    if (onPickRef.current(nextLat, nextLng, null) === false) return;
     const version = ++selectionVersion.current;
-    onPickRef.current(nextLat, nextLng, null);
 
     const current = mapRef.current;
     if (!current) return;
@@ -70,7 +74,7 @@ export default function LocationPicker({
         color: "#087f8c",
       }).addTo(current.map);
     } else current.marker.setLatLng([nextLat, nextLng]);
-    current.map.setView([nextLat, nextLng], 15);
+    current.map.setView([nextLat, nextLng], 15, { animate: false });
     const address = await reverseGeocode(nextLat, nextLng).catch(() => null);
     if (address && selectionVersion.current === version)
       onPickRef.current(nextLat, nextLng, address);
@@ -80,9 +84,12 @@ export default function LocationPicker({
     let alive = true;
     void import("leaflet").then((L) => {
       if (!alive || !holder.current || mapRef.current) return;
+      const { lat, lng, center } = positionRef.current;
       const start: [number, number] =
-        lat && lng ? [Number(lat), Number(lng)] : [35.6997, 51.338];
-      const map = L.map(holder.current).setView(start, lat ? 15 : 11);
+        lat && lng ? [Number(lat), Number(lng)] : center ? [center.lat, center.lng] : [35.6997, 51.338];
+      const map = L.map(holder.current, { zoomAnimation: false }).setView(
+        start, lat ? 15 : center ? 12 : 11,
+      );
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap",
       }).addTo(map);
@@ -102,6 +109,18 @@ export default function LocationPicker({
       mapRef.current = null;
     };
   }, []);
+
+  const centerLat = center?.lat;
+  const centerLng = center?.lng;
+  useEffect(() => {
+    const current = mapRef.current;
+    if (!current || (lat && lng)) return;
+    selectionVersion.current++;
+    current.marker?.remove();
+    current.marker = null;
+    if (centerLat != null && centerLng != null)
+      current.map.setView([centerLat, centerLng], 12, { animate: false });
+  }, [centerLat, centerLng, lat, lng]);
 
   useEffect(() => {
     if (!focus || (lat && lng)) return;

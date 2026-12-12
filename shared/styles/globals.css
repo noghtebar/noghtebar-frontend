@@ -950,6 +950,103 @@ label .required {
   min-width: 0;
   text-align: center;
 }
+.shipment-weight-voice {
+  display: flex;
+  align-items: end;
+}
+.shipment-dimensions,
+.shipment-choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: clamp(6px, 2vw, 14px);
+  min-width: 0;
+}
+.shipment-dimensions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.shipment-choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.shipment-dimensions legend,
+.shipment-choices legend {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.shipment-dimensions input {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 8px;
+}
+.shipment-dimensions input[aria-invalid="true"] {
+  border-color: #b94d48;
+}
+.shipment-choices button {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  text-align: start;
+}
+.shipment-choices button[aria-pressed="true"] {
+  border-color: var(--teal);
+  outline: 1px solid var(--teal);
+}
+.shipment-choices small {
+  color: var(--muted);
+}
+.owner-place,
+.owner-place-fields,
+.shipment-recipient-fields {
+  display: grid;
+  gap: 14px;
+}
+.owner-place-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.owner-place .map-canvas {
+  height: clamp(300px, 52vh, 550px);
+}
+.owner-place .map-search input {
+  min-width: 0;
+}
+.owner-place textarea {
+  min-height: 0;
+}
+.shipment-search-menu .MuiAutocomplete-listbox {
+  max-height: 280px;
+  padding-block: 0;
+}
+.shipment-search-menu .MuiAutocomplete-option {
+  display: grid;
+  justify-content: stretch;
+  text-align: start;
+}
+.shipment-search-menu .MuiAutocomplete-option small {
+  color: var(--muted);
+}
+.shipment-search-menu .MuiAutocomplete-option mark {
+  color: var(--teal);
+  background: transparent;
+  font-weight: 700;
+}
+.shipment-search-menu.MuiPaper-root {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.shipment-search-menu .MuiAutocomplete-option.Mui-focused,
+.shipment-search-menu .MuiAutocomplete-option[data-sticky].Mui-focused {
+  background: color-mix(in srgb, var(--teal) 14%, var(--paper));
+}
+.shipment-search-menu .MuiAutocomplete-option[data-sticky] {
+  position: sticky;
+  bottom: 0;
+  background-color: var(--paper, #fffdfa);
+  border-top: 1px solid var(--line);
+  color: var(--teal);
+  font-weight: 700;
+}
 .form-actions {
   margin-top: 26px;
   display: flex;

@@ -1,7 +1,7 @@
 "use client";
 import SuggestedInput from "../suggested-input";
 import {
-  api, date, money, number, pickupWindows, statuses, urgencies, vehicles,
+  api, date, money, number, pickupWindows, shipmentVehicleLabel, statuses, urgencies,
   type Page, type Shipment,
 } from "@/lib/api";
 import { toPersianDigits } from "@/lib/digits";
@@ -105,7 +105,7 @@ function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
       </div>
       <div className="driver-mission-meta">
         {(row.cargo_type || row.weight) && <span><Package size={16} />{[row.cargo_type, row.weight && number(row.weight) + " تن"].filter(Boolean).join(" · ")}</span>}
-        {row.vehicle_type && <span><Truck size={16} />{vehicles[row.vehicle_type] || row.vehicle_type}</span>}
+        {row.vehicle_type && <span><Truck size={16} />{shipmentVehicleLabel(row)}</span>}
         {row.pickup_date && <span><CalendarDays size={16} />{date(row.pickup_date)}{pickupWindow && " · " + pickupWindow}</span>}
         {row.distance_km != null && <span><LocateFixed size={16} />{number(row.distance_km)} کیلومتر تا مبدأ</span>}
       </div>
