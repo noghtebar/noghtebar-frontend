@@ -742,9 +742,6 @@ export default function OwnerShipmentWizard({
               onValueChange={(inputValue) => patch({ cargo_value_rial: inputValue })}
             />
           </label>
-          <p className="muted full">
-            ارزش در سامانه به تومان ذخیره می‌شود. حداقل ۱۰۰ میلیون ریال است.
-          </p>
           <label className="check-line">
             <input
               type="checkbox"

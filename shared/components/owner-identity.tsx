@@ -4,6 +4,7 @@ import { fullName, splitFullName } from "@/lib/personal-name";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { ActionForm, type Field } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
+import Link from "@/lib/navigation";
 import { useEffect, useState } from "react";
 import { IdentityDetails, IdentityPhoto } from "./identity-photo";
 import { Loading } from "./ui";
@@ -17,6 +18,7 @@ type Identity = {
   note: string;
   updated_at: string;
   user_name: string;
+  editable?: boolean;
   files: IdentityFile[];
 };
 const labels: Record<string, string> = {
@@ -32,6 +34,7 @@ const identityTypes = [
 
 export function OwnerKycReview() {
   const [rows, setRows] = useState<Identity[]>([]);
+  const [opened, setOpened] = useState<number | null>(null);
   const [note, setNote] = useState<Record<number, string>>({});
   const [error, setError] = useState("");
   useEffect(() => {
@@ -39,6 +42,16 @@ export function OwnerKycReview() {
       .then((page) => setRows(page.results))
       .catch((reason) => setError((reason as Error).message));
   }, []);
+  async function open(id: number) {
+    setError("");
+    try {
+      const current = await api<Identity>("owner-identity/" + id + "/");
+      setRows((rows) => rows.map((row) => row.id === id ? current : row));
+      setOpened(id);
+    } catch (reason) {
+      setError((reason as Error).message);
+    }
+  }
   async function review(id: number, status: "approved" | "rejected") {
     setError("");
     try {
@@ -68,13 +81,16 @@ export function OwnerKycReview() {
               {row.id_type === "birth_certificate" ? "شناسنامه" : "کارت ملی"} ·{" "}
               {labels[row.status] || row.status}
             </p>
-            <div className="attachment-grid">
+            {opened !== row.id && (
+              <button className="secondary-btn" onClick={() => void open(row.id)}>مشاهدهٔ پرونده</button>
+            )}
+            {opened === row.id && <div className="attachment-grid">
               {row.files.map((file) => (
                 <SavedAttachment key={file.id} url={file.url} name={file.slot === "selfie" ? "سلفی" : "مدرک"} image />
               ))}
-            </div>
+            </div>}
           </div>
-          {row.status === "pending" && row.files.length === 2 && (
+          {opened === row.id && row.status === "pending" && row.files.length === 2 && (
             <div className="shipment-actions">
               <LocalizedInput
                 value={note[row.id] || ""}
@@ -117,9 +133,10 @@ export function OwnerDocuments({
   const [message, setMessage] = useState("");
   const userKycStatus = user.kyc_status;
 
+  const waiting = identity?.status === "pending";
   useEffect(() => {
     const controller = new AbortController();
-    void api<Page<Identity>>(
+    const refresh = () => api<Page<Identity>>(
       "owner-identity/",
       "GET",
       undefined,
@@ -131,8 +148,13 @@ export function OwnerDocuments({
       .catch((reason: Error) => {
         if (!controller.signal.aborted) setError(reason.message);
       });
-    return () => controller.abort();
-  }, [userKycStatus]);
+    void refresh();
+    const timer = waiting ? setInterval(() => void refresh(), 15000) : undefined;
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [userKycStatus, waiting]);
 
   const approved =
     userKycStatus === "approved" || identity?.status === "approved";
@@ -142,7 +164,7 @@ export function OwnerDocuments({
     Boolean(
       user.first_name && user.last_name && user.national_id && user.postal_code,
     );
-  const locked = approved || pending;
+  const locked = approved || identity?.status === "rejected" || identity?.editable === false;
   const status = approved
     ? "approved"
     : pending
@@ -236,26 +258,6 @@ export function OwnerDocuments({
     }
   }
 
-  async function resubmit() {
-    if (!identity) return;
-    setBusy(true);
-    setError("");
-    try {
-      setIdentity(
-        await api<Identity>(
-          "owner-identity/" + identity.id + "/submit/",
-          "POST",
-          {},
-        ),
-      );
-      await refreshUser();
-    } catch (reason) {
-      setError((reason as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="owner-documents">
       <div className="owner-documents-sections">
@@ -311,13 +313,10 @@ export function OwnerDocuments({
             </p>
           )}
           {identity?.note && <p className="info-note">{identity.note}</p>}
+          {locked && <p className="info-note">برای اصلاح پرونده از <Link href="/owner/tickets">مرکز پشتیبانی</Link> پیام بفرستید.</p>}
           {identity !== undefined && !locked && (
             <>
-              <p className={complete ? "muted" : "info-note"}>
-                {complete
-                  ? "یک مدرک و سلفی با همان مدرک را بارگذاری کنید."
-                  : "ابتدا اطلاعات هویتی را ذخیره کنید."}
-              </p>
+              {!complete && <p className="info-note">ابتدا اطلاعات هویتی را ذخیره کنید.</p>}
               {complete && (
                 <div
                   className="owner-documents-types"
@@ -362,17 +361,6 @@ export function OwnerDocuments({
               ))}
             </div>
           )}
-          {identity?.status === "rejected" &&
-            complete &&
-            identity.files.length === 2 && (
-              <button
-                className="btn"
-                disabled={busy}
-                onClick={() => void resubmit()}
-              >
-                ارسال دوباره برای بررسی
-              </button>
-            )}
         </section>
       </div>
     </div>

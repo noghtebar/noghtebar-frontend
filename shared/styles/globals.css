@@ -5067,10 +5067,6 @@ img.avatar {
   align-items: start;
   gap: 14px 20px;
 }
-.vehicle-identifiers .info-note {
-  grid-column: 1 / -1;
-  margin: 0;
-}
 .vehicle-plate-field,
 .vehicle-specifications {
   min-width: 0;
