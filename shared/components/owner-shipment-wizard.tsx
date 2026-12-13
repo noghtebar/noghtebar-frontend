@@ -17,7 +17,7 @@ import {
 } from "@/lib/api";
 import { TRACTOR_TYPES, TRAILER_TYPES } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
-import { ArrowLeft, ArrowRight, Mic, Minus, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 const windows = Object.keys(pickupWindows);
@@ -528,39 +528,6 @@ export default function OwnerShipmentWizard({
                 <Plus size={18} aria-hidden="true" />
               </button>
             </div>
-          </div>
-          <div className="shipment-weight-voice">
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                const host = window as Window & {
-                  webkitSpeechRecognition?: new () => {
-                    lang: string;
-                    start: () => void;
-                    onresult: ((event: {
-                      results: { 0: { 0: { transcript: string } } };
-                    }) => void) | null;
-                  };
-                };
-                const Recognition = host.webkitSpeechRecognition;
-                if (!Recognition) {
-                  setError("مرورگر شما گفتار را به متن تبدیل نمی‌کند.");
-                  return;
-                }
-                const recognition = new Recognition();
-                recognition.lang = "fa-IR";
-                recognition.onresult = (event) => {
-                  const heard = event.results[0][0].transcript;
-                  const found = toAsciiDecimal(heard).match(/\d+(?:\.\d+)?/);
-                  if (found) patch({ weight: restoreWeight(found[0]) });
-                  else setError("وزنی در جمله شنیده نشد: " + heard);
-                };
-                recognition.start();
-              }}
-            >
-              <Mic size={14} /> گفتن وزن
-            </button>
           </div>
           <fieldset className="shipment-dimensions full">
             <legend>ابعاد بار (اختیاری)</legend>

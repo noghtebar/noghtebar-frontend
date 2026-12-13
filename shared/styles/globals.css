@@ -950,10 +950,6 @@ label .required {
   min-width: 0;
   text-align: center;
 }
-.shipment-weight-voice {
-  display: flex;
-  align-items: end;
-}
 .shipment-dimensions,
 .shipment-choices {
   border: 0;
