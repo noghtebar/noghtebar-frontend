@@ -1,5 +1,5 @@
 "use client";
-import SuggestedInput from "../suggested-input";
+import ShipmentSearchSelect, { type ShipmentOption } from "../shipment-search-select";
 import {
   api, date, money, number, pickupWindows, shipmentVehicleLabel, statuses, urgencies,
   type Page, type Shipment,
@@ -11,10 +11,12 @@ import {
   ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Clock3, History, LocateFixed,
   MapPin, Navigation, Package, Search, Truck,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Loading } from "../ui";
 
 type City = { province: string; name: string; lat: number | null; lng: number | null };
+type Places = { provinces: string[]; cities: City[] };
+type RoutePlace = ShipmentOption & { region: string };
 type Mode = "list" | "nearby" | "manual";
 type Coordinates = { lat: string; lng: string };
 type Results = Pick<Page<Shipment>, "count" | "next" | "previous" | "results">;
@@ -36,16 +38,37 @@ function nearbyProvince(cities: City[], location: Coordinates) {
   return distance < 1 ? province : "";
 }
 
-function placeSuggestions(cities: City[], provinces: string[], query: string) {
-  const text = query.trim().replaceAll("\u200c", "");
-  const suggestions = [
-    ...cities.filter(({ name }) => name.replaceAll("\u200c", "").includes(text))
-      .map(({ name, province }) => ({ value: name, detail: province })),
-    ...provinces.map((province) => ({ value: "استان " + province, detail: "همه شهرهای استان" }))
-      .filter(({ value }) => value.includes(text)),
-  ];
-  if (!text) return suggestions.slice(0, 34);
-  return suggestions.slice(0, 40);
+function locationKey(name: string) {
+  return name.replace(/[\s\u200c]/g, "").replaceAll("ي", "ی").replaceAll("ك", "ک").toLowerCase();
+}
+
+function filterRoutePlaces(options: RoutePlace[], { inputValue }: { inputValue: string }) {
+  const query = locationKey(inputValue);
+  const provinceQuery = locationKey(inputValue.replace(/^\s*استان\s+/, ""));
+  const provinces = options.filter((place) =>
+    !place.province && locationKey(place.region).includes(provinceQuery),
+  );
+  if (!query) return provinces;
+  const cities = options.flatMap((place) => {
+    const name = locationKey(place.name);
+    return place.province && name.includes(query) ? [{ place, name }] : [];
+  });
+  cities.sort((a, b) => Number(b.name.startsWith(query)) - Number(a.name.startsWith(query))
+    || a.name.length - b.name.length || a.name.localeCompare(b.name, "fa"));
+  return [...provinces, ...cities.slice(0, 30).map(({ place }) => place)];
+}
+
+function RoutePlaceSelect({ label, placeholder, options, value, onChange }: {
+  label: string;
+  placeholder: string;
+  options: RoutePlace[];
+  value: RoutePlace | null;
+  onChange: (place: RoutePlace | null) => void;
+}) {
+  return <ShipmentSearchSelect label={label} placeholder={placeholder} options={options}
+    value={value} onChange={onChange} openOnFocus required={false}
+    emptyMessage="نتیجه‌ای پیدا نشد" filterOptions={filterRoutePlaces}
+    getOptionLabel={(place) => place.province ? `${place.name} — استان ${place.province}` : place.name} />;
 }
 
 const tabs = [
@@ -151,10 +174,10 @@ export default function DriverDesk({
 function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (count: number) => void }) {
   const [mode, setMode] = useState<Mode>("list");
   const [page, setPage] = useState(1);
-  const [origin, setOrigin] = useState("");
-  const [destination, setDestination] = useState("");
-  const [cities, setCities] = useState<City[]>([]);
-  const [province, setProvince] = useState("");
+  const [origin, setOrigin] = useState<RoutePlace | null>(null);
+  const [destination, setDestination] = useState<RoutePlace | null>(null);
+  const [places, setPlaces] = useState<Places>({ provinces: [], cities: [] });
+  const [nearbyDestination, setNearbyDestination] = useState<RoutePlace | null>(null);
   const [band, setBand] = useState(50);
   const [coordinates, setCoordinates] = useState<Coordinates>();
   const [locating, setLocating] = useState(false);
@@ -162,13 +185,18 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
   const [retry, setRetry] = useState(0);
   const locationRequest = useRef(0);
   const manualForm = useRef<HTMLFormElement>(null);
-  const query = new URLSearchParams({ origin: origin.trim(), destination: destination.trim() });
+  const query = new URLSearchParams();
+  for (const [field, place] of [["origin", origin], ["destination", destination]] as const) {
+    if (!place) continue;
+    query.set(field, place.name);
+    if (place.province) query.set(field + "_province", place.province);
+  }
   const endpoint = mode === "list"
     ? "shipments/?tab=" + tab + "&page=" + page
-    : mode === "manual" && (origin.trim() || destination.trim())
+    : mode === "manual" && (origin || destination)
       ? "shipments/route-search/?" + query
       : mode === "nearby" && coordinates
-        ? "shipments/nearby/?" + new URLSearchParams({ ...coordinates, band: String(band), destination: province.trim() })
+        ? "shipments/nearby/?" + new URLSearchParams({ ...coordinates, band: String(band), destination: nearbyDestination?.region ?? "" })
         : "";
   const [response, setResponse] = useState<{ endpoint: string; retry: number; data?: Results; error?: string }>();
   const current = response?.endpoint === endpoint && response.retry === retry ? response : undefined;
@@ -176,8 +204,8 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
   useEffect(() => {
     if (tab !== "offered") return;
     const controller = new AbortController();
-    api<{ cities: City[] }>("places/", "GET", undefined, controller.signal)
-      .then((result) => setCities(result.cities))
+    api<Places>("places/?catalog=driver", "GET", undefined, controller.signal)
+      .then(setPlaces)
       .catch(() => undefined);
     return () => controller.abort();
   }, [tab]);
@@ -247,8 +275,15 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
     );
   }
 
-  const provinces = Array.from(new Set(cities.map((city) => city.province))).sort((a, b) => a.localeCompare(b, "fa"));
-  const approximateProvince = coordinates && nearbyProvince(cities, coordinates);
+  const placeOptions = useMemo<RoutePlace[]>(() => [
+    ...[...places.provinces].sort((a, b) => a.localeCompare(b, "fa")).map((province) =>
+      ({ id: province, name: "استان " + province, region: province }),
+    ),
+    ...places.cities.map(({ name, province }) =>
+      ({ id: province + "/" + name, name, province, region: province }),
+    ),
+  ], [places]);
+  const approximateProvince = coordinates && nearbyProvince(places.cities, coordinates);
   const emptyTitle = mode === "manual" ? "باری در این مسیر پیدا نشد"
     : mode === "nearby" ? "باری در این محدوده پیدا نشد"
     : tabs.find(({ key }) => key === tab)!.empty;
@@ -273,16 +308,16 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
           setRetry((value) => value + 1);
         }}>
           <div className="driver-mission-search-fields">
-            <SuggestedInput label="مبدأ" options={placeSuggestions(cities, provinces, origin)} value={origin}
-              onValueChange={setOrigin} placeholder="شهر یا استان مبدأ" />
-            <SuggestedInput label="مقصد" options={placeSuggestions(cities, provinces, destination)} value={destination}
-              onValueChange={setDestination} placeholder="شهر یا استان مقصد" />
+            <RoutePlaceSelect label="مبدأ" options={placeOptions} value={origin}
+              onChange={setOrigin} placeholder="شهر یا استان مبدأ" />
+            <RoutePlaceSelect label="مقصد" options={placeOptions} value={destination}
+              onChange={setDestination} placeholder="شهر یا استان مقصد" />
           </div>
           <div className="driver-mission-filters">
             <button className="btn" type="submit" disabled={!endpoint}><Search size={16} /> نمایش بارهای مسیر</button>
             {(origin || destination) && <button className="text-link" type="button" onClick={() => {
-              setOrigin("");
-              setDestination("");
+              setOrigin(null);
+              setDestination(null);
               manualForm.current?.querySelector("input")?.focus();
             }}>پاک کردن فیلترها</button>}
           </div>
@@ -290,8 +325,9 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
       )}
       {mode === "nearby" && (
         <div className="card driver-mission-search">
-          <SuggestedInput label="استان مقصد (اختیاری)" options={provinces} value={province}
-            onValueChange={setProvince} placeholder="همه استان‌ها" />
+          <RoutePlaceSelect label="استان مقصد (اختیاری)" options={placeOptions} value={nearbyDestination}
+            onChange={(place) => setNearbyDestination(placeOptions.find((option) => option.id === place?.region) ?? null)}
+            placeholder="همه استان‌ها" />
           <div className="driver-mission-filters" role="group" aria-label="فاصله از موقعیت من">
             {[50, 100, 200, 500].map((radius) => (
               <button key={radius} type="button" aria-pressed={band === radius}
