@@ -3,6 +3,7 @@ import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import cargoTypes from "../data/cargo-types.json";
 import dimensions from "../data/vehicle-dimensions.json";
+import { isMobile, isTenDigitCode, normalizeMobile } from "@/lib/identity-fields";
 import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones } from "./owner-shipment-place";
 import ShipmentSearchSelect from "./shipment-search-select";
 import PersianDate from "./persian-date";
@@ -133,11 +134,6 @@ function restoreWeight(value?: string) {
   return String(tenths / 10);
 }
 
-function validPostalCode(value: string) {
-  return !value || (/^\d{10}$/.test(value) && !/[02]/.test(value.slice(0, 5))
-    && value[4] !== "5" && !/^(\d)\1{3}/.test(value));
-}
-
 function fits(draft: Draft, capacity: Capacity) {
   return (capacity.lengthCm === null || Math.round(Number(draft.length_m) * 100) <= capacity.lengthCm)
     && (capacity.widthCm === null || Math.round(Number(draft.width_m) * 100) <= capacity.widthCm)
@@ -222,12 +218,12 @@ export default function OwnerShipmentWizard({
   const weight = Number(draft.weight) || 0;
   const trailerOptions = draft.tractor_type ? TRAILER_TYPES[draft.tractor_type] : [];
   const selectedCargo = cargoOptions.find((option) => option.id === draft.cargo_type) || null;
-  const recipientPhone = toAsciiDigits(draft.recipient_phone);
+  const recipientPhone = normalizeMobile(draft.recipient_phone);
   const recipientNationalId = toAsciiDigits(draft.recipient_national_id);
   const recipientPostalCode = toAsciiDigits(draft.recipient_postal_code);
-  const badRecipientPhone = Boolean(recipientPhone && !/^09\d{9}$/.test(recipientPhone));
-  const badRecipientNationalId = Boolean(recipientNationalId && !/^\d{10}$/.test(recipientNationalId));
-  const badRecipientPostalCode = !validPostalCode(recipientPostalCode);
+  const badRecipientPhone = Boolean(draft.recipient_phone && !isMobile(draft.recipient_phone));
+  const badRecipientNationalId = Boolean(recipientNationalId && !isTenDigitCode(recipientNationalId));
+  const badRecipientPostalCode = Boolean(recipientPostalCode && !isTenDigitCode(recipientPostalCode));
   const dimensionProblems = Object.entries(dimensionFields).map(([field, label]) => {
     const raw = draft[field as keyof typeof dimensionFields];
     return raw && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || +raw < 0.01 || +raw > 20)
@@ -636,12 +632,11 @@ export default function OwnerShipmentWizard({
                 شماره تماس گیرنده *
                 <LocalizedInput
                   dir="ltr"
-                  inputMode="numeric"
-                  maxLength={11}
+                  inputMode="tel"
                   placeholder="۰۹۱۲۳۴۵۶۷۸۹"
                   value={draft.recipient_phone}
                   aria-invalid={badRecipientPhone}
-                  onValueChange={(inputValue) => patch({ recipient_phone: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                  onValueChange={(inputValue) => patch({ recipient_phone: inputValue })}
                 />
                 {badRecipientPhone && <small className="error">شماره موبایل معتبر نیست.</small>}
               </label>
