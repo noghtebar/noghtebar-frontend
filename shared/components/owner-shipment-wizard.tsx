@@ -16,7 +16,9 @@ import {
   number,
   pickupWindows,
   type Shipment,
+  type User,
 } from "@/lib/api";
+import { tehranDate } from "@/lib/jalali-date";
 import { TRACTOR_TYPES, TRAILER_TYPES } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
 import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
@@ -172,7 +174,28 @@ function capacityLabel(weight: number, capacity?: Capacity) {
   return [`تا ${number(weight)} تن`, ...limits.filter(Boolean)].join(" · ");
 }
 
-function fromShipment(shipment: Shipment): Draft {
+type RecipientAccount = Pick<User, "name" | "phone" | "national_id">;
+
+function previousRecipient(shipment: Shipment, owner: RecipientAccount): Draft["recipient_choice"] {
+  if (typeof shipment.recipient_is_self === "boolean") {
+    return shipment.recipient_is_self ? "yes" : "no";
+  }
+  const phone = toAsciiDigits(shipment.recipient_phone || "");
+  const accountPhone = toAsciiDigits(owner.phone || "");
+  const id = toAsciiDigits(shipment.recipient_national_id || "");
+  const accountId = toAsciiDigits(owner.national_id || "");
+  const knownPhones = inputRules.mobile.accepts(phone) && inputRules.mobile.accepts(accountPhone);
+  const knownIds = inputRules.nationalId.accepts(id) && inputRules.nationalId.accepts(accountId);
+  if (knownIds && knownPhones && (id === accountId) !== (phone === accountPhone)) return "";
+  if (knownIds) return id === accountId ? "yes" : "no";
+  if (!knownPhones) return "";
+  if (phone !== accountPhone) return "no";
+  const name = shipment.recipient_name?.trim().replace(/\s+/g, " ");
+  const accountName = owner.name?.trim().replace(/\s+/g, " ");
+  return name && name === accountName ? "yes" : "";
+}
+
+function fromShipment(shipment: Shipment, owner: RecipientAccount): Draft {
   const draft = emptyDraft();
   draft.title = shipment.title;
   const knownCargo = cargoOptions.some((item) => item.id === shipment.cargo_type);
@@ -196,11 +219,16 @@ function fromShipment(shipment: Shipment): Draft {
   draft.destination_address = shipment.destination_address || "";
   draft.destination_lat = shipment.destination_lat || "";
   draft.destination_lng = shipment.destination_lng || "";
-  draft.recipient_name = shipment.recipient_name;
-  draft.recipient_phone = shipment.recipient_phone;
-  draft.recipient_national_id = shipment.recipient_national_id || "";
-  draft.recipient_postal_code = shipment.recipient_postal_code || "";
-  draft.pickup_date = shipment.pickup_date;
+  draft.recipient_choice = previousRecipient(shipment, owner);
+  if (draft.recipient_choice !== "yes") {
+    draft.recipient_name = shipment.recipient_name || "";
+    draft.recipient_phone = shipment.recipient_phone || "";
+    draft.recipient_national_id = shipment.recipient_national_id || "";
+    draft.recipient_postal_code = shipment.recipient_postal_code || "";
+  }
+  if (shipment.pickup_date >= tehranDate(new Date()).format("YYYY-MM-DD")) {
+    draft.pickup_date = shipment.pickup_date;
+  }
   draft.urgency = shipment.urgency || "";
   draft.pickup_windows = (shipment.pickup_window || "")
     .split(",")
@@ -219,9 +247,11 @@ function fromShipment(shipment: Shipment): Draft {
 }
 
 export default function OwnerShipmentWizard({
+  owner: { name, phone, national_id },
   onDone,
   onBlocked,
 }: {
+  owner: RecipientAccount;
   onDone: (shipment: Shipment) => void;
   onBlocked: (message: string) => void;
 }) {
@@ -256,7 +286,7 @@ export default function OwnerShipmentWizard({
       if (repeat && /^[1-9]\d{0,9}$/.test(repeat)) {
         try {
           const shipment = await api<Shipment>("shipments/" + repeat + "/");
-          if (alive) setDraft(fromShipment(shipment));
+          if (alive) setDraft(fromShipment(shipment, { name, phone, national_id }));
         } catch {
           if (alive) setError("بار قبلی برای تکرار پیدا نشد.");
         }
@@ -288,7 +318,7 @@ export default function OwnerShipmentWizard({
     return () => {
       alive = false;
     };
-  }, [repeat]);
+  }, [repeat, name, phone, national_id]);
   useEffect(() => {
     if (!ready || repeat) return;
     localStorage.setItem("owner-shipment-draft", JSON.stringify(draft));

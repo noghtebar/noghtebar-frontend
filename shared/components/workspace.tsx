@@ -780,6 +780,7 @@ export default function Workspace({
               </div>
             ) : user ? (
               <OwnerShipmentWizard
+                owner={user}
                 onBlocked={(message) => {
                   setUser(
                     (current) =>
