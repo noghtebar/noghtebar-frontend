@@ -22,6 +22,7 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
     const path = new URL(route.request().url()).pathname;
     const responses: Record<string, unknown> = {
       "/api/auth/me/": user,
+      "/api/auth/csrf/": { csrfToken: "test-csrf" },
       "/api/notifications/summary/": { unread: 0, latest_unread_id: null },
       "/api/shipments/": { count: 0, results: [] },
       "/api/onboarding/": {
@@ -247,6 +248,34 @@ test("first vehicle uses the license saved in the identity step", async ({ page 
     new URL(request.url()).pathname === "/api/vehicle/" && request.method() === "PUT",
   );
   await page.getByRole("button", { name: "تأیید و ذخیره خودرو" }).click();
-  expect((await saved).postDataJSON().license_number).toBe("0123456789");
+  expect((await saved).postDataJSON()).toMatchObject({ license_number: "0123456789", capacity: 27 });
   await expect(page.getByRole("heading", { name: "سلفی با گواهینامه" })).toBeVisible();
+});
+
+test("editing a saved truck plate and smart card keeps the registered capacity", async ({ page }) => {
+  await mockPanel(page, "driver");
+  const user = { id: 12, role: "driver", name: "علی احمدی", first_name: "علی", last_name: "احمدی" };
+  const profile = { status: "draft", national_id: "0000000019", license_number: "0123456789" };
+  const vehicle = {
+    kind: "trailer", tractor_type: "trailer", trailer_type: "blade_container",
+    plate: "12 ب 345 ایران 67", capacity: "22.00", smart_card_number: "1234567",
+    license_number: profile.license_number, available: true, specs: {},
+  };
+  await page.route("**/api/onboarding/", (route) => route.fulfill({ json: {
+    user, profile, vehicle, documents: [], required_documents: ["license", "license_selfie"],
+  } }));
+  await page.route("**/api/vehicle/", (route) => route.fulfill({ json: route.request().postDataJSON() }));
+  await page.goto(roleOrigin("driver") + "/driver/onboarding");
+  await page.getByRole("tab", { name: "خودرو", exact: true }).click();
+  await page.getByRole("button", { name: "تریلی", exact: true }).click();
+  await page.getByRole("button", { name: /تیغه/ }).click();
+  await page.getByLabel("شماره هوشمند").fill("7654321");
+  await page.getByLabel("سه رقم پلاک").fill("543");
+  await page.getByRole("button", { name: "بازبینی", exact: true }).click();
+  const saved = page.waitForRequest((request) =>
+    new URL(request.url()).pathname === "/api/vehicle/" && request.method() === "PUT",
+  );
+  await page.getByRole("button", { name: "تأیید و ذخیره خودرو" }).click();
+  expect((await saved).postDataJSON()).toMatchObject({ capacity: 22, smart_card_number: "7654321" });
+  expect((await saved).postDataJSON().plate).toContain("543");
 });

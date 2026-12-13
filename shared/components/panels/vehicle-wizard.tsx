@@ -47,6 +47,7 @@ export default function VehicleWizard({
 }: {
   identityLicense?: string;
   initial?: {
+    capacity?: number | string;
     tractor_type?: string;
     trailer_type?: string;
     plate?: string;
@@ -179,13 +180,19 @@ export default function VehicleWizard({
       setError(problem || inputRules.licenseNumber.message);
       return;
     }
+    const savedCapacity = Number(initial?.capacity);
+    const capacityInputsUnchanged = initial?.tractor_type === tractor &&
+      (initial.specs?.weight || "") === (specs.weight || "");
+    const capacity = capacityInputsUnchanged && Number.isFinite(savedCapacity) && savedCapacity > 0
+      ? savedCapacity
+      : capacityOf(tractor, specs);
     setBusy(true);
     setError("");
     try {
       await onSubmit({
         kind: coarseKind(tractor, trailer),
         plate,
-        capacity: capacityOf(tractor, specs),
+        capacity,
         license_number: license,
         available: true,
         tractor_type: tractor,
