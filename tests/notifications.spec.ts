@@ -80,7 +80,7 @@ async function mockNotifications(
   const origin = panel === "admin" ? operatorOrigin : roleOrigin(panel);
   await page.route("**/api/**", async (route) => {
     const request = route.request();
-    const { pathname } = new URL(request.url());
+    const { pathname, searchParams } = new URL(request.url());
     switch (request.method() + " " + pathname) {
       case "GET /api/auth/csrf/":
         return route.fulfill({ json: { csrfToken: "notification-test" } });
@@ -100,6 +100,15 @@ async function mockNotifications(
             notifications: notices.filter((item) => !item.read).length,
           },
         });
+      case "GET /api/notifications/summary/": {
+        const unread = notices.filter((item) => !item.read);
+        return route.fulfill({
+          json: {
+            unread: unread.length,
+            latest_unread_id: unread.length ? Math.max(...unread.map((item) => item.id)) : null,
+          },
+        });
+      }
       case "GET /api/notifications/":
         if (listGate) await listGate;
         if (shouldFail) {
@@ -109,10 +118,13 @@ async function mockNotifications(
             json: { detail: "دریافت اعلان‌ها انجام نشد." },
           });
         }
+        const results = searchParams.get("unread") === "1"
+          ? notices.filter((item) => !item.read)
+          : notices;
         return route.fulfill({
           json: {
-            results: notices,
-            count: notices.length,
+            results,
+            count: results.length,
             next: null,
             previous: null,
           },
@@ -130,7 +142,7 @@ async function mockNotifications(
 }
 
 function bell(page: Page) {
-  return page.getByRole("button", { name: "اعلان‌ها", exact: true });
+  return page.getByRole("button", { name: /^اعلان‌ها(?:،|$)/ });
 }
 
 function badge(page: Page) {
@@ -170,6 +182,7 @@ test("notification bell shows the latest five notices and opens the full list", 
   expect((await read).status()).toBe(200);
   await expect(page.locator(".notice")).toHaveCount(6);
   await expect(page.locator(".notice.unread")).toHaveCount(0);
+  await expect(page.getByText("خوانده‌شده", { exact: true })).toHaveCount(6);
   await expect(badge(page)).toHaveClass(/MuiBadge-invisible/);
 });
 
@@ -177,7 +190,7 @@ test("notification bell and list show their empty states", async ({ page }) => {
   await mockNotifications(page, []);
   await bell(page).click();
 
-  await expect(recent(page).getByText("اعلانی ثبت نشده است.")).toBeVisible();
+  await expect(recent(page).getByText("اعلان خوانده‌نشده‌ای ندارید.")).toBeVisible();
   await expect(badge(page)).toHaveClass(/MuiBadge-invisible/);
   await recent(page).getByRole("link", { name: "همه اعلان‌ها" }).click();
   await expect(
@@ -238,7 +251,12 @@ for (const panel of panels) {
       await bell(page).click();
       const dialog = recent(page);
       await expect(dialog.locator("li.unread")).toHaveCount(1);
-      await expect(dialog.getByText(notices[1].title)).toBeVisible();
+      const readNotice = dialog.getByText(notices[1].title);
+      if (panel === "owner" || panel === "driver") {
+        await expect(readNotice).toHaveCount(0);
+      } else {
+        await expect(readNotice).toBeVisible();
+      }
 
       try {
         const request = page.waitForResponse(
@@ -254,6 +272,8 @@ for (const panel of panels) {
         // The refresh of the dashboard is still pending here.
         await expect(badge(page)).toHaveClass(/MuiBadge-invisible/);
         await expect(dialog.locator("li.unread")).toHaveCount(0);
+        if (panel === "owner" || panel === "driver")
+          await expect(dialog.getByText(notices[0].title)).toHaveCount(0);
         await expect
           .poll(() =>
             page.evaluate((key) => {

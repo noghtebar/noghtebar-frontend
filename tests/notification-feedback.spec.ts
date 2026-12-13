@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { roleOrigin } from "./targets";
 
+test.use({
+  channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL,
+  serviceWorkers: "block",
+});
+
 test("unread badge follows the summary and only a new notice opens the snackbar", async ({
   page,
 }) => {
@@ -49,7 +54,11 @@ test("unread badge follows the summary and only a new notice opens the snackbar"
     page.getByRole("dialog", { name: "اعلان‌های اخیر" }),
   ).toContainText("اعلان جدید");
   summary = { unread: 0, latest_unread_id: null };
+  notices[0].read = true;
   await refresh();
+  await expect(
+    page.getByRole("dialog", { name: "اعلان‌های اخیر" }).getByText("اعلان جدید"),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "علامت‌گذاری همه به‌عنوان خوانده‌شده" }),
   ).toBeDisabled();

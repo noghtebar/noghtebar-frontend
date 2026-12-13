@@ -43,7 +43,8 @@ async function portalLogin(page: Page, role: "owner" | "inspector") {
   await page.getByRole("button", { name: "دریافت کد" }).click();
   const code = (await page.locator(".demo-note code").textContent())?.trim();
   await page.locator('[name="code"]').fill(code || "");
-  await page.getByRole("button", { name: "تأیید و ورود" }).click();
+  if (role === "inspector")
+    await page.getByRole("button", { name: "تأیید و ورود" }).click();
   await expect(
     page.getByRole("navigation", { name: "منوی پنل" }),
   ).toBeVisible();
