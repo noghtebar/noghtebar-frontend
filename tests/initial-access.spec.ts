@@ -82,7 +82,20 @@ async function setup(page: Page, role: "driver" | "owner") {
     if (url.pathname === "/api/shipments/25/") return route.fulfill({ json: offer });
     if (url.pathname === "/api/shipments/27/") return route.fulfill({ json: history });
     if (url.pathname === "/api/shipments/route-search/") {
-      return route.fulfill({ json: url.searchParams.get("destination") ? [offer] : [] });
+      const destination = url.searchParams.get("destination");
+      const province = url.searchParams.get("destination_province");
+      if (destination === "ساری" && province === "مازندران") {
+        return route.fulfill({ json: [{ ...offer, destination: "شهر ساری", title: "بار قدیمی ساری" }] });
+      }
+      if (destination === "بهارستان") {
+        const results = province === "بوشهر"
+          ? [{ ...offer, destination: "بهارستان", title: "بار بهارستان بوشهر" }]
+          : province === "اصفهان"
+            ? [{ ...offer, destination: "شهر بهارستان", title: "بار بهارستان اصفهان" }]
+            : [];
+        return route.fulfill({ json: results });
+      }
+      return route.fulfill({ json: destination ? [offer] : [] });
     }
     if (url.pathname === "/api/shipments/nearby/") {
       return route.fulfill({ json: [{ ...offer, distance_km: Number(url.searchParams.get("band")) / 2 }] });
@@ -102,10 +115,11 @@ async function setup(page: Page, role: "driver" | "owner") {
     }
     if (url.pathname === "/api/places/") {
       return route.fulfill({ json: {
-        provinces: ["قزوین", "تهران", "اصفهان", "بوشهر"],
+        provinces: ["قزوین", "تهران", "اصفهان", "بوشهر", "مازندران"],
         cities: [
           { name: "تهران", province: "تهران", lat: 35.7, lng: 51.4 },
           { name: "قزوین", province: "قزوین" },
+          { name: "ساری", province: "مازندران" },
           { name: "بهارستان", province: "اصفهان" },
           { name: "بهارستان", province: "بوشهر" },
         ],
@@ -185,7 +199,7 @@ test("driver shipments tabs, searches and old links work on a compact screen", a
   await expect(page.getByText(offer.title)).toHaveCount(0);
   const origin = page.getByRole("combobox", { name: "مبدأ" });
   await origin.click();
-  await expect(page.getByRole("option")).toHaveCount(4);
+  await expect(page.getByRole("option")).toHaveCount(5);
   await expect(page.getByRole("option", { name: "استان تهران", exact: true })).toBeVisible();
   await origin.fill("بهار‌ستان");
   await expect(page.getByRole("option")).toHaveCount(2);
@@ -200,7 +214,7 @@ test("driver shipments tabs, searches and old links work on a compact screen", a
   await expect(page.getByRole("heading", { name: "باری در این مسیر پیدا نشد" })).toBeVisible();
   const destination = page.getByRole("combobox", { name: "مقصد" });
   await destination.click();
-  await expect(page.getByRole("option")).toHaveCount(4);
+  await expect(page.getByRole("option")).toHaveCount(5);
   await destination.fill("قزوين");
   await expect(page.getByRole("option")).toHaveCount(2);
   await page.getByRole("option", { name: "استان قزوین", exact: true }).click();
@@ -211,7 +225,7 @@ test("driver shipments tabs, searches and old links work on a compact screen", a
   await expect(page.getByText("۲۵ کیلومتر تا مبدأ")).toBeVisible();
   const nearbyDestination = page.getByRole("combobox", { name: "استان مقصد (اختیاری)" });
   await nearbyDestination.click();
-  await expect(page.getByRole("option")).toHaveCount(4);
+  await expect(page.getByRole("option")).toHaveCount(5);
   await nearbyDestination.fill("بهارستان");
   const nearbyRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -238,4 +252,27 @@ test("driver shipments tabs, searches and old links work on a compact screen", a
   await page.goto(roleOrigin("driver") + "/driver/market/25");
   await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments/25");
   await expect(page.getByRole("heading", { name: offer.title })).toBeVisible();
+});
+
+
+test("driver route search keeps the province for legacy and same-named destinations", async ({ page }) => {
+  await setup(page, "driver");
+  await page.goto(roleOrigin("driver") + "/driver/shipments");
+  await page.getByRole("button", { name: "جست‌وجوی دستی" }).click();
+  const destination = page.getByRole("combobox", { name: "مقصد" });
+
+  await destination.fill("ساری");
+  await page.getByRole("option", { name: "ساری استان مازندران", exact: true }).click();
+  await expect(page.getByText("بار قدیمی ساری")).toBeVisible();
+  await expect(page.getByText("شهر ساری", { exact: true })).toBeVisible();
+
+  await destination.fill("بهارستان");
+  await page.getByRole("option", { name: "بهارستان استان بوشهر", exact: true }).click();
+  await expect(page.getByText("بار بهارستان بوشهر")).toBeVisible();
+  await expect(page.getByText("بار بهارستان اصفهان")).toHaveCount(0);
+
+  await destination.fill("بهارستان");
+  await page.getByRole("option", { name: "بهارستان استان اصفهان", exact: true }).click();
+  await expect(page.getByText("بار بهارستان اصفهان")).toBeVisible();
+  await expect(page.getByText("بار بهارستان بوشهر")).toHaveCount(0);
 });
