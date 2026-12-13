@@ -52,7 +52,7 @@ export default function Security() {
               name: "code",
               label: "کد دومرحله‌ای",
               required: true,
-              maxLength: 6,
+              rule: "authenticatorCode",
             },
           ]}
           submit="غیرفعال‌سازی ورود دومرحله‌ای"
@@ -104,7 +104,7 @@ export default function Security() {
                 name: "code",
                 label: "کد برنامهٔ رمزساز",
                 required: true,
-                maxLength: 6,
+                rule: "authenticatorCode",
                 full: true,
               },
             ]}

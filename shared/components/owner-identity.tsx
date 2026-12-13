@@ -189,14 +189,14 @@ export function OwnerDocuments({
       label: "کد ملی",
       value: user.national_id,
       required: true,
-      maxLength: 10,
+      rule: "nationalId",
     },
     {
       name: "postal_code",
       label: "کد پستی",
       value: user.postal_code,
       required: true,
-      maxLength: 10,
+      rule: "postalCode",
     },
   ];
   const complete = Boolean(

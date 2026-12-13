@@ -1,4 +1,5 @@
 "use client";
+import { inputRules } from "@/lib/input-validation";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { api, type Shipment } from "@/lib/api";
 import { CheckCircle2 } from "lucide-react";
@@ -99,13 +100,12 @@ export default function DriverTrip({
                 کد پیامک‌شده را وارد کنید
                 <LocalizedInput
                   value={code}
-                  inputMode="numeric"
-                  maxLength={4}
-                  dir="ltr"
-                  onValueChange={(inputValue) => setCode(inputValue.replace(/\D/g, "").slice(0, 4))}
+                  rule="smsCode"
+                  required
+                  onValueChange={setCode}
                 />
               </label>
-              <button className="btn" disabled={busy || code.length < 4}>
+              <button className="btn" disabled={busy || !inputRules.smsCode.accepts(code)}>
                 تأیید کد
               </button>
             </form>
@@ -175,13 +175,12 @@ export default function DriverTrip({
               کد تحویل
               <LocalizedInput
                 value={code}
-                inputMode="numeric"
-                maxLength={4}
-                dir="ltr"
-                onValueChange={(inputValue) => setCode(inputValue.replace(/\D/g, "").slice(0, 4))}
+                rule="smsCode"
+                required
+                onValueChange={setCode}
               />
             </label>
-            <button className="btn" disabled={busy || photos < 3 || code.length < 4}>
+            <button className="btn" disabled={busy || photos < 3 || !inputRules.smsCode.accepts(code)}>
               تأیید و ثبت تخلیه
             </button>
           </form>

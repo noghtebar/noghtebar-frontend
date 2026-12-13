@@ -430,7 +430,7 @@ export default function Home({
                     <LocalizedInput
                       name="phone"
                       required
-                      pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"
+                      rule="mobile"
                       dir="ltr"
                       inputMode="tel"
                       autoComplete="tel"
