@@ -284,7 +284,7 @@ export default function Auth({
               const target = event.target;
               if (
                 target instanceof HTMLInputElement &&
-                (target.name === "code" || target.name === "mfa")
+                ["code", "password", "mfa"].includes(target.name)
               ) {
                 submitCompleteCode(event.currentTarget);
               }
