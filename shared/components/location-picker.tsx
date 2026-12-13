@@ -209,16 +209,6 @@ export default function LocationPicker({
         className="map-canvas"
         aria-label="نقشه؛ با کلیدهای جهت‌دار حرکت کنید"
       />
-      <button
-        type="button"
-        className="secondary-btn"
-        onClick={() => {
-          const center = mapRef.current?.map.getCenter();
-          if (center) void choose(center.lat, center.lng);
-        }}
-      >
-        ثبت مرکز نقشه
-      </button>
       {lat && lng && (
         <small role="status">
           نقطه ثبت شد{" "}
