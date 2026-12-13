@@ -31,7 +31,8 @@ async function signIn(page: Page, panel: Panel) {
     await page.getByRole("button", { name: "دریافت کد" }).tap();
     const code = (await page.locator(".demo-note code").textContent())?.trim();
     await page.locator('[name="code"]').fill(code || "");
-    await page.getByRole("button", { name: "تأیید و ورود" }).tap();
+    if (panel === "inspector")
+      await page.getByRole("button", { name: "تأیید و ورود" }).tap();
   }
   await expect(tabs(page)).toBeVisible();
   await expect(page.locator(".app-dashboard-action")).toBeVisible();
@@ -291,8 +292,14 @@ async function checkInspectorFlow(page: Page) {
 
 test("phone and SMS steps fit a compact viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
+  await page.route("**/api/auth/me/", (route) =>
+    route.fulfill({ status: 403, json: { code: "not_authenticated", detail: "Please sign in." } }),
+  );
+  await page.route("**/api/auth/csrf/", (route) =>
+    route.fulfill({ json: { csrfToken: "test", local_login_codes: true } }),
+  );
   await page.route("**/api/auth/otp/request/", (route) =>
-    route.fulfill({ json: { demo_code: "1234" } }),
+    route.fulfill({ json: { demo_code: "1234", expires_in: 120 } }),
   );
   await page.goto(roleOrigin("owner") + "/owner/app");
   const phone = page.locator('input[name="phone"]');
@@ -327,11 +334,10 @@ test("phone and SMS steps fit a compact viewport", async ({ page }) => {
     });
   });
   await code.fill("۱۲۳۴");
-  await page.getByRole("button", { name: "تأیید و ورود", exact: true }).tap();
   await expect(page.getByRole("alert")).toHaveText("کد واردشده اشتباه است.");
 
   await page
-    .getByRole("button", { name: "تغییر شماره یا دریافت دوباره کد" })
+    .getByRole("button", { name: "تغییر شماره", exact: true })
     .tap();
   await expect(phone).toHaveValue("۰۹۱۲۰۰۰۰۰۰۱");
 });
@@ -433,7 +439,6 @@ test("new driver can browse shipments and resume the dossier", async ({ page }, 
   await page.getByRole("button", { name: "دریافت کد" }).tap();
   const code = await page.locator(".demo-note code").textContent();
   await page.locator('input[name="code"]').fill(code || "");
-  await page.getByRole("button", { name: "تأیید و ورود" }).tap();
 
   const shipments = tabs(page).getByRole("link", { name: "محموله‌ها" });
   await expect(shipments).toBeVisible();

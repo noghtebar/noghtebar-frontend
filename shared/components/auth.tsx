@@ -13,7 +13,7 @@ import { siteHref } from "@/lib/deployment-links";
 import { ArrowLeft } from "lucide-react";
 import Link from "@/lib/navigation";
 import { useRouter, useSearchParams } from "@/lib/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Brand } from "./ui";
 import SupportContact from "./support-contact";
 import { usePanelTheme } from "./theme-toggle";
@@ -30,6 +30,15 @@ const demoPhones: Partial<Record<Role, string>> = {
   inspector: "09120000004",
 };
 
+function submitCompleteCode(form: HTMLFormElement) {
+  const code = form.querySelector<HTMLInputElement>('input[name="code"]');
+  if (!code || code.disabled || !/^[0-9]{4}$/.test(toAsciiDigits(code.value))) return;
+  const mfa = form.querySelector<HTMLInputElement>('input[name="mfa"]');
+  // An account with MFA would lose its SMS code if submitted without the second factor.
+  if (mfa && !/^[0-9]{6}$/.test(toAsciiDigits(mfa.value))) return;
+  if (form.checkValidity()) form.requestSubmit();
+}
+
 export default function Auth({
   fixedRole,
   onSignedIn,
@@ -40,6 +49,7 @@ export default function Auth({
   usePanelTheme();
   const params = useSearchParams(),
     router = useRouter();
+  const submitting = useRef(false);
   const initial = fixedRole || (params.get("role") as Role);
   const [role, setRole] = useState<Role>(
       Object.hasOwn(roles, initial) ? initial : "owner",
@@ -92,6 +102,7 @@ export default function Auth({
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
   }, [countingDown]);
+
   function enter(user: User) {
     if (onSignedIn) {
       onSignedIn(user);
@@ -113,7 +124,8 @@ export default function Auth({
     }
   }
   async function sendCode(mobile: string) {
-    if (busy || retryIn) return;
+    if (submitting.current || retryIn) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
@@ -132,6 +144,7 @@ export default function Auth({
     } catch (reason) {
       showPhoneError(reason);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -142,14 +155,18 @@ export default function Auth({
       await sendCode(String(data.get("phone") || ""));
       return;
     }
-    if (busy || !remaining || retryIn) return;
+    const code = toAsciiDigits(String(data.get("code") || ""));
+    if (submitting.current || Date.now() >= expiresAt || retryIn || !/^[0-9]{4}$/.test(code)) {
+      return;
+    }
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
       enter(
         await api<User>("auth/otp/verify/", "POST", {
           phone,
-          code: String(data.get("code") || ""),
+          code,
           password: requiresPassword
             ? String(data.get("password") || "")
             : undefined,
@@ -161,6 +178,7 @@ export default function Auth({
     } catch (reason) {
       showPhoneError(reason);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -210,6 +228,16 @@ export default function Auth({
           )}
           <form
             className="auth-phone-form"
+            onInput={(event) => {
+              if (!sent || submitting.current) return;
+              const target = event.target;
+              if (
+                target instanceof HTMLInputElement &&
+                ["code", "password", "mfa"].includes(target.name)
+              ) {
+                submitCompleteCode(event.currentTarget);
+              }
+            }}
             onSubmit={(event) => void phoneSubmit(event)}
           >
             {sent ? (
@@ -224,7 +252,7 @@ export default function Auth({
                   pattern="[0-9۰-۹٠-٩]{4}"
                   autoFocus
                   autoComplete="one-time-code"
-                  disabled={!remaining || Boolean(retryIn)}
+                  disabled={busy || !remaining || Boolean(retryIn)}
                 />
               </label>
             ) : (
