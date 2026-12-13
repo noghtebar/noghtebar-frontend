@@ -31,9 +31,13 @@ function coarseKind(tractor: string, trailer: string) {
 function capacityOf(tractor: string, specs: Record<string, string>) {
   const weight: Record<string, number> = { "2-3": 3, "3-5": 5, "5+": 8 };
   if (specs.weight && weight[specs.weight]) return weight[specs.weight];
-  if (tractor === "trailer") return 22;
-  if (tractor === "khavar") return 6;
-  return 12;
+  const standardCapacity: Record<string, number> = {
+    khavar: 6,
+    single_truck: 10,
+    tandem_truck: 15,
+    trailer: 27,
+  };
+  return standardCapacity[tractor] ?? 12;
 }
 
 export default function VehicleWizard({
