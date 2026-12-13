@@ -1262,6 +1262,7 @@ export default function Workspace({
                   name: "amount",
                   label: "کرایه پیشنهادی (تومان)",
                   type: "number",
+                  groupAmount: true,
                   min: 1000,
                   required: true,
                   full: true,

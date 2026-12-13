@@ -6,12 +6,14 @@ import cargoTypes from "../data/cargo-types.json";
 import dimensions from "../data/vehicle-dimensions.json";
 import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones } from "./owner-shipment-place";
 import ShipmentSearchSelect from "./shipment-search-select";
-import PersianDate from "./persian-date";
+import PickupCalendar from "./pickup-calendar";
 import { SelectedUploadPreviews } from "./upload-preview";
 import {
   api,
   ApiError,
   handlingMethods,
+  money,
+  number,
   pickupWindows,
   type Shipment,
 } from "@/lib/api";
@@ -26,6 +28,13 @@ const cargoOptions = [...new Set(cargoTypes)].filter((name) => name !== "سای�
   .map((name) => ({ id: name, name })).concat(otherCargo);
 const dimensionFields = { length_m: "طول", width_m: "عرض", height_m: "ارتفاع" } as const;
 const tractorWeights = { khavar: 5, single_truck: 10, tandem_truck: 15, trailer: 27 };
+// Fallbacks from the Old Project vehicle catalog when registration has no dimension.
+const tractorFallback = {
+  khavar: { lengthCm: 650, widthCm: 220, heightCm: 300 },
+  single_truck: { lengthCm: 620, widthCm: 250, heightCm: 300 },
+  tandem_truck: { lengthCm: 750, widthCm: 250, heightCm: 300 },
+  trailer: { lengthCm: 1360, widthCm: 260, heightCm: 300 },
+};
 type Tractor = keyof typeof TRAILER_TYPES;
 type Capacity = { lengthCm: number | null; widthCm: number | null; heightCm: number | null };
 const vehicleDimensions: Record<Tractor, { trailers: Record<string, Capacity> }> = dimensions.tractors;
@@ -72,7 +81,6 @@ type Draft = {
   urgency: string;
   pickup_windows: string[];
   loading_method: string;
-  unloading_method: string;
   tractor_type: Tractor | "";
   trailer_variants: string[];
   price: string;
@@ -111,12 +119,11 @@ const emptyDraft = (): Draft => ({
   destination_lat: "",
   destination_lng: "",
   ...blankRecipient,
-  recipient_choice: "",
+  recipient_choice: "yes",
   pickup_date: "",
   urgency: "",
   pickup_windows: [],
   loading_method: "",
-  unloading_method: "",
   tractor_type: "",
   trailer_variants: [],
   price: "",
@@ -143,15 +150,28 @@ function fits(draft: Draft, capacity: Capacity) {
     && (capacity.heightCm === null || Math.round(Number(draft.height_m) * 100) <= capacity.heightCm);
 }
 
-function tractorFits(draft: Draft, tractor: Tractor) {
-  const standard = Object.entries(vehicleDimensions[tractor].trailers)
+function tractorCapacity(tractor: Tractor): Capacity {
+  const trailers = Object.entries(vehicleDimensions[tractor].trailers);
+  const standard = trailers
     .filter(([kind]) => !specialTrailers.has(kind)).map(([, capacity]) => capacity);
-  return Number(draft.weight) <= tractorWeights[tractor] && fits(draft, {
-    lengthCm: Math.max(...standard.map((capacity) => capacity.lengthCm ?? 0)),
-    widthCm: Math.max(...standard.map((capacity) => capacity.widthCm ?? 0)),
-    heightCm: Math.max(...standard.map((capacity) => capacity.heightCm ?? 0)),
-  });
+  const capacities = standard.length ? standard : trailers.map(([, capacity]) => capacity);
+  const max = (key: keyof Capacity) =>
+    capacities.reduce<number | null>((limit, capacity) => {
+      const value = capacity[key];
+      return value === null ? limit : Math.max(limit ?? value, value);
+    }, null) ?? tractorFallback[tractor][key];
+  return { lengthCm: max("lengthCm"), widthCm: max("widthCm"), heightCm: max("heightCm") };
 }
+
+function capacityLabel(weight: number, capacity?: Capacity) {
+  const limits = [
+    ["طول", capacity?.lengthCm],
+    ["عرض", capacity?.widthCm],
+    ["ارتفاع", capacity?.heightCm],
+  ].map(([label, cm]) => cm == null ? "" : `${label} تا ${number(Number(cm) / 100)} متر`);
+  return [`تا ${number(weight)} تن`, ...limits.filter(Boolean)].join(" · ");
+}
+
 function fromShipment(shipment: Shipment): Draft {
   const draft = emptyDraft();
   draft.title = shipment.title;
@@ -186,7 +206,6 @@ function fromShipment(shipment: Shipment): Draft {
     .split(",")
     .filter((item) => windows.includes(item));
   draft.loading_method = shipment.loading_method || "";
-  draft.unloading_method = shipment.unloading_method || "";
   if (shipment.tractor_type && Object.hasOwn(TRAILER_TYPES, shipment.tractor_type)) {
     draft.tractor_type = shipment.tractor_type as Tractor;
     draft.trailer_variants = shipment.trailer_variants || [];
@@ -250,6 +269,7 @@ export default function OwnerShipmentWizard({
               const restored = { ...emptyDraft(), ...parsed, weight: restoreWeight(parsed.weight) };
               restored.origin_province ||= findCity(restored.origin)?.province || "";
               restored.destination_province ||= findCity(restored.destination)?.province || "";
+              restored.recipient_choice ||= "yes";
               if (restored.recipient_choice === "yes") Object.assign(restored, blankRecipient);
               if (restored.cargo_type && !cargoOptions.some((item) => item.id === restored.cargo_type)) {
                 restored.cargo_note = restored.cargo_type;
@@ -350,10 +370,10 @@ export default function OwnerShipmentWizard({
     if (index === 5 && (!draft.tractor_type || !draft.trailer_variants.length))
       return "نوع کشنده و حداقل یک نوع گاری را انتخاب کنید.";
     if (index === 6) {
-      const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/\D/g, ""));
-      const fare = Number(toAsciiDigits(draft.price).replace(/\D/g, ""));
-      if (fare < 1000) return "کرایه پیشنهادی را به تومان وارد کنید.";
-      if (rial < 100000000) return "ارزش کالا حداقل ۱۰۰٬۰۰۰٬۰۰۰ ریال است.";
+      const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/[,٬\s]/g, ""));
+      const fare = Number(toAsciiDigits(draft.price).replace(/[,٬\s]/g, ""));
+      if (!Number.isSafeInteger(fare) || fare < 1000) return "کرایه پیشنهادی را به تومان وارد کنید.";
+      if (!Number.isSafeInteger(rial) || rial < 100000000) return "ارزش کالا حداقل ۱۰۰٬۰۰۰٬۰۰۰ ریال است.";
     }
     return "";
   }
@@ -381,7 +401,7 @@ export default function OwnerShipmentWizard({
     setBusy(true);
     setError("");
     try {
-      const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/\D/g, ""));
+      const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/[,٬\s]/g, ""));
       const shipment = await api<Shipment>("shipments/", "POST", {
         title: draft.title.trim(),
         cargo_type: draft.cargo_type.trim(),
@@ -417,11 +437,10 @@ export default function OwnerShipmentWizard({
         urgency: draft.urgency,
         pickup_window: draft.pickup_windows.join(","),
         loading_method: draft.loading_method,
-        unloading_method: draft.unloading_method,
         vehicle_type: draft.tractor_type === "trailer" ? "trailer" : "truck",
         tractor_type: draft.tractor_type,
         trailer_variants: draft.trailer_variants,
-        price: Number(toAsciiDigits(draft.price).replace(/\D/g, "")),
+        price: Number(toAsciiDigits(draft.price).replace(/[,٬\s]/g, "")),
         cargo_value: Math.floor(rial / 10),
         insurance_requested: draft.insurance_requested,
         requires_inspector: draft.requires_inspector,
@@ -627,66 +646,44 @@ export default function OwnerShipmentWizard({
         </div>
       )}
       {step === 4 && (
-        <div className="form-grid">
-          <PersianDate
-            key="pickup-date"
-            name="pickup_date"
-            label="تاریخ بارگیری"
+        <div className="shipment-schedule">
+          <PickupCalendar
             value={draft.pickup_date}
-            required
             onChange={(value) => patch({ pickup_date: value })}
           />
-          <label>
-            فوریت
-            <select
-              value={draft.urgency}
-              onChange={(event) => patch({ urgency: event.target.value })}
-            >
-              <option value="">انتخاب کنید</option>
-              <option value="urgent">فوری</option>
-              <option value="scheduled">با فرصت</option>
-            </select>
-          </label>
-          <fieldset className="full">
+          <fieldset className="shipment-schedule-options">
             <legend>بازه‌های بارگیری</legend>
-            {windows.map((item) => (
-              <label key={item} className="check-line">
-                <input
-                  type="checkbox"
-                  checked={draft.pickup_windows.includes(item)}
-                  onChange={(event) =>
-                    patch({
-                      pickup_windows: event.target.checked
-                        ? [...draft.pickup_windows, item]
-                        : draft.pickup_windows.filter((value) => value !== item),
-                    })
-                  }
-                />
-                {pickupWindows[item]}
-              </label>
-            ))}
+            <div>
+              {windows.map((item) => (
+                <button key={item} type="button" className="secondary-btn"
+                  aria-pressed={draft.pickup_windows.includes(item)}
+                  onClick={() => patch({
+                    pickup_windows: windows.filter((value) =>
+                      value === item ? !draft.pickup_windows.includes(value) : draft.pickup_windows.includes(value),
+                    ),
+                  })}>
+                  {pickupWindows[item]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="shipment-schedule-options">
+            <legend>فوریت</legend>
+            <div>
+              {([["urgent", "فوری"], ["scheduled", "با فرصت"]] as const).map(([value, label]) => (
+                <button key={value} type="button" className="secondary-btn"
+                  aria-pressed={draft.urgency === value}
+                  onClick={() => patch({ urgency: draft.urgency === value ? "" : value })}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </fieldset>
           <label>
             روش بارگیری
             <select
               value={draft.loading_method}
               onChange={(event) => patch({ loading_method: event.target.value })}
-            >
-              <option value="">انتخاب کنید</option>
-              {Object.entries(handlingMethods).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            روش تخلیه
-            <select
-              value={draft.unloading_method}
-              onChange={(event) =>
-                patch({ unloading_method: event.target.value })
-              }
             >
               <option value="">انتخاب کنید</option>
               {Object.entries(handlingMethods).map(([value, label]) => (
@@ -704,15 +701,18 @@ export default function OwnerShipmentWizard({
             <legend>نوع کشنده *</legend>
             {TRACTOR_TYPES.map(({ value, label }) => {
               const tractor = value as Tractor;
-              const recommended = tractorFits(draft, tractor);
+              const capacity = tractorCapacity(tractor);
+              const recommended = weight <= tractorWeights[tractor] && fits(draft, capacity);
               return (
                 <button key={tractor} type="button" className="secondary-btn"
+                  data-mismatch={!recommended || undefined}
                   aria-pressed={draft.tractor_type === tractor}
                   onClick={() => {
                     if (draft.tractor_type !== tractor) patch({ tractor_type: tractor, trailer_variants: [] });
                   }}>
                   {label}
-                  <small>تا {toPersianDigits(String(tractorWeights[tractor]))} تن{recommended ? "" : " · خارج از ظرفیت معمول"}</small>
+                  <small>{capacityLabel(tractorWeights[tractor], capacity)}</small>
+                  {!recommended && <small>خارج از ظرفیت معمول</small>}
                 </button>
               );
             })}
@@ -722,9 +722,12 @@ export default function OwnerShipmentWizard({
               <legend>نوع گاری *</legend>
               {trailerOptions.map(({ value, label }) => {
                 const selected = draft.trailer_variants.includes(value);
-                const capacity = vehicleDimensions[draft.tractor_type as Tractor].trailers[value];
+                const tractor = draft.tractor_type as Tractor;
+                const capacity = vehicleDimensions[tractor].trailers[value] ?? tractorCapacity(tractor);
+                const recommended = weight <= tractorWeights[tractor] && fits(draft, capacity);
                 return (
-                  <button key={value} type="button" className="secondary-btn" aria-pressed={selected}
+                  <button key={value} type="button" className="secondary-btn"
+                    data-mismatch={!recommended || undefined} aria-pressed={selected}
                     onClick={() => setDraft((current) => ({
                       ...current,
                       trailer_variants: current.trailer_variants.includes(value)
@@ -732,7 +735,6 @@ export default function OwnerShipmentWizard({
                         : [...current.trailer_variants, value],
                     }))}>
                     {label}
-                    {capacity && !fits(draft, capacity) && <small>خارج از ابعاد معمول این گاری</small>}
                   </button>
                 );
               })}
@@ -745,7 +747,8 @@ export default function OwnerShipmentWizard({
           <label>
             کرایه پیشنهادی (تومان) *
             <LocalizedInput
-              inputMode="numeric"
+              type="number"
+              groupAmount
               value={draft.price}
               onValueChange={(inputValue) => patch({ price: inputValue })}
             />
@@ -753,7 +756,8 @@ export default function OwnerShipmentWizard({
           <label>
             ارزش کالا (ریال) *
             <LocalizedInput
-              inputMode="numeric"
+              type="number"
+              groupAmount
               value={draft.cargo_value_rial}
               onValueChange={(inputValue) => patch({ cargo_value_rial: inputValue })}
             />
@@ -809,7 +813,11 @@ export default function OwnerShipmentWizard({
         <dl className="detail-grid">
           {[
             ["عنوان", draft.title],
-            ["کالا", draft.cargo_type],
+            ["نوع کالا", draft.cargo_type === "سایر" && draft.cargo_note.trim()
+              ? `سایر (${draft.cargo_note.trim()})`
+              : draft.cargo_type],
+            ["کرایه پیشنهادی", money(draft.price.replace(/[,٬\s]/g, ""))],
+            ["ارزش کالا", number(draft.cargo_value_rial.replace(/[,٬\s]/g, "")) + " ریال"],
             ["مبدأ", draft.origin + (draft.origin_zone ? " · " + draft.origin_zone : "")],
             [
               "مقصد",

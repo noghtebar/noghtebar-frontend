@@ -20,8 +20,12 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
   await page.routeWebSocket("**/ws/v1/events/**", () => {});
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/shipments/" && route.request().method() === "POST") {
+      return route.fulfill({ json: { id: 987 } });
+    }
     const responses: Record<string, unknown> = {
       "/api/auth/me/": user,
+      "/api/auth/csrf/": { csrfToken: "shipment-test" },
       "/api/notifications/summary/": { unread: 0, latest_unread_id: null },
       "/api/shipments/": { count: 0, results: [] },
       "/api/onboarding/": {
@@ -64,7 +68,7 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await page.addInitScript(() =>
     localStorage.setItem(
       "owner-shipment-draft",
-      JSON.stringify({ title: "بار تست", weight: "2" }),
+      JSON.stringify({ title: "بار تست", weight: "11" }),
     ),
   );
   await page.route("https://*.tile.openstreetmap.org/**", (route) =>
@@ -129,7 +133,7 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await next.click();
   const recipientNameBeforeChoice = page.getByLabel(/نام و نام خانوادگی گیرنده/);
   await expect(recipientNameBeforeChoice).toHaveCount(0);
-  await page.getByRole("button", { name: "بله، بار برای خودم است" }).click();
+  await expect(page.getByRole("button", { name: "بله، بار برای خودم است" })).toHaveAttribute("aria-pressed", "true");
   await expect(recipientNameBeforeChoice).toHaveCount(0);
   await next.click();
   await expect(page.getByRole("group", { name: "تاریخ بارگیری" })).toBeVisible();
@@ -147,6 +151,37 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await page.getByLabel(/کد پستی گیرنده/).fill("۱۳۴۷۶۹۸۲۱۴");
   await next.click();
   await expect(recipientName).toHaveCount(0);
+  await expect(page.getByLabel("روش بارگیری")).toBeVisible();
+  await expect(page.getByLabel("روش تخلیه")).toHaveCount(0);
+  await page.getByRole("button", { name: "انتخاب تاریخ" }).click();
+  await page.locator('.pickup-calendar-days button[aria-current="date"]').click();
+  const morning = page.getByRole("button", { name: "۸ تا ۱۲", exact: true });
+  await morning.click();
+  await expect(morning).toHaveAttribute("aria-pressed", "true");
+  await next.click();
+  const khavar = page.getByRole("button", { name: /^خاور/ });
+  await expect(khavar).toContainText("ارتفاع");
+  await expect(khavar).toHaveAttribute("data-mismatch", "true");
+  await khavar.click();
+  await expect(khavar).toHaveAttribute("aria-pressed", "true");
+  const trailer = page.getByRole("button", { name: "مسقف", exact: true });
+  await trailer.click();
+  await expect(trailer).toHaveAttribute("aria-pressed", "true");
+  await next.click();
+  const fare = page.getByLabel(/کرایه پیشنهادی/);
+  await fare.fill("۱۰۰۰۰۰۰۰");
+  await expect(fare).toHaveValue("10,000,000");
+  await page.getByLabel(/ارزش کالا/).fill("100,000,000");
+  await next.click();
+  await next.click();
+  await expect(page.getByText("سایر (بار مخصوص تست)", { exact: true })).toBeVisible();
+  const submit = page.waitForRequest((request) =>
+    request.method() === "POST" && new URL(request.url()).pathname === "/api/shipments/",
+  );
+  await page.getByRole("button", { name: "ثبت درخواست حمل" }).click();
+  const payload = (await submit).postDataJSON();
+  expect(payload).toMatchObject({ price: 10000000, cargo_value: 10000000, recipient_is_self: false });
+  expect(payload).not.toHaveProperty("unloading_method");
   expect(browserErrors).toEqual([]);
 });
 
