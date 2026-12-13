@@ -36,6 +36,7 @@ export default function LocationPicker({
   center,
   placeholder,
   onPick,
+  showCenterButton = true,
 }: {
   lat?: string;
   lng?: string;
@@ -43,6 +44,7 @@ export default function LocationPicker({
   center?: Pin;
   placeholder: string;
   onPick: (lat: number, lng: number, address: string | null) => void | false;
+  showCenterButton?: boolean;
 }) {
   const holder = useRef<HTMLDivElement>(null);
   const onPickRef = useRef(onPick);
@@ -78,6 +80,11 @@ export default function LocationPicker({
     const address = await reverseGeocode(nextLat, nextLng).catch(() => null);
     if (address && selectionVersion.current === version)
       onPickRef.current(nextLat, nextLng, address);
+  }
+
+  function chooseCenter() {
+    const center = mapRef.current?.map.getCenter();
+    if (center) void choose(center.lat, center.lng);
   }
 
   useEffect(() => {
@@ -207,18 +214,21 @@ export default function LocationPicker({
       <div
         ref={holder}
         className="map-canvas"
-        aria-label="نقشه؛ با کلیدهای جهت‌دار حرکت کنید"
-      />
-      <button
-        type="button"
-        className="secondary-btn"
-        onClick={() => {
-          const center = mapRef.current?.map.getCenter();
-          if (center) void choose(center.lat, center.lng);
+        aria-label={showCenterButton
+          ? "نقشه؛ با کلیدهای جهت‌دار حرکت کنید"
+          : "نقشه؛ با کلیدهای جهت‌دار حرکت کنید و با Enter نقطه را ثبت کنید"}
+        onKeyDown={(event) => {
+          if (!showCenterButton && event.target === event.currentTarget && event.key === "Enter") {
+            event.preventDefault();
+            chooseCenter();
+          }
         }}
-      >
-        ثبت مرکز نقشه
-      </button>
+      />
+      {showCenterButton && (
+        <button type="button" className="secondary-btn" onClick={chooseCenter}>
+          ثبت مرکز نقشه
+        </button>
+      )}
       {lat && lng && (
         <small role="status">
           نقطه ثبت شد{" "}
