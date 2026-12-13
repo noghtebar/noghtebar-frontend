@@ -2021,6 +2021,9 @@ tbody tr:hover {
   margin: 0 35px;
   height: 1px;
 }
+.big-route:dir(rtl) .route-dash svg {
+  transform: scaleX(-1);
+}
 .route-dash svg {
   position: absolute;
   top: -15px;
