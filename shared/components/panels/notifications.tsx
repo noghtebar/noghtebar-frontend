@@ -39,9 +39,9 @@ export function NotificationBell({
 
   usePortalRefresh(Boolean(anchor), (event) => event.type === "notifications.changed", async (signal) => {
     try {
-      const page = await api<Page<Notice>>("notifications/?page=1", "GET", undefined, signal);
+      const page = await api<Page<Notice>>("notifications/?page=1&unread=1", "GET", undefined, signal);
       if (!signal.aborted) {
-        setItems(page.results.slice(0, 5));
+        setItems(page.results.filter((notice) => !notice.read).slice(0, 5));
         setListError("");
       }
     } catch (reason) {
@@ -54,10 +54,8 @@ export function NotificationBell({
     setMarking(true);
     try {
       await onReadAll();
-      setItems(
-        (notices) =>
-          notices?.map((notice) => ({ ...notice, read: true })) ?? null,
-      );
+      setItems([]);
+      setAttempt((current) => current + 1);
     } catch (reason) {
       setReadError((reason as Error).message);
     } finally {
@@ -132,7 +130,9 @@ export function NotificationBell({
               در حال دریافت اعلان‌ها…
             </Box>
           ) : items.length === 0 ? (
-            <Typography variant="body2">اعلانی ثبت نشده است.</Typography>
+            <Typography variant="body2">
+              اعلان خوانده‌نشده‌ای ندارید.
+            </Typography>
           ) : (
             <List disablePadding aria-label="فهرست اعلان‌های اخیر">
               {items.map((item) => (
@@ -221,6 +221,7 @@ export default function Notifications({
                 <b>{n.title}</b>
                 {n.body && <p>{n.body}</p>}
                 <small>{ago(n.created_at)}</small>
+                {n.read && <p>خوانده‌شده</p>}
                 {n.acknowledged_at ? (
                   <p>دریافت تأیید شد.</p>
                 ) : n.acknowledge_by && (
