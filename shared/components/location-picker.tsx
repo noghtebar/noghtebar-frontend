@@ -207,7 +207,13 @@ export default function LocationPicker({
       <div
         ref={holder}
         className="map-canvas"
-        aria-label="نقشه؛ با کلیدهای جهت‌دار حرکت کنید"
+        aria-label="نقشه؛ با کلیدهای جهت‌دار حرکت کنید و با Enter نقطه را انتخاب کنید"
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.target !== event.currentTarget) return;
+          event.preventDefault();
+          const center = mapRef.current?.map.getCenter();
+          if (center) void choose(center.lat, center.lng);
+        }}
       />
       {lat && lng && (
         <small role="status">

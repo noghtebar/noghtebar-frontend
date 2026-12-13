@@ -105,11 +105,13 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   expect((await page.locator(".map-canvas").boundingBox())?.height).toBeGreaterThan(300);
   await page.locator(".map-canvas.leaflet-container").focus();
   await page.keyboard.press("ArrowRight");
-  await page.getByRole("button", { name: "ثبت مرکز نقشه" }).press("Enter");
+  await expect(page.getByRole("button", { name: "ثبت مرکز نقشه" })).toHaveCount(0);
+  await page.keyboard.press("Enter");
   await expect(formAlert).toContainText("نشانی دقیق");
   await page.getByLabel(/نشانی دقیق مبدأ/).fill("آدرس آزمایشی بارگیری");
   await next.click();
   const destination = page.getByRole("combobox", { name: /شهر مقصد/ });
+  await expect(page.getByRole("button", { name: "ثبت مرکز نقشه" })).toHaveCount(0);
   await destination.fill("تهران");
   await page
     .getByRole("option", { name: "تهران استان تهران", exact: true })
