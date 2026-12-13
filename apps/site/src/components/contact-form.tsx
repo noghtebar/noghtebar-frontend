@@ -2,6 +2,8 @@
 import { useState, type FormEvent } from "react";
 import { Alert, Button, Paper, TextField } from "@mui/material";
 import { api, ApiError } from "@/lib/api";
+import { toAsciiDigits } from "@/lib/digits";
+import { inputRules } from "@/lib/input-validation";
 import PublicMaterial from "./public-material";
 
 const labels = {
@@ -24,12 +26,11 @@ export default function ContactForm() {
     const form = event.currentTarget;
     const data = new FormData(form);
     const name = String(data.get("name")).trim(),
-      phone = String(data.get("phone")).trim(),
+      phone = toAsciiDigits(String(data.get("phone")).trim()),
       message = String(data.get("message")).trim();
     const invalid: Errors = {};
     if (!name) invalid.name = "نام و نام خانوادگی را وارد کنید.";
-    if (!/^[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}$/.test(phone))
-      invalid.phone = "شماره موبایل ۱۱ رقمی را با ۰۹ وارد کنید.";
+    if (!inputRules.mobile.accepts(phone)) invalid.phone = inputRules.mobile.message;
     if (message.length < 10)
       invalid.message = "پیام باید دست‌کم ۱۰ نویسه داشته باشد.";
     function showErrors(current: Errors) {
@@ -105,7 +106,7 @@ export default function ContactForm() {
               slotProps={{
                 input: { readOnly: busy },
                 htmlInput: {
-                  maxLength: { name: 100, phone: 11, message: 2000 }[field],
+                  maxLength: { name: 100, phone: inputRules.mobile.maxLength, message: 2000 }[field],
                   dir: field === "phone" ? "ltr" : "rtl",
                 },
               }}

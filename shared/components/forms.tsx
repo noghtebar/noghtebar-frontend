@@ -1,5 +1,6 @@
 "use client";
 import { toPersianDigits } from "@/lib/digits";
+import type { InputRule } from "@/lib/input-validation";
 import { LocalizedTextarea, LocalizedInput } from "@/components/input-normalizer";
 import PersianDate from "./persian-date";
 import SuggestedInput from "./suggested-input";
@@ -28,6 +29,7 @@ export type Field = {
   full?: boolean;
   placeholder?: string;
   suggestions?: string[];
+  rule?: InputRule;
 };
 export function Fields({ fields }: { fields: Field[] }) {
   return (
@@ -83,6 +85,8 @@ export function Fields({ fields }: { fields: Field[] }) {
               <LocalizedInput
                 name={f.name}
                 type={f.type || "text"}
+                rule={f.rule ?? (f.type === "tel" ? "mobile" : undefined)}
+                allowUnchanged={Boolean(f.value) && (f.rule === "nationalId" || f.rule === "postalCode")}
                 defaultValue={f.value}
                 required={f.required}
                 min={f.min}
@@ -102,9 +106,6 @@ export function Fields({ fields }: { fields: Field[] }) {
                   ["tel", "number", "date", "password"].includes(f.type || "")
                     ? "ltr"
                     : undefined
-                }
-                pattern={
-                  f.type === "tel" ? "[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}" : undefined
                 }
               />
             )}
@@ -383,13 +384,13 @@ export function ShipmentForm({
       name: "recipient_national_id",
       label: "کد ملی گیرنده",
       value: get("recipient_national_id"),
-      maxLength: 10,
+      rule: "nationalId",
     },
     {
       name: "recipient_postal_code",
       label: "کد پستی گیرنده",
       value: get("recipient_postal_code"),
-      maxLength: 10,
+      rule: "postalCode",
     },
     {
       name: "notes",

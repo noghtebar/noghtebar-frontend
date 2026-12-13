@@ -1,6 +1,7 @@
 "use client";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
+import { inputRules } from "@/lib/input-validation";
 import cargoTypes from "../data/cargo-types.json";
 import dimensions from "../data/vehicle-dimensions.json";
 import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones } from "./owner-shipment-place";
@@ -133,11 +134,6 @@ function restoreWeight(value?: string) {
   return String(tenths / 10);
 }
 
-function validPostalCode(value: string) {
-  return !value || (/^\d{10}$/.test(value) && !/[02]/.test(value.slice(0, 5))
-    && value[4] !== "5" && !/^(\d)\1{3}/.test(value));
-}
-
 function fits(draft: Draft, capacity: Capacity) {
   return (capacity.lengthCm === null || Math.round(Number(draft.length_m) * 100) <= capacity.lengthCm)
     && (capacity.widthCm === null || Math.round(Number(draft.width_m) * 100) <= capacity.widthCm)
@@ -225,9 +221,9 @@ export default function OwnerShipmentWizard({
   const recipientPhone = toAsciiDigits(draft.recipient_phone);
   const recipientNationalId = toAsciiDigits(draft.recipient_national_id);
   const recipientPostalCode = toAsciiDigits(draft.recipient_postal_code);
-  const badRecipientPhone = Boolean(recipientPhone && !/^09\d{9}$/.test(recipientPhone));
-  const badRecipientNationalId = Boolean(recipientNationalId && !/^\d{10}$/.test(recipientNationalId));
-  const badRecipientPostalCode = !validPostalCode(recipientPostalCode);
+  const badRecipientPhone = Boolean(recipientPhone && !inputRules.mobile.accepts(recipientPhone));
+  const badRecipientNationalId = Boolean(recipientNationalId && !inputRules.nationalId.accepts(recipientNationalId));
+  const badRecipientPostalCode = Boolean(recipientPostalCode && !inputRules.postalCode.accepts(recipientPostalCode));
   const dimensionProblems = Object.entries(dimensionFields).map(([field, label]) => {
     const raw = draft[field as keyof typeof dimensionFields];
     return raw && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || +raw < 0.01 || +raw > 20)
@@ -350,10 +346,10 @@ export default function OwnerShipmentWizard({
       if (!draft.recipient_choice) return "مشخص کنید گیرندهٔ بار چه کسی است.";
       if (draft.recipient_name.trim().length < 2 || !recipientPhone || badRecipientPhone)
         return "نام و موبایل گیرنده را کامل کنید.";
-      if (badRecipientNationalId)
-        return "کد ملی گیرنده باید دقیقاً ۱۰ رقم باشد.";
+      if (draft.recipient_choice === "no" && badRecipientNationalId)
+        return inputRules.nationalId.message;
       if (draft.recipient_choice === "no" && badRecipientPostalCode)
-        return "کد پستی گیرنده معتبر نیست.";
+        return inputRules.postalCode.message;
     }
     if (index === 4 && !draft.pickup_date)
       return "تاریخ بارگیری را انتخاب کنید.";
@@ -635,39 +631,34 @@ export default function OwnerShipmentWizard({
               <label>
                 شماره تماس گیرنده *
                 <LocalizedInput
-                  dir="ltr"
+                  rule="mobile"
                   inputMode="numeric"
-                  maxLength={11}
                   placeholder="۰۹۱۲۳۴۵۶۷۸۹"
                   value={draft.recipient_phone}
                   aria-invalid={badRecipientPhone}
-                  onValueChange={(inputValue) => patch({ recipient_phone: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                  onValueChange={(recipient_phone) => patch({ recipient_phone })}
                 />
-                {badRecipientPhone && <small className="error">شماره موبایل معتبر نیست.</small>}
+                {badRecipientPhone && <small className="error">{inputRules.mobile.message}</small>}
               </label>
               <label>
                 کد ملی گیرنده (اختیاری)
                 <LocalizedInput
-                  dir="ltr"
-                  maxLength={10}
-                  inputMode="numeric"
+                  rule="nationalId"
                   value={draft.recipient_national_id}
                   aria-invalid={badRecipientNationalId}
-                  onValueChange={(inputValue) => patch({ recipient_national_id: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                  onValueChange={(recipient_national_id) => patch({ recipient_national_id })}
                 />
-                {badRecipientNationalId && <small className="error">کد ملی گیرنده باید دقیقاً ۱۰ رقم باشد.</small>}
+                {badRecipientNationalId && <small className="error">{inputRules.nationalId.message}</small>}
               </label>
               <label>
                 کد پستی گیرنده (اختیاری)
                 <LocalizedInput
-                  dir="ltr"
-                  maxLength={10}
-                  inputMode="numeric"
+                  rule="postalCode"
                   aria-invalid={badRecipientPostalCode}
                   value={draft.recipient_postal_code}
-                  onValueChange={(inputValue) => patch({ recipient_postal_code: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                  onValueChange={(recipient_postal_code) => patch({ recipient_postal_code })}
                 />
-                {badRecipientPostalCode && <small className="error">کد پستی گیرنده معتبر نیست.</small>}
+                {badRecipientPostalCode && <small className="error">{inputRules.postalCode.message}</small>}
               </label>
             </div>
           )}

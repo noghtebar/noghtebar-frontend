@@ -1,5 +1,6 @@
 "use client";
 import { toPersianDigits } from "@/lib/digits";
+import { inputRules, matchVehiclePlate } from "@/lib/input-validation";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -160,9 +161,9 @@ export default function VehicleWizard({
 
   function validationMessage() {
     if (!tractor || !trailer) return "اول نوع کشنده و گاری را انتخاب کنید.";
-    if (!/^\d{2} \S+ \d{3} ایران \d{2}$/.test(plate))
+    if (!matchVehiclePlate(plate))
       return "پلاک خودرو را کامل وارد کنید.";
-    if (!/^\d{7}$/.test(smart)) return "شماره هوشمند باید دقیقاً ۷ رقم باشد.";
+    if (!inputRules.smartCard.accepts(smart)) return inputRules.smartCard.message;
     if (fields.some((field) => !specs[field.key]))
       return "همه مشخصات نمایش‌داده‌شده را انتخاب کنید.";
     return "";
@@ -170,8 +171,8 @@ export default function VehicleWizard({
 
   async function save() {
     const problem = validationMessage();
-    if (problem || !/^\d{10}$/.test(license)) {
-      setError(problem || "شماره گواهینامه باید دقیقاً ۱۰ رقم باشد.");
+    if (problem || !inputRules.licenseNumber.accepts(license)) {
+      setError(problem || inputRules.licenseNumber.message);
       return;
     }
     setBusy(true);
@@ -264,13 +265,9 @@ export default function VehicleWizard({
               شماره هوشمند
               <LocalizedInput
                 value={smart}
-                inputMode="numeric"
-                maxLength={7}
-                dir="ltr"
+                rule="smartCard"
                 data-vehicle-field="smart"
-                onValueChange={(inputValue) =>
-                  setSmart(inputValue.replace(/\D/g, "").slice(0, 7))
-                }
+                onValueChange={setSmart}
               />
             </label>
           </div>

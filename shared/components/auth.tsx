@@ -1,5 +1,6 @@
 "use client";
 import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
+import { inputRules } from "@/lib/input-validation";
 import { LocalizedInput } from "@/components/input-normalizer";
 import {
   api,
@@ -42,10 +43,10 @@ function requestSmsCredential(signal: AbortSignal) {
 
 function submitCompleteCode(form: HTMLFormElement) {
   const code = form.querySelector<HTMLInputElement>('input[name="code"]');
-  if (!code || code.disabled || !/^[0-9]{4}$/.test(toAsciiDigits(code.value))) return;
+  if (!code || code.disabled || !inputRules.smsCode.accepts(code.value)) return;
   const mfa = form.querySelector<HTMLInputElement>('input[name="mfa"]');
   // An account with MFA would lose its SMS code if submitted without the second factor.
-  if (mfa && !/^[0-9]{6}$/.test(toAsciiDigits(mfa.value))) return;
+  if (mfa && !inputRules.authenticatorCode.accepts(mfa.value)) return;
   if (form.checkValidity()) form.requestSubmit();
 }
 
@@ -132,7 +133,7 @@ export default function Auth({
       const form = formRef.current;
       const field = form?.querySelector<HTMLInputElement>('input[name="code"]');
       const digits = toAsciiDigits(code);
-      if (!form || !field || field.value || !/^[0-9]{4}$/.test(digits)) return;
+      if (!form || !field || field.value || !inputRules.smsCode.accepts(digits)) return;
       field.value = toPersianDigits(digits);
       submitCompleteCode(form);
     });
@@ -201,7 +202,7 @@ export default function Auth({
       return;
     }
     const code = toAsciiDigits(String(data.get("code") || ""));
-    if (submitting.current || Date.now() >= expiresAt || retryIn || !/^[0-9]{4}$/.test(code)) {
+    if (submitting.current || Date.now() >= expiresAt || retryIn || !inputRules.smsCode.accepts(code)) {
       return;
     }
     submitting.current = true;
@@ -298,9 +299,7 @@ export default function Auth({
                   name="code"
                   dir="ltr"
                   required
-                  inputMode="numeric"
-                  maxLength={4}
-                  pattern="[0-9۰-۹٠-٩]{4}"
+                  rule="smsCode"
                   autoFocus
                   autoComplete="one-time-code"
                   disabled={busy || !remaining || Boolean(retryIn)}
@@ -314,8 +313,7 @@ export default function Auth({
                   dir="ltr"
                   required
                   inputMode="tel"
-                  pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"
-                  maxLength={11}
+                  rule="mobile"
                   autoComplete="tel"
                   placeholder="09123456789"
                   defaultValue={
@@ -346,10 +344,8 @@ export default function Auth({
                 کد دومرحله‌ای (اگر فعال کرده‌اید)
                 <LocalizedInput
                   name="mfa"
-                  inputMode="numeric"
-                  maxLength={6}
+                  rule="authenticatorCode"
                   dir="ltr"
-                  pattern="[0-9۰-۹٠-٩]{6}"
                 />
               </label>
             )}
