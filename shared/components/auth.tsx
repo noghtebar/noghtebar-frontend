@@ -30,6 +30,16 @@ const demoPhones: Partial<Record<Role, string>> = {
   inspector: "09120000004",
 };
 
+function requestSmsCredential(signal: AbortSignal) {
+  if (!window.isSecureContext || !("OTPCredential" in window)) return;
+
+  const options = { otp: { transport: ["sms"] }, signal };
+  return navigator.credentials
+    .get(options as CredentialRequestOptions)
+    .then((credential) => (credential as (Credential & { code: string }) | null)?.code)
+    .catch(() => undefined);
+}
+
 function submitCompleteCode(form: HTMLFormElement) {
   const code = form.querySelector<HTMLInputElement>('input[name="code"]');
   if (!code || code.disabled || !/^[0-9]{4}$/.test(toAsciiDigits(code.value))) return;
@@ -49,6 +59,11 @@ export default function Auth({
   usePanelTheme();
   const params = useSearchParams(),
     router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const smsRequest = useRef<{
+    controller: AbortController;
+    credential: ReturnType<typeof requestSmsCredential>;
+  } | null>(null);
   const submitting = useRef(false);
   const initial = fixedRole || (params.get("role") as Role);
   const [role, setRole] = useState<Role>(
@@ -102,7 +117,29 @@ export default function Auth({
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
   }, [countingDown]);
-
+  useEffect(() => () => smsRequest.current?.controller.abort(), []);
+  const otpActive = sent && remaining > 0 && !retryIn;
+  useEffect(() => {
+    if (!sent) return;
+    const request = smsRequest.current;
+    if (!otpActive) {
+      request?.controller.abort();
+      return;
+    }
+    let active = true;
+    void request?.credential?.then((code) => {
+      if (!active || request.controller.signal.aborted || !code) return;
+      const form = formRef.current;
+      const field = form?.querySelector<HTMLInputElement>('input[name="code"]');
+      const digits = toAsciiDigits(code);
+      if (!form || !field || field.value || !/^[0-9]{4}$/.test(digits)) return;
+      field.value = toPersianDigits(digits);
+      submitCompleteCode(form);
+    });
+    return () => {
+      active = false;
+    };
+  }, [sent, otpActive, expiresAt]);
   function enter(user: User) {
     if (onSignedIn) {
       onSignedIn(user);
@@ -128,6 +165,12 @@ export default function Auth({
     submitting.current = true;
     setBusy(true);
     setError("");
+    smsRequest.current?.controller.abort();
+    const controller = new AbortController();
+    smsRequest.current = {
+      controller,
+      credential: localLoginCodes ? undefined : requestSmsCredential(controller.signal),
+    };
     try {
       const result = await api<{ expires_in: number; demo_code?: string }>(
         "auth/otp/request/",
@@ -141,7 +184,9 @@ export default function Auth({
       setRetryAt(0);
       setSent(true);
       setDemoCode(result.demo_code || "");
+      if (result.demo_code) controller.abort();
     } catch (reason) {
+      controller.abort();
       showPhoneError(reason);
     } finally {
       submitting.current = false;
@@ -160,6 +205,7 @@ export default function Auth({
       return;
     }
     submitting.current = true;
+    smsRequest.current?.controller.abort();
     setBusy(true);
     setError("");
     try {
@@ -219,7 +265,11 @@ export default function Auth({
                   className={role === item ? "active" : ""}
                   aria-pressed={role === item}
                   disabled={busy}
-                  onClick={() => setRole(item)}
+                  onClick={() => {
+                    if (item === role) return;
+                    smsRequest.current?.controller.abort();
+                    setRole(item);
+                  }}
                 >
                   {roles[item]}
                 </button>
@@ -227,6 +277,7 @@ export default function Auth({
             </div>
           )}
           <form
+            ref={formRef}
             className="auth-phone-form"
             onInput={(event) => {
               if (!sent || submitting.current) return;
@@ -353,6 +404,7 @@ export default function Auth({
                   className="text-link"
                   disabled={busy}
                   onClick={() => {
+                    smsRequest.current?.controller.abort();
                     setSent(false);
                     setDemoCode("");
                     setError("");
