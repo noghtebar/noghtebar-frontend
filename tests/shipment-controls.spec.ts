@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { roleOrigin } from "./targets";
 
-async function mockPanel(page: Page, role: "owner" | "driver") {
+async function mockPanel(page: Page, role: "owner" | "driver", incompleteVehicle = false) {
   const user = {
     id: 12,
     role,
@@ -31,7 +31,9 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
           emergency_phone: "09123456789",
           address: "قزوین",
         },
-        vehicle: { kind: "truck" },
+        vehicle: incompleteVehicle
+          ? { kind: "truck" }
+          : { kind: "truck", tractor_type: "single_truck", trailer_type: "open" },
         required_documents: ["license", "insurance"],
         documents: [
           {
@@ -149,6 +151,13 @@ test("mobile shipment drawer applies and removes filters from the API and CSV", 
   await expect(csv).toHaveAttribute("href", /q=AL-TEST&status=$/);
   await page.setViewportSize({ width: 1280, height: 850 });
   await expect(page.getByLabel("فیلتر وضعیت")).toBeVisible();
+});
+
+test("driver resumes an older dossier at the vehicle step when types are missing", async ({ page }) => {
+  await mockPanel(page, "driver", true);
+  await page.goto(roleOrigin("driver") + "/driver/onboarding");
+  await expect(page.getByText("نوع کشنده یا گاری در پرونده ثبت نشده است.")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /خودرو/ })).toHaveAttribute("aria-current", "step");
 });
 
 test("driver steps reflect saved progress and cards distinguish rejected and missing documents", async ({
