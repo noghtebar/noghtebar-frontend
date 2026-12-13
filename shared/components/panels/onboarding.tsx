@@ -227,9 +227,11 @@ export default function Onboarding({
   ];
   const identityDone = fields.every((field) => !field.required || field.value) &&
     (!licenseFlow || /^\d{10}$/.test(p.license_number || ""));
-  const vehicleDone = Boolean(data.vehicle && (
-    !licenseFlow || (data.vehicle.tractor_type && data.vehicle.trailer_type &&
-      data.vehicle.smart_card_number && data.vehicle.license_number === p.license_number)
+  const missingVehicleTypes = Boolean(data.vehicle &&
+    (!data.vehicle.tractor_type || !data.vehicle.trailer_type));
+  const vehicleDone = Boolean(data.vehicle && !missingVehicleTypes && (
+    !licenseFlow || (data.vehicle.smart_card_number &&
+      data.vehicle.license_number === p.license_number)
   ));
   const visibleKinds = Object.entries(kinds).filter(([kind]) =>
     licenseFlow ? data.required_documents.includes(kind) : kind !== "identity" && kind !== "license_selfie",
@@ -254,7 +256,7 @@ export default function Onboarding({
   const editable = !review && (data.editable ?? !reviewState);
   const step = !editable && selectedStep !== null && selectedStep < 2
     ? 3
-    : selectedStep ?? (reviewState ? 3 : savedStep);
+    : selectedStep ?? (reviewState && (!editable || !missingVehicleTypes) ? 3 : savedStep);
   return (
     <>
       {review && (
@@ -288,6 +290,9 @@ export default function Onboarding({
               max={4}
               value={reviewState ? 4 : savedStep}
             />
+            {missingVehicleTypes && (
+              <p className="info-note">نوع کشنده یا گاری در پرونده ثبت نشده است.</p>
+            )}
             {!editable && (
               <p className="info-note">
                 {data.documents_expired ? "اعتبار مدارک تمام شده است. برای تمدید از " : "برای اصلاح پرونده از "}
