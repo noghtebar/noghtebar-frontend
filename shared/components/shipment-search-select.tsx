@@ -50,6 +50,10 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
   emptyMessage,
   error,
   sticky,
+  filterOptions,
+  getOptionLabel = (item) => item.name,
+  openOnFocus = false,
+  required = true,
 }: {
   options: T[];
   value: T | null;
@@ -59,6 +63,10 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
   emptyMessage: string;
   error?: string;
   sticky?: T;
+  filterOptions?: (rows: T[], state: { inputValue: string }) => T[];
+  getOptionLabel?: (item: T) => string;
+  openOnFocus?: boolean;
+  required?: boolean;
 }) {
   const [visibleCount, setVisibleCount] = useState(pageSize);
   return (
@@ -66,8 +74,9 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
       className="shipment-search"
       options={options}
       value={value}
+      openOnFocus={openOnFocus}
       getOptionKey={(item) => item.id}
-      getOptionLabel={(item) => item.name}
+      getOptionLabel={getOptionLabel}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       onChange={(_, item) => onChange(item)}
       onInputChange={() => setVisibleCount(pageSize)}
@@ -89,7 +98,7 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
           },
         },
       }}
-      filterOptions={(rows, { inputValue }) => {
+      filterOptions={filterOptions ?? ((rows, { inputValue }) => {
         const query = fold(inputValue);
         const matches = rows.filter((item) => item.id !== sticky?.id);
         if (!query) {
@@ -114,7 +123,7 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
           .sort((a, b) => a.rank - b.rank || a.length - b.length);
         const visible = ranked.slice(0, visibleCount).map(({ item }) => item);
         return sticky ? [...visible, sticky] : visible;
-      }}
+      })}
       renderOption={({ key, ...props }, item, { inputValue }) => (
         <li
           key={key}
@@ -129,7 +138,7 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
         <TextField
           {...params}
           size="small"
-          required
+          required={required}
           label={label}
           placeholder={placeholder}
           error={Boolean(error)}
