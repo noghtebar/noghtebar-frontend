@@ -524,7 +524,9 @@ export default function ShipmentDetail({
                   <label>
                     قیمت نهایی (تومان)
                     <LocalizedInput
-                      inputMode="numeric"
+                      type="number"
+                      groupAmount
+                      min={1}
                       value={offer}
                       onValueChange={(inputValue) => setOffer(inputValue)}
                       required

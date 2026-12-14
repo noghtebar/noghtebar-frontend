@@ -6,23 +6,42 @@ import { inputRules, type InputRule } from "../lib/input-validation";
 
 type ValueChange = { onValueChange?: (value: string) => void };
 
-function localizeValue(field: HTMLInputElement | HTMLTextAreaElement) {
-  const value = toPersianDigits(field.value);
+const ungroup = (value: string) => toAsciiDecimal(value).replace(/[,٬\s]/g, "");
+
+function groupThousands(value: string) {
+  const raw = ungroup(value);
+  const match = raw.match(/^(-?)(\d+)(\.\d*)?$/);
+  if (!match) return raw;
+  return match[1] + match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (match[3] || "");
+}
+
+function localizeValue(field: HTMLInputElement | HTMLTextAreaElement, grouped = false) {
+  const previous = field.value;
+  const value = grouped ? groupThousands(previous) : toPersianDigits(previous);
   if (value !== field.value) {
     const { selectionStart, selectionEnd, selectionDirection } = field;
     field.value = value;
     if (selectionStart !== null && selectionEnd !== null) {
       field.setSelectionRange(
-        selectionStart,
-        selectionEnd,
+        grouped ? groupedCaret(previous, value, selectionStart) : selectionStart,
+        grouped ? groupedCaret(previous, value, selectionEnd) : selectionEnd,
         selectionDirection ?? undefined,
       );
     }
   }
 }
 
-function validateNumber(field: HTMLInputElement) {
-  const value = toAsciiDecimal(field.value);
+function groupedCaret(previous: string, value: string, position: number) {
+  let remaining = ungroup(previous.slice(0, position)).length;
+  let next = 0;
+  while (remaining > 0 && next < value.length) {
+    if (value[next++] !== ",") remaining--;
+  }
+  return next;
+}
+
+function validateNumber(field: HTMLInputElement, grouped: boolean) {
+  const value = grouped ? ungroup(field.value) : toAsciiDecimal(field.value);
   const number = document.createElement("input");
   number.type = "number";
   for (const attr of ["min", "max", "step"]) {
@@ -46,16 +65,18 @@ export function LocalizedInput({
   autoComplete,
   rule,
   allowUnchanged,
+  groupAmount = false,
   ...props
 }: ComponentPropsWithoutRef<"input"> & ValueChange & {
   rule?: InputRule;
   allowUnchanged?: boolean;
+  groupAmount?: boolean;
 }) {
   const numeric = type === "number";
   const decimal = numeric || inputMode === "decimal";
   const validation = rule ? inputRules[rule] : undefined;
   function validate(field: HTMLInputElement) {
-    if (numeric) validateNumber(field);
+    if (numeric) validateNumber(field, groupAmount);
     if (!validation) return;
     const unchanged = allowUnchanged && field.value === field.defaultValue;
     field.setCustomValidity(
@@ -101,20 +122,20 @@ export function LocalizedInput({
           : undefined)
       }
       name={name}
-      dir={props.dir ?? (validation ? "ltr" : undefined)}
+      dir={props.dir ?? (validation || groupAmount ? "ltr" : undefined)}
       maxLength={validation?.maxLength ?? props.maxLength}
       pattern={allowUnchanged ? undefined : validation?.pattern ?? props.pattern}
       autoComplete={autoComplete}
-      value={value == null ? value : toPersianDigits(String(value))}
+      value={value == null ? value : groupAmount ? groupThousands(String(value)) : toPersianDigits(String(value))}
       defaultValue={
         defaultValue == null
           ? defaultValue
-          : toPersianDigits(String(defaultValue))
+          : groupAmount ? groupThousands(String(defaultValue)) : toPersianDigits(String(defaultValue))
       }
       placeholder={
         placeholder === undefined ? undefined : toPersianDigits(placeholder)
       }
-      data-localized-digits={decimal ? "decimal" : "text"}
+      data-localized-digits={groupAmount ? "amount" : decimal ? "decimal" : "text"}
       ref={
         numeric || validation
           ? (field) => {
@@ -128,11 +149,11 @@ export function LocalizedInput({
       }}
       onChange={(event) => {
         const field = event.currentTarget;
-        localizeValue(field);
+        localizeValue(field, groupAmount);
         validate(field);
         props.onChange?.(event);
         onValueChange?.(
-          (decimal ? toAsciiDecimal : toAsciiDigits)(field.value),
+          (groupAmount ? ungroup : decimal ? toAsciiDecimal : toAsciiDigits)(field.value),
         );
       }}
     />
@@ -185,7 +206,7 @@ export default function InputNormalizer() {
         if (!mode || !field.name || field.matches(":disabled")) continue;
         const values = formData.getAll(field.name);
         if (values.length !== 1 || typeof values[0] !== "string") continue;
-        const value = (mode === "decimal" ? toAsciiDecimal : toAsciiDigits)(
+        const value = (mode === "amount" ? ungroup : mode === "decimal" ? toAsciiDecimal : toAsciiDigits)(
           values[0],
         );
         if (value !== values[0]) formData.set(field.name, value);
