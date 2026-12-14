@@ -46,6 +46,7 @@ export default function LocationPicker({
   onPick: (lat: number, lng: number, address: string | null) => void | false;
   showCenterButton?: boolean;
 }) {
+  const [addressUnavailable, setAddressUnavailable] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
@@ -67,6 +68,7 @@ export default function LocationPicker({
     if (!mapRef.current) return;
     if (onPickRef.current(nextLat, nextLng, null) === false) return;
     const version = ++selectionVersion.current;
+    setAddressUnavailable(false);
 
     const current = mapRef.current;
     if (!current) return;
@@ -78,6 +80,8 @@ export default function LocationPicker({
     } else current.marker.setLatLng([nextLat, nextLng]);
     current.map.setView([nextLat, nextLng], 15, { animate: false });
     const address = await reverseGeocode(nextLat, nextLng).catch(() => null);
+    if (!address && selectionVersion.current === version)
+      setAddressUnavailable(true);
     if (address && selectionVersion.current === version)
       onPickRef.current(nextLat, nextLng, address);
   }
@@ -123,6 +127,7 @@ export default function LocationPicker({
     const current = mapRef.current;
     if (!current || (lat && lng)) return;
     selectionVersion.current++;
+    setAddressUnavailable(false);
     current.marker?.remove();
     current.marker = null;
     if (centerLat != null && centerLng != null)
@@ -236,6 +241,11 @@ export default function LocationPicker({
             {lat}, {lng}
           </bdi>
         </small>
+      )}
+      {addressUnavailable && lat && lng && (
+        <p className="muted" role="status">
+          نشانی این نقطه پیدا نشد. در صورت نیاز آن را دستی وارد کنید.
+        </p>
       )}
     </div>
   );

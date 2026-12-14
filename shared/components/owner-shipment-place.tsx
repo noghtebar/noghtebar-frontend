@@ -86,8 +86,8 @@ export default function OwnerShipmentPlace({
   onChange: (place: Partial<Place>) => void;
 }) {
   const [pinError, setPinError] = useState("");
-  const geocodedAddress = useRef("");
   const { city, cityId, province, zone, address, lat, lng } = place;
+  const addressEdited = useRef(Boolean(address));
   const selected = findCity(city, province, cityId);
   const isTehran = selected?.name === "تهران";
 
@@ -98,9 +98,8 @@ export default function OwnerShipmentPlace({
       next && lat && lng && pinWithinCity(Number(lat), Number(lng), next);
     if (!keepPin && lat && lng && next)
       setPinError("نقطهٔ قبلی خارج از شهر انتخاب‌شده بود و پاک شد.");
-    const clearAddress =
-      !keepPin && address && address === geocodedAddress.current;
-    if (clearAddress) geocodedAddress.current = "";
+    const clearAddress = !keepPin && Boolean(lat && lng);
+    if (clearAddress) addressEdited.current = false;
     onChange({
       city: next?.name || "",
       cityId: next?.id || null,
@@ -163,11 +162,13 @@ export default function OwnerShipmentPlace({
             lng: nextLng.toFixed(6),
           };
           const moved = nextPoint.lat !== lat || nextPoint.lng !== lng;
-          const canFillAddress =
-            !address || address === geocodedAddress.current;
-          const newAddress =
-            canFillAddress && (found || moved) ? found || "" : undefined;
-          if (newAddress !== undefined) geocodedAddress.current = newAddress;
+          let newAddress: string | undefined;
+          if (found) {
+            if (!addressEdited.current) newAddress = found;
+          } else if (moved) {
+            addressEdited.current = false;
+            newAddress = "";
+          }
           onChange({
             city: pickedCity.name,
             cityId: pickedCity.id,
@@ -191,7 +192,7 @@ export default function OwnerShipmentPlace({
           placeholder="پلاک، واحد و جزئیات نشانی"
           value={address}
           onValueChange={(inputValue) => {
-            geocodedAddress.current = "";
+            addressEdited.current = true;
             onChange({ address: inputValue });
           }}
         />
