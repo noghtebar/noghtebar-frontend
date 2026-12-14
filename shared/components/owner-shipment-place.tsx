@@ -136,6 +136,7 @@ export default function OwnerShipmentPlace({
         )}
       </div>
       <LocationPicker
+        showCenterButton={false}
         lat={lat}
         lng={lng}
         center={

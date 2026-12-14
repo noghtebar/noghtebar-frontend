@@ -1,4 +1,5 @@
 "use client";
+import { inputRules } from "@/lib/input-validation";
 import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -165,7 +166,7 @@ export default function Onboarding({
     label: "کد ملی",
     value: p.national_id,
     required: true,
-    maxLength: 10,
+    rule: "nationalId",
   };
   const licenseExpiry: Field = {
     name: "license_expiry",
@@ -183,7 +184,7 @@ export default function Onboarding({
       label: "شماره گواهینامه",
       value: p.license_number || "",
       required: true,
-      maxLength: 10,
+      rule: "licenseNumber",
     },
     ...(p.license_expiry ? [licenseExpiry] : []),
   ] : [
@@ -226,7 +227,7 @@ export default function Onboarding({
     },
   ];
   const identityDone = fields.every((field) => !field.required || field.value) &&
-    (!licenseFlow || /^\d{10}$/.test(p.license_number || ""));
+    (!licenseFlow || inputRules.licenseNumber.accepts(p.license_number || ""));
   const missingVehicleTypes = Boolean(data.vehicle &&
     (!data.vehicle.tractor_type || !data.vehicle.trailer_type));
   const vehicleDone = Boolean(data.vehicle && !missingVehicleTypes && (

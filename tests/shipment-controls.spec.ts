@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { roleOrigin } from "./targets";
 
+test.use({
+  channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL,
+  serviceWorkers: "block",
+});
+
 async function mockPanel(page: Page, role: "owner" | "driver", incompleteVehicle = false) {
   const user = {
     id: 12,
@@ -73,6 +78,7 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await page.goto(roleOrigin("owner") + "/owner/shipments/new");
   const next = page.getByRole("button", { name: "مرحله بعد" });
   const cargo = page.getByRole("combobox", { name: "نوع کالا" });
+  await expect(page.getByRole("button", { name: "گفتن وزن" })).toHaveCount(0);
   await cargo.press("ArrowDown");
   const cargoList = page.getByRole("listbox");
   await expect(cargoList.getByRole("option")).toHaveCount(49);
@@ -107,11 +113,13 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   expect((await page.locator(".map-canvas").boundingBox())?.height).toBeGreaterThan(300);
   await page.locator(".map-canvas.leaflet-container").focus();
   await page.keyboard.press("ArrowRight");
-  await page.getByRole("button", { name: "ثبت مرکز نقشه" }).press("Enter");
+  await expect(page.getByRole("button", { name: "ثبت مرکز نقشه" })).toHaveCount(0);
+  await page.keyboard.press("Enter");
   await expect(formAlert).toContainText("نشانی دقیق");
   await page.getByLabel(/نشانی دقیق مبدأ/).fill("آدرس آزمایشی بارگیری");
   await next.click();
   const destination = page.getByRole("combobox", { name: /شهر مقصد/ });
+  await expect(page.getByRole("button", { name: "ثبت مرکز نقشه" })).toHaveCount(0);
   await destination.fill("تهران");
   await page
     .getByRole("option", { name: "تهران استان تهران", exact: true })
@@ -121,10 +129,26 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await zone.fill("غرب");
   await page.getByRole("option", { name: "غرب و شمال غرب", exact: true }).click();
   await next.click();
+  const recipientNameBeforeChoice = page.getByLabel(/نام و نام خانوادگی گیرنده/);
+  await expect(recipientNameBeforeChoice).toHaveCount(0);
   await page.getByRole("button", { name: "بله، بار برای خودم است" }).click();
-  await expect(page.getByText("گیرنده همان حساب شماست", { exact: false })).toBeVisible();
+  await expect(recipientNameBeforeChoice).toHaveCount(0);
+  await next.click();
+  await expect(page.getByRole("group", { name: "تاریخ بارگیری" })).toBeVisible();
+  await page.getByRole("button", { name: "گیرنده", exact: true }).click();
   await page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" }).click();
-  await expect(page.getByLabel(/نام و نام خانوادگی گیرنده/)).toBeEditable();
+  const recipientName = page.getByLabel(/نام و نام خانوادگی گیرنده/);
+  await expect(recipientName).toBeEditable();
+  await recipientName.fill("گیرندهٔ تست");
+  await page.getByLabel(/شماره تماس گیرنده/).fill("٠٩١٢٣٤٥٦٧٨٩");
+  const nationalId = page.getByLabel(/کد ملی گیرنده/);
+  await nationalId.fill("۱۲۳۴۵۶۷۸۹۰");
+  await next.click();
+  await expect(formAlert).toContainText("کد ملی معتبر وارد کنید");
+  await nationalId.fill("۱۲۳۴۵۶۷۸۹۱");
+  await page.getByLabel(/کد پستی گیرنده/).fill("۱۳۴۷۶۹۸۲۱۴");
+  await next.click();
+  await expect(recipientName).toHaveCount(0);
   expect(browserErrors).toEqual([]);
 });
 

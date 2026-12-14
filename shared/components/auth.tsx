@@ -1,5 +1,6 @@
 "use client";
 import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
+import { inputRules } from "@/lib/input-validation";
 import { LocalizedInput } from "@/components/input-normalizer";
 import {
   api,
@@ -13,7 +14,7 @@ import { siteHref } from "@/lib/deployment-links";
 import { ArrowLeft } from "lucide-react";
 import Link from "@/lib/navigation";
 import { useRouter, useSearchParams } from "@/lib/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Brand } from "./ui";
 import SupportContact from "./support-contact";
 import { usePanelTheme } from "./theme-toggle";
@@ -30,6 +31,25 @@ const demoPhones: Partial<Record<Role, string>> = {
   inspector: "09120000004",
 };
 
+function requestSmsCredential(signal: AbortSignal) {
+  if (!window.isSecureContext || !("OTPCredential" in window)) return;
+
+  const options = { otp: { transport: ["sms"] }, signal };
+  return navigator.credentials
+    .get(options as CredentialRequestOptions)
+    .then((credential) => (credential as (Credential & { code: string }) | null)?.code)
+    .catch(() => undefined);
+}
+
+function submitCompleteCode(form: HTMLFormElement) {
+  const code = form.querySelector<HTMLInputElement>('input[name="code"]');
+  if (!code || code.disabled || !inputRules.smsCode.accepts(code.value)) return;
+  const mfa = form.querySelector<HTMLInputElement>('input[name="mfa"]');
+  // An account with MFA would lose its SMS code if submitted without the second factor.
+  if (mfa && !inputRules.authenticatorCode.accepts(mfa.value)) return;
+  if (form.checkValidity()) form.requestSubmit();
+}
+
 export default function Auth({
   fixedRole,
   onSignedIn,
@@ -40,6 +60,12 @@ export default function Auth({
   usePanelTheme();
   const params = useSearchParams(),
     router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+  const smsRequest = useRef<{
+    controller: AbortController;
+    credential: ReturnType<typeof requestSmsCredential>;
+  } | null>(null);
+  const submitting = useRef(false);
   const initial = fixedRole || (params.get("role") as Role);
   const [role, setRole] = useState<Role>(
       Object.hasOwn(roles, initial) ? initial : "owner",
@@ -92,6 +118,29 @@ export default function Auth({
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
   }, [countingDown]);
+  useEffect(() => () => smsRequest.current?.controller.abort(), []);
+  const otpActive = sent && remaining > 0 && !retryIn;
+  useEffect(() => {
+    if (!sent) return;
+    const request = smsRequest.current;
+    if (!otpActive) {
+      request?.controller.abort();
+      return;
+    }
+    let active = true;
+    void request?.credential?.then((code) => {
+      if (!active || request.controller.signal.aborted || !code) return;
+      const form = formRef.current;
+      const field = form?.querySelector<HTMLInputElement>('input[name="code"]');
+      const digits = toAsciiDigits(code);
+      if (!form || !field || field.value || !inputRules.smsCode.accepts(digits)) return;
+      field.value = toPersianDigits(digits);
+      submitCompleteCode(form);
+    });
+    return () => {
+      active = false;
+    };
+  }, [sent, otpActive, expiresAt]);
   function enter(user: User) {
     if (onSignedIn) {
       onSignedIn(user);
@@ -113,9 +162,16 @@ export default function Auth({
     }
   }
   async function sendCode(mobile: string) {
-    if (busy || retryIn) return;
+    if (submitting.current || retryIn) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
+    smsRequest.current?.controller.abort();
+    const controller = new AbortController();
+    smsRequest.current = {
+      controller,
+      credential: localLoginCodes ? undefined : requestSmsCredential(controller.signal),
+    };
     try {
       const result = await api<{ expires_in: number; demo_code?: string }>(
         "auth/otp/request/",
@@ -129,9 +185,12 @@ export default function Auth({
       setRetryAt(0);
       setSent(true);
       setDemoCode(result.demo_code || "");
+      if (result.demo_code) controller.abort();
     } catch (reason) {
+      controller.abort();
       showPhoneError(reason);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -142,14 +201,19 @@ export default function Auth({
       await sendCode(String(data.get("phone") || ""));
       return;
     }
-    if (busy || !remaining || retryIn) return;
+    const code = toAsciiDigits(String(data.get("code") || ""));
+    if (submitting.current || Date.now() >= expiresAt || retryIn || !inputRules.smsCode.accepts(code)) {
+      return;
+    }
+    submitting.current = true;
+    smsRequest.current?.controller.abort();
     setBusy(true);
     setError("");
     try {
       enter(
         await api<User>("auth/otp/verify/", "POST", {
           phone,
-          code: String(data.get("code") || ""),
+          code,
           password: requiresPassword
             ? String(data.get("password") || "")
             : undefined,
@@ -161,6 +225,7 @@ export default function Auth({
     } catch (reason) {
       showPhoneError(reason);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -201,7 +266,11 @@ export default function Auth({
                   className={role === item ? "active" : ""}
                   aria-pressed={role === item}
                   disabled={busy}
-                  onClick={() => setRole(item)}
+                  onClick={() => {
+                    if (item === role) return;
+                    smsRequest.current?.controller.abort();
+                    setRole(item);
+                  }}
                 >
                   {roles[item]}
                 </button>
@@ -209,7 +278,18 @@ export default function Auth({
             </div>
           )}
           <form
+            ref={formRef}
             className="auth-phone-form"
+            onInput={(event) => {
+              if (!sent || submitting.current) return;
+              const target = event.target;
+              if (
+                target instanceof HTMLInputElement &&
+                (target.name === "code" || target.name === "mfa")
+              ) {
+                submitCompleteCode(event.currentTarget);
+              }
+            }}
             onSubmit={(event) => void phoneSubmit(event)}
           >
             {sent ? (
@@ -219,12 +299,10 @@ export default function Auth({
                   name="code"
                   dir="ltr"
                   required
-                  inputMode="numeric"
-                  maxLength={4}
-                  pattern="[0-9۰-۹٠-٩]{4}"
+                  rule="smsCode"
                   autoFocus
                   autoComplete="one-time-code"
-                  disabled={!remaining || Boolean(retryIn)}
+                  disabled={busy || !remaining || Boolean(retryIn)}
                 />
               </label>
             ) : (
@@ -235,8 +313,7 @@ export default function Auth({
                   dir="ltr"
                   required
                   inputMode="tel"
-                  pattern="[0۰٠][9۹٩][0-9۰-۹٠-٩]{9}"
-                  maxLength={11}
+                  rule="mobile"
                   autoComplete="tel"
                   placeholder="09123456789"
                   defaultValue={
@@ -267,10 +344,8 @@ export default function Auth({
                 کد دومرحله‌ای (اگر فعال کرده‌اید)
                 <LocalizedInput
                   name="mfa"
-                  inputMode="numeric"
-                  maxLength={6}
+                  rule="authenticatorCode"
                   dir="ltr"
-                  pattern="[0-9۰-۹٠-٩]{6}"
                 />
               </label>
             )}
@@ -325,6 +400,7 @@ export default function Auth({
                   className="text-link"
                   disabled={busy}
                   onClick={() => {
+                    smsRequest.current?.controller.abort();
                     setSent(false);
                     setDemoCode("");
                     setError("");

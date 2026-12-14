@@ -1,6 +1,7 @@
 import { TRACTOR_TYPES, TRAILER_TYPES } from "./vehicle-config";
 import { formatJalali } from "./jalali-date";
 import { panelRole } from "./panels";
+import { toAsciiDigits } from "./digits";
 
 export type Role = "owner" | "driver" | "operator" | "inspector";
 export type User = {
@@ -446,9 +447,7 @@ export async function api<T = unknown>(
           "recipient_postal_code",
           "code",
         ].includes(key)
-          ? value
-              .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
-              .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632))
+          ? toAsciiDigits(value)
           : value,
       ]),
     );

@@ -2,6 +2,7 @@
 
 import { useEffect, type ComponentPropsWithoutRef } from "react";
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "../lib/digits";
+import { inputRules, type InputRule } from "../lib/input-validation";
 
 type ValueChange = { onValueChange?: (value: string) => void };
 
@@ -43,10 +44,24 @@ export function LocalizedInput({
   inputMode,
   name,
   autoComplete,
+  rule,
+  allowUnchanged,
   ...props
-}: ComponentPropsWithoutRef<"input"> & ValueChange) {
+}: ComponentPropsWithoutRef<"input"> & ValueChange & {
+  rule?: InputRule;
+  allowUnchanged?: boolean;
+}) {
   const numeric = type === "number";
   const decimal = numeric || inputMode === "decimal";
+  const validation = rule ? inputRules[rule] : undefined;
+  function validate(field: HTMLInputElement) {
+    if (numeric) validateNumber(field);
+    if (!validation) return;
+    const unchanged = allowUnchanged && field.value === field.defaultValue;
+    field.setCustomValidity(
+      field.value && !unchanged && !validation.accepts(field.value) ? validation.message : "",
+    );
+  }
   const localize =
     ["text", "search", "tel", "number"].includes(type) &&
     name !== "username" &&
@@ -79,13 +94,16 @@ export function LocalizedInput({
       type={numeric ? "text" : type}
       inputMode={
         inputMode ??
-        (numeric
+        (validation && rule !== "mobile" ? "numeric" : numeric
           ? Number(props.step ?? 1) % 1 === 0
             ? "numeric"
             : "decimal"
           : undefined)
       }
       name={name}
+      dir={props.dir ?? (validation ? "ltr" : undefined)}
+      maxLength={validation?.maxLength ?? props.maxLength}
+      pattern={allowUnchanged ? undefined : validation?.pattern ?? props.pattern}
       autoComplete={autoComplete}
       value={value == null ? value : toPersianDigits(String(value))}
       defaultValue={
@@ -98,16 +116,20 @@ export function LocalizedInput({
       }
       data-localized-digits={decimal ? "decimal" : "text"}
       ref={
-        numeric
+        numeric || validation
           ? (field) => {
-              if (field) validateNumber(field);
+              if (field) validate(field);
             }
           : undefined
       }
+      onInput={(event) => {
+        if (validation) validate(event.currentTarget);
+        props.onInput?.(event);
+      }}
       onChange={(event) => {
         const field = event.currentTarget;
         localizeValue(field);
-        if (numeric) validateNumber(field);
+        validate(field);
         props.onChange?.(event);
         onValueChange?.(
           (decimal ? toAsciiDecimal : toAsciiDigits)(field.value),

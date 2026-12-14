@@ -67,7 +67,7 @@ export default function InspectorAdmin() {
         </label>
         <label>
           موبایل
-          <LocalizedInput name="phone" required dir="ltr" inputMode="tel" placeholder="0912xxxxxxx" />
+          <LocalizedInput name="phone" required type="tel" rule="mobile" placeholder="0912xxxxxxx" />
         </label>
         <label>
           یادداشت

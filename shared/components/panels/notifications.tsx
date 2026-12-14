@@ -24,9 +24,11 @@ import { useUnreadCount } from "../notification-provider";
 export function NotificationBell({
   base,
   onReadAll,
+  unreadOnly,
 }: {
   base: string;
   onReadAll: () => Promise<void>;
+  unreadOnly: boolean;
 }) {
   const count = useUnreadCount();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -39,9 +41,13 @@ export function NotificationBell({
 
   usePortalRefresh(Boolean(anchor), (event) => event.type === "notifications.changed", async (signal) => {
     try {
-      const page = await api<Page<Notice>>("notifications/?page=1", "GET", undefined, signal);
+      const path = "notifications/?page=1" + (unreadOnly ? "&unread=1" : "");
+      const page = await api<Page<Notice>>(path, "GET", undefined, signal);
       if (!signal.aborted) {
-        setItems(page.results.slice(0, 5));
+        const notices = unreadOnly
+          ? page.results.filter((notice) => !notice.read)
+          : page.results;
+        setItems(notices.slice(0, 5));
         setListError("");
       }
     } catch (reason) {
@@ -54,10 +60,15 @@ export function NotificationBell({
     setMarking(true);
     try {
       await onReadAll();
-      setItems(
-        (notices) =>
-          notices?.map((notice) => ({ ...notice, read: true })) ?? null,
-      );
+      if (unreadOnly) {
+        setItems([]);
+        setAttempt((current) => current + 1);
+      } else {
+        setItems(
+          (notices) =>
+            notices?.map((notice) => ({ ...notice, read: true })) ?? null,
+        );
+      }
     } catch (reason) {
       setReadError((reason as Error).message);
     } finally {
@@ -132,7 +143,9 @@ export function NotificationBell({
               در حال دریافت اعلان‌ها…
             </Box>
           ) : items.length === 0 ? (
-            <Typography variant="body2">اعلانی ثبت نشده است.</Typography>
+            <Typography variant="body2">
+              {unreadOnly ? "اعلان خوانده‌نشده‌ای ندارید." : "اعلانی ثبت نشده است."}
+            </Typography>
           ) : (
             <List disablePadding aria-label="فهرست اعلان‌های اخیر">
               {items.map((item) => (
@@ -184,12 +197,14 @@ export default function Notifications({
   mutate,
   base,
   pager,
+  showReadStatus,
 }: {
   notices: Page<Notice>;
   busy: boolean;
   mutate: Mutate;
   base: string;
   pager: (count: number) => ReactNode;
+  showReadStatus: boolean;
 }) {
   const marked = useRef(false);
   useEffect(() => {
@@ -221,6 +236,7 @@ export default function Notifications({
                 <b>{n.title}</b>
                 {n.body && <p>{n.body}</p>}
                 <small>{ago(n.created_at)}</small>
+                {showReadStatus && n.read && <p>خوانده‌شده</p>}
                 {n.acknowledged_at ? (
                   <p>دریافت تأیید شد.</p>
                 ) : n.acknowledge_by && (

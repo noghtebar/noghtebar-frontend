@@ -1,5 +1,6 @@
 "use client";
-import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
+import { toPersianDigits } from "@/lib/digits";
+import { matchVehiclePlate } from "@/lib/input-validation";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { useMemo, useState } from "react";
 
@@ -33,9 +34,7 @@ export type PlateParts = {
 };
 
 export function parsePlate(value: string): PlateParts {
-  const match = toAsciiDigits(value || "").match(
-    /(\d{2})\s+(\S+)\s+(\d{3})\s+ایران\s+(\d{2})/,
-  );
+  const match = matchVehiclePlate(value);
   if (!match) return { part1: "", letter: "ع", part2: "", iran: "" };
   return { part1: match[1], letter: match[2], part2: match[3], iran: match[4] };
 }

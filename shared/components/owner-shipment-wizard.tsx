@@ -1,6 +1,7 @@
 "use client";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
+import { inputRules } from "@/lib/input-validation";
 import cargoTypes from "../data/cargo-types.json";
 import dimensions from "../data/vehicle-dimensions.json";
 import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones } from "./owner-shipment-place";
@@ -13,11 +14,10 @@ import {
   handlingMethods,
   pickupWindows,
   type Shipment,
-  type User,
 } from "@/lib/api";
 import { TRACTOR_TYPES, TRAILER_TYPES } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
-import { ArrowLeft, ArrowRight, Mic, Minus, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 const windows = Object.keys(pickupWindows);
@@ -81,6 +81,13 @@ type Draft = {
   requires_inspector: boolean;
   notes: string;
 };
+const blankRecipient = {
+  recipient_name: "",
+  recipient_phone: "",
+  recipient_national_id: "",
+  recipient_postal_code: "",
+};
+
 const emptyDraft = (): Draft => ({
   title: "",
   cargo_type: "",
@@ -103,10 +110,7 @@ const emptyDraft = (): Draft => ({
   destination_address: "",
   destination_lat: "",
   destination_lng: "",
-  recipient_name: "",
-  recipient_phone: "",
-  recipient_national_id: "",
-  recipient_postal_code: "",
+  ...blankRecipient,
   recipient_choice: "",
   pickup_date: "",
   urgency: "",
@@ -131,11 +135,6 @@ function restoreWeight(value?: string) {
   const amount = Number(weight);
   const tenths = Math.max(amount > 0 ? 1 : 0, Math.round(amount * 10));
   return String(tenths / 10);
-}
-
-function validPostalCode(value: string) {
-  return !value || (/^\d{10}$/.test(value) && !/[02]/.test(value.slice(0, 5))
-    && value[4] !== "5" && !/^(\d)\1{3}/.test(value));
 }
 
 function fits(draft: Draft, capacity: Capacity) {
@@ -181,7 +180,6 @@ function fromShipment(shipment: Shipment): Draft {
   draft.recipient_phone = shipment.recipient_phone;
   draft.recipient_national_id = shipment.recipient_national_id || "";
   draft.recipient_postal_code = shipment.recipient_postal_code || "";
-  draft.recipient_choice = "no";
   draft.pickup_date = shipment.pickup_date;
   draft.urgency = shipment.urgency || "";
   draft.pickup_windows = (shipment.pickup_window || "")
@@ -202,11 +200,9 @@ function fromShipment(shipment: Shipment): Draft {
 }
 
 export default function OwnerShipmentWizard({
-  user,
   onDone,
   onBlocked,
 }: {
-  user: User;
   onDone: (shipment: Shipment) => void;
   onBlocked: (message: string) => void;
 }) {
@@ -225,9 +221,9 @@ export default function OwnerShipmentWizard({
   const recipientPhone = toAsciiDigits(draft.recipient_phone);
   const recipientNationalId = toAsciiDigits(draft.recipient_national_id);
   const recipientPostalCode = toAsciiDigits(draft.recipient_postal_code);
-  const badRecipientPhone = Boolean(recipientPhone && !/^09\d{9}$/.test(recipientPhone));
-  const badRecipientNationalId = Boolean(recipientNationalId && !/^\d{10}$/.test(recipientNationalId));
-  const badRecipientPostalCode = !validPostalCode(recipientPostalCode);
+  const badRecipientPhone = Boolean(recipientPhone && !inputRules.mobile.accepts(recipientPhone));
+  const badRecipientNationalId = Boolean(recipientNationalId && !inputRules.nationalId.accepts(recipientNationalId));
+  const badRecipientPostalCode = Boolean(recipientPostalCode && !inputRules.postalCode.accepts(recipientPostalCode));
   const dimensionProblems = Object.entries(dimensionFields).map(([field, label]) => {
     const raw = draft[field as keyof typeof dimensionFields];
     return raw && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || +raw < 0.01 || +raw > 20)
@@ -254,7 +250,7 @@ export default function OwnerShipmentWizard({
               const restored = { ...emptyDraft(), ...parsed, weight: restoreWeight(parsed.weight) };
               restored.origin_province ||= findCity(restored.origin)?.province || "";
               restored.destination_province ||= findCity(restored.destination)?.province || "";
-              if (!restored.recipient_choice && restored.recipient_name) restored.recipient_choice = "no";
+              if (restored.recipient_choice === "yes") Object.assign(restored, blankRecipient);
               if (restored.cargo_type && !cargoOptions.some((item) => item.id === restored.cargo_type)) {
                 restored.cargo_note = restored.cargo_type;
                 restored.cargo_type = "سایر";
@@ -292,14 +288,7 @@ export default function OwnerShipmentWizard({
   }
   function chooseRecipient(choice: "yes" | "no") {
     if (choice === draft.recipient_choice) return;
-    const self = choice === "yes";
-    patch({
-      recipient_choice: choice,
-      recipient_name: self ? user.name || user.phone : "",
-      recipient_phone: self ? user.phone : "",
-      recipient_national_id: self ? user.national_id || "" : "",
-      recipient_postal_code: self ? user.postal_code || "" : "",
-    });
+    patch(choice === "yes" ? { recipient_choice: choice, ...blankRecipient } : { recipient_choice: choice });
   }
   function placeFor(side: "origin" | "destination") {
     return {
@@ -346,14 +335,15 @@ export default function OwnerShipmentWizard({
       return (
         placeProblem(index === 1 ? "origin" : "destination")?.message || ""
       );
+    if (index === 3 && draft.recipient_choice === "yes") return "";
     if (index === 3) {
       if (!draft.recipient_choice) return "مشخص کنید گیرندهٔ بار چه کسی است.";
       if (draft.recipient_name.trim().length < 2 || !recipientPhone || badRecipientPhone)
         return "نام و موبایل گیرنده را کامل کنید.";
-      if (badRecipientNationalId)
-        return "کد ملی گیرنده باید دقیقاً ۱۰ رقم باشد.";
+      if (draft.recipient_choice === "no" && badRecipientNationalId)
+        return inputRules.nationalId.message;
       if (draft.recipient_choice === "no" && badRecipientPostalCode)
-        return "کد پستی گیرنده معتبر نیست.";
+        return inputRules.postalCode.message;
     }
     if (index === 4 && !draft.pickup_date)
       return "تاریخ بارگیری را انتخاب کنید.";
@@ -414,11 +404,15 @@ export default function OwnerShipmentWizard({
         origin_lng: draft.origin_lng,
         destination_lat: draft.destination_lat,
         destination_lng: draft.destination_lng,
-        recipient_name: draft.recipient_name.trim(),
-        recipient_phone: recipientPhone,
-        recipient_national_id: recipientNationalId,
-        recipient_postal_code: recipientPostalCode,
-        recipient_is_self: draft.recipient_choice === "yes",
+        ...(draft.recipient_choice === "yes"
+          ? { recipient_is_self: true }
+          : {
+              recipient_is_self: false,
+              recipient_name: draft.recipient_name.trim(),
+              recipient_phone: recipientPhone,
+              recipient_national_id: recipientNationalId,
+              recipient_postal_code: recipientPostalCode,
+            }),
         pickup_date: draft.pickup_date,
         urgency: draft.urgency,
         pickup_window: draft.pickup_windows.join(","),
@@ -529,39 +523,6 @@ export default function OwnerShipmentWizard({
               </button>
             </div>
           </div>
-          <div className="shipment-weight-voice">
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                const host = window as Window & {
-                  webkitSpeechRecognition?: new () => {
-                    lang: string;
-                    start: () => void;
-                    onresult: ((event: {
-                      results: { 0: { 0: { transcript: string } } };
-                    }) => void) | null;
-                  };
-                };
-                const Recognition = host.webkitSpeechRecognition;
-                if (!Recognition) {
-                  setError("مرورگر شما گفتار را به متن تبدیل نمی‌کند.");
-                  return;
-                }
-                const recognition = new Recognition();
-                recognition.lang = "fa-IR";
-                recognition.onresult = (event) => {
-                  const heard = event.results[0][0].transcript;
-                  const found = toAsciiDecimal(heard).match(/\d+(?:\.\d+)?/);
-                  if (found) patch({ weight: restoreWeight(found[0]) });
-                  else setError("وزنی در جمله شنیده نشد: " + heard);
-                };
-                recognition.start();
-              }}
-            >
-              <Mic size={14} /> گفتن وزن
-            </button>
-          </div>
           <fieldset className="shipment-dimensions full">
             <legend>ابعاد بار (اختیاری)</legend>
             {(Object.keys(dimensionFields) as (keyof typeof dimensionFields)[]).map((key, index) => (
@@ -618,9 +579,6 @@ export default function OwnerShipmentWizard({
             <button type="button" className="secondary-btn" aria-pressed={draft.recipient_choice === "no"}
               onClick={() => chooseRecipient("no")}>خیر، بار برای شخص دیگری است</button>
           </div>
-          {draft.recipient_choice === "yes" && (
-            <p className="info-note full">گیرنده همان حساب شماست ({draft.recipient_name}، <bdi>{draft.recipient_phone}</bdi>).</p>
-          )}
           {draft.recipient_choice === "no" && (
             <div className="shipment-recipient-fields full">
               <label>
@@ -635,39 +593,34 @@ export default function OwnerShipmentWizard({
               <label>
                 شماره تماس گیرنده *
                 <LocalizedInput
-                  dir="ltr"
+                  rule="mobile"
                   inputMode="numeric"
-                  maxLength={11}
                   placeholder="۰۹۱۲۳۴۵۶۷۸۹"
                   value={draft.recipient_phone}
                   aria-invalid={badRecipientPhone}
-                  onValueChange={(inputValue) => patch({ recipient_phone: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                  onValueChange={(recipient_phone) => patch({ recipient_phone })}
                 />
-                {badRecipientPhone && <small className="error">شماره موبایل معتبر نیست.</small>}
+                {badRecipientPhone && <small className="error">{inputRules.mobile.message}</small>}
               </label>
               <label>
                 کد ملی گیرنده (اختیاری)
                 <LocalizedInput
-                  dir="ltr"
-                  maxLength={10}
-                  inputMode="numeric"
+                  rule="nationalId"
                   value={draft.recipient_national_id}
                   aria-invalid={badRecipientNationalId}
-                  onValueChange={(inputValue) => patch({ recipient_national_id: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                  onValueChange={(recipient_national_id) => patch({ recipient_national_id })}
                 />
-                {badRecipientNationalId && <small className="error">کد ملی گیرنده باید دقیقاً ۱۰ رقم باشد.</small>}
+                {badRecipientNationalId && <small className="error">{inputRules.nationalId.message}</small>}
               </label>
               <label>
                 کد پستی گیرنده (اختیاری)
                 <LocalizedInput
-                  dir="ltr"
-                  maxLength={10}
-                  inputMode="numeric"
+                  rule="postalCode"
                   aria-invalid={badRecipientPostalCode}
                   value={draft.recipient_postal_code}
-                  onValueChange={(inputValue) => patch({ recipient_postal_code: toAsciiDigits(inputValue).replace(/\D/g, "") })}
+                  onValueChange={(recipient_postal_code) => patch({ recipient_postal_code })}
                 />
-                {badRecipientPostalCode && <small className="error">کد پستی گیرنده معتبر نیست.</small>}
+                {badRecipientPostalCode && <small className="error">{inputRules.postalCode.message}</small>}
               </label>
             </div>
           )}
