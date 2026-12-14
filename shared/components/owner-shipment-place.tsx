@@ -145,8 +145,11 @@ export default function OwnerShipmentPlace({
             : undefined
         }
         placeholder={"جست‌وجوی آدرس " + label}
-        onPick={(nextLat, nextLng, found) => {
-          const pickedCity = selected || nearestCity(nextLat, nextLng);
+        onPick={(nextLat, nextLng, found, source) => {
+          const pickedCity = source === "gps" && selected &&
+              !pinWithinCity(nextLat, nextLng, selected)
+            ? nearestCity(nextLat, nextLng)
+            : selected || nearestCity(nextLat, nextLng);
           if (!pickedCity) {
             setPinError(
               "شهری در محدودهٔ این نقطه پیدا نشد. شهر را از فهرست انتخاب کنید.",
@@ -172,6 +175,7 @@ export default function OwnerShipmentPlace({
             city: pickedCity.name,
             cityId: pickedCity.id,
             province: pickedCity.province,
+            ...(pickedCity.id !== selected?.id ? { zone: "" } : {}),
             ...nextPoint,
             ...(newAddress !== undefined ? { address: newAddress } : {}),
           });

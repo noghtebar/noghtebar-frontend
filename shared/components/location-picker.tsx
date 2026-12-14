@@ -43,7 +43,12 @@ export default function LocationPicker({
   focus?: string;
   center?: Pin;
   placeholder: string;
-  onPick: (lat: number, lng: number, address: string | null) => void | false;
+  onPick: (
+    lat: number,
+    lng: number,
+    address: string | null,
+    source: "gps" | "map",
+  ) => void | false;
   showCenterButton?: boolean;
 }) {
   const holder = useRef<HTMLDivElement>(null);
@@ -56,16 +61,23 @@ export default function LocationPicker({
     marker: import("leaflet").CircleMarker | null;
     L: typeof import("leaflet");
   } | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<
     { display_name: string; lat: string; lon: string }[]
   >([]);
-  const [busy, setBusy] = useState("");
 
   const selectionVersion = useRef(0);
-  async function choose(nextLat: number, nextLng: number) {
+  async function choose(
+    nextLat: number,
+    nextLng: number,
+    source: "gps" | "map" = "map",
+  ) {
     if (!mapRef.current) return;
-    if (onPickRef.current(nextLat, nextLng, null) === false) return;
+    setLocationError("");
+    if (onPickRef.current(nextLat, nextLng, null, source) === false) return;
     const version = ++selectionVersion.current;
 
     const current = mapRef.current;
@@ -79,7 +91,7 @@ export default function LocationPicker({
     current.map.setView([nextLat, nextLng], 15, { animate: false });
     const address = await reverseGeocode(nextLat, nextLng).catch(() => null);
     if (address && selectionVersion.current === version)
-      onPickRef.current(nextLat, nextLng, address);
+      onPickRef.current(nextLat, nextLng, address, source);
   }
 
   function chooseCenter() {
@@ -108,6 +120,7 @@ export default function LocationPicker({
         void choose(event.latlng.lat, event.latlng.lng);
       });
       mapRef.current = { map, marker, L };
+      setMapReady(true);
     });
     return () => {
       alive = false;
@@ -151,14 +164,45 @@ export default function LocationPicker({
         setResults([]);
         return;
       }
-      setBusy("search");
       void searchAddress(query)
         .then(setResults)
-        .catch(() => setResults([]))
-        .finally(() => setBusy(""));
+        .catch(() => setResults([]));
     }, 450);
     return () => clearTimeout(timer);
   }, [query]);
+
+  function locate() {
+    if (!window.isSecureContext) {
+      setLocationError("دریافت موقعیت فقط از طریق اتصال امن (HTTPS) ممکن است.");
+      return;
+    }
+    if (!navigator.geolocation) {
+      setLocationError("مرورگر شما از دریافت موقعیت مکانی پشتیبانی نمی‌کند.");
+      return;
+    }
+    setLocationError("");
+    setLocating(true);
+    const version = selectionVersion.current;
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (!mapRef.current) return;
+        setLocating(false);
+        if (version === selectionVersion.current)
+          void choose(coords.latitude, coords.longitude, "gps");
+      },
+      (error) => {
+        if (!mapRef.current) return;
+        setLocating(false);
+        if (version !== selectionVersion.current) return;
+        setLocationError(error.code === 1
+          ? "دسترسی به موقعیت مکانی را در تنظیمات مرورگر برای این سایت فعال کنید و دوباره تلاش کنید."
+          : error.code === 3
+            ? "زمان دریافت موقعیت به پایان رسید. دوباره تلاش کنید."
+            : "موقعیت فعلی دریافت نشد. موقعیت مکانی دستگاه را بررسی کنید و دوباره تلاش کنید.");
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
+    );
+  }
 
   return (
     <div className="map-picker">
@@ -172,27 +216,14 @@ export default function LocationPicker({
         <button
           type="button"
           className="secondary-btn"
-          disabled={busy === "gps"}
-          onClick={() => {
-            if (!navigator.geolocation) return;
-            setBusy("gps");
-            navigator.geolocation.getCurrentPosition(
-              (position) => {
-                setBusy("");
-                void choose(
-                  position.coords.latitude,
-                  position.coords.longitude,
-                );
-              },
-              () => setBusy(""),
-              { timeout: 8000 },
-            );
-          }}
+          disabled={!mapReady || locating}
+          onClick={locate}
         >
           <LocateFixed size={15} />
-          موقعیت فعلی
+          {locating ? "در حال دریافت موقعیت…" : "موقعیت فعلی"}
         </button>
       </div>
+      {locationError && <p className="error" role="alert">{locationError}</p>}
       {results.length > 0 && (
         <ul className="map-results">
           {results.map((item) => (
