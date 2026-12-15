@@ -49,6 +49,7 @@ export type Shipment = {
   destination_address: string;
   recipient_name: string;
   recipient_phone: string;
+  recipient_is_self?: boolean;
   weight: string;
   vehicle_type: string;
   cargo_value: number;

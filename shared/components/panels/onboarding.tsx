@@ -160,7 +160,10 @@ export default function Onboarding({
   if (error) return <PanelError error={error} retry={() => void load()} />;
   if (!data) return <Loading />;
   const p = data.profile;
-  const licenseFlow = Boolean(p.license_number || !data.vehicle);
+  const missingVehicleTypes = Boolean(data.vehicle &&
+    (!data.vehicle.tractor_type || !data.vehicle.trailer_type));
+  const licenseFlow = Boolean(p.license_number || !data.vehicle || missingVehicleTypes);
+  const needsLicense = licenseFlow && !inputRules.licenseNumber.accepts(p.license_number || "");
   const nationalId: Field = {
     name: "national_id",
     label: "کد ملی",
@@ -226,10 +229,7 @@ export default function Onboarding({
       required: true,
     },
   ];
-  const identityDone = fields.every((field) => !field.required || field.value) &&
-    (!licenseFlow || inputRules.licenseNumber.accepts(p.license_number || ""));
-  const missingVehicleTypes = Boolean(data.vehicle &&
-    (!data.vehicle.tractor_type || !data.vehicle.trailer_type));
+  const identityDone = !needsLicense && fields.every((field) => !field.required || field.value);
   const vehicleDone = Boolean(data.vehicle && !missingVehicleTypes && (
     !licenseFlow || (data.vehicle.smart_card_number &&
       data.vehicle.license_number === p.license_number)
@@ -255,9 +255,12 @@ export default function Onboarding({
         : 3;
   const reviewState = p.status !== "draft";
   const editable = !review && (data.editable ?? !reviewState);
-  const step = !editable && selectedStep !== null && selectedStep < 2
-    ? 3
-    : selectedStep ?? (reviewState && (!editable || !missingVehicleTypes) ? 3 : savedStep);
+  const defaultStep = reviewState && (!editable || !missingVehicleTypes) ? 3 : savedStep;
+  const step = editable && needsLicense
+    ? 0
+    : !editable && selectedStep !== null && selectedStep < 2
+      ? 3
+      : selectedStep ?? defaultStep;
   return (
     <>
       {review && (
@@ -324,7 +327,7 @@ export default function Onboarding({
               <Step
                 key={title}
                 completed={reviewState || i < savedStep}
-                disabled={editable ? !reviewState && i > savedStep : i < 2}
+                disabled={editable ? i > 0 && (needsLicense || (!reviewState && i > savedStep)) : i < 2}
               >
                 <StepButton
                   onClick={() => setStep(i)}

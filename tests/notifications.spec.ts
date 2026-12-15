@@ -252,11 +252,7 @@ for (const panel of panels) {
       const dialog = recent(page);
       await expect(dialog.locator("li.unread")).toHaveCount(1);
       const readNotice = dialog.getByText(notices[1].title);
-      if (panel === "owner" || panel === "driver") {
-        await expect(readNotice).toHaveCount(0);
-      } else {
-        await expect(readNotice).toBeVisible();
-      }
+      await expect(readNotice).toHaveCount(0);
 
       try {
         const request = page.waitForResponse(
@@ -272,8 +268,7 @@ for (const panel of panels) {
         // The refresh of the dashboard is still pending here.
         await expect(badge(page)).toHaveClass(/MuiBadge-invisible/);
         await expect(dialog.locator("li.unread")).toHaveCount(0);
-        if (panel === "owner" || panel === "driver")
-          await expect(dialog.getByText(notices[0].title)).toHaveCount(0);
+        await expect(dialog.getByText(notices[0].title)).toHaveCount(0);
         await expect
           .poll(() =>
             page.evaluate((key) => {

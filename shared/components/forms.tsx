@@ -30,6 +30,7 @@ export type Field = {
   placeholder?: string;
   suggestions?: string[];
   rule?: InputRule;
+  groupAmount?: boolean;
 };
 export function Fields({ fields }: { fields: Field[] }) {
   return (
@@ -85,6 +86,7 @@ export function Fields({ fields }: { fields: Field[] }) {
               <LocalizedInput
                 name={f.name}
                 type={f.type || "text"}
+                groupAmount={f.groupAmount}
                 rule={f.rule ?? (f.type === "tel" ? "mobile" : undefined)}
                 allowUnchanged={Boolean(f.value) && (f.rule === "nationalId" || f.rule === "postalCode")}
                 defaultValue={f.value}
@@ -305,6 +307,7 @@ export function ShipmentForm({
       name: "price",
       label: "کرایه پیشنهادی (تومان)",
       type: "number",
+      groupAmount: true,
       min: 1000,
       required: true,
       value: get("price"),
@@ -313,6 +316,7 @@ export function ShipmentForm({
       name: "cargo_value",
       label: "ارزش کالا (تومان)",
       type: "number",
+      groupAmount: true,
       min: 0,
       required: true,
       value: get("cargo_value") || 0,
