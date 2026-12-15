@@ -1341,7 +1341,7 @@ export default function Workspace({
               onSubmit={(d) =>
                 submitted("shipments/" + modal.data?.id + "/inspect/", {
                   ...d,
-                  stage: inspectionStage((modal.data as Shipment).status),
+                  stage: inspectionStage(modal.data as Shipment),
                   packaging_ok: d.packaging_ok === "true",
                   weight_ok: d.weight_ok === "true",
                   vehicle_ok: d.vehicle_ok === "true",

@@ -63,8 +63,9 @@ async function mockPanel(page: Page, role: "owner" | "driver" | "inspector") {
 test("inspector submits a loading inspection after the driver arrives at pickup", async ({ page }) => {
   await mockPanel(page, "inspector");
   let status = "en_route_pickup";
+  let holdResume = "";
   await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
-    id: 42, code: "QA-42", title: "بار آزمایشی", status, inspector: 12, driver: 13,
+    id: 42, code: "QA-42", title: "بار آزمایشی", status, hold_resume: holdResume, inspector: 12, driver: 13,
     origin: "تهران", destination: "مشهد", weight: "8", vehicle_type: "truck",
     price: 10000000, pickup_date: "2027-01-01",
     events: [], offers: [], documents: [], inspections: [],
@@ -88,6 +89,12 @@ test("inspector submits a loading inspection after the driver arrives at pickup"
   const saved = page.waitForRequest("**/api/shipments/42/inspect/");
   await dialog.getByRole("button", { name: "ثبت گزارش بازرسی" }).click();
   expect((await saved).postDataJSON().stage).toBe("loading");
+
+  status = "on_hold";
+  holdResume = "near_destination";
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی تحویل" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی بارگیری" })).toHaveCount(0);
 });
 
 test("owner selects route cities with keyboard and validates the pin and origin address", async ({

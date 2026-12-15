@@ -68,6 +68,7 @@ export default function ShipmentDetail({
   }
 
   const driverView = role === "driver";
+  const stage = inspectionStage(shipment);
   const driverPreview = driverView && (!user || shipment.driver !== user.id);
   const driverHistory = driverView && ["delivered", "completed", "cancelled"].includes(shipment.status);
   const lastTripEvent = driverHistory
@@ -422,7 +423,7 @@ export default function ShipmentDetail({
                   >
                     <ShieldCheck size={17} />
                     ثبت بازرسی{" "}
-                    {inspectionStage(shipment.status) === "loading" ? "بارگیری" : "تحویل"}
+                    {stage === "loading" ? "بارگیری" : "تحویل"}
                   </button>
                 )}
               {["owner", "operator"].includes(role) &&
@@ -734,10 +735,11 @@ export default function ShipmentDetail({
             <ShipmentChat shipmentId={shipment.id} role={role} />
           )}
           {role === "inspector" && shipment.inspector === user?.id &&
-            (["arrived_pickup", "loading", "waybill", "on_hold", "near_destination", "delivered"].includes(shipment.status) ? (
+            (stage ? (
               <InspectorVisit
-                key={shipment.id + ":" + inspectionStage(shipment.status)}
+                key={shipment.id + ":" + stage}
                 shipment={shipment}
+                stage={stage}
                 onSaved={() => reload?.()}
               />
             ) : ["assigned", "en_route_pickup"].includes(shipment.status) ? (
