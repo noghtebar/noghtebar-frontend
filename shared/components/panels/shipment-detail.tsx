@@ -35,7 +35,7 @@ import { Badge, Empty } from "../ui";
 import LiveLocation from "../live-location";
 import DriverTrip from "./driver-trip";
 import { OfferExpiry } from "./driver-desk";
-import InspectorVisit from "./inspector-visit";
+import InspectorVisit, { inspectionStage } from "./inspector-visit";
 import ShipmentChat from "./shipment-chat";
 import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
 export default function ShipmentDetail({
@@ -422,7 +422,7 @@ export default function ShipmentDetail({
                   >
                     <ShieldCheck size={17} />
                     ثبت بازرسی{" "}
-                    {shipment.status === "loading" ? "بارگیری" : "تحویل"}
+                    {inspectionStage(shipment.status) === "loading" ? "بارگیری" : "تحویل"}
                   </button>
                 )}
               {["owner", "operator"].includes(role) &&
@@ -733,12 +733,16 @@ export default function ShipmentDetail({
           {role !== "inspector" && !driverPreview && (
             <ShipmentChat shipmentId={shipment.id} role={role} />
           )}
-          {role === "inspector" && shipment.inspector === user?.id && (
-            <InspectorVisit
-              shipment={shipment}
-              onSaved={() => reload?.()}
-            />
-          )}
+          {role === "inspector" && shipment.inspector === user?.id &&
+            (["arrived_pickup", "loading", "waybill", "on_hold", "near_destination", "delivered"].includes(shipment.status) ? (
+              <InspectorVisit
+                key={shipment.id + ":" + inspectionStage(shipment.status)}
+                shipment={shipment}
+                onSaved={() => reload?.()}
+              />
+            ) : ["assigned", "en_route_pickup"].includes(shipment.status) ? (
+              <p className="info-note">بازرسی بارگیری بعد از ثبت رسیدن راننده به محل بارگیری در دسترس است.</p>
+            ) : null)}
           {role === "operator" &&
             shipment.inspections?.some((item) => item.decision === "pending") && (
               <section className="card detail-section">
