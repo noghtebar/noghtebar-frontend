@@ -780,6 +780,7 @@ export default function Workspace({
               </div>
             ) : user ? (
               <OwnerShipmentWizard
+                owner={user}
                 onBlocked={(message) => {
                   setUser(
                     (current) =>
@@ -904,7 +905,6 @@ export default function Workspace({
   if (section === "notifications" && notices)
     content = (
       <Notifications
-        showReadStatus={role === "owner" || role === "driver"}
         notices={notices}
         busy={busy}
         mutate={mutate}
@@ -1064,7 +1064,6 @@ export default function Workspace({
               {user && (
                 <NotificationBell
                   base={base}
-                  unreadOnly={role === "owner" || role === "driver"}
                   onReadAll={async () => {
                     await markAllNotifications();
                     void load();
@@ -1262,6 +1261,7 @@ export default function Workspace({
                   name: "amount",
                   label: "کرایه پیشنهادی (تومان)",
                   type: "number",
+                  groupAmount: true,
                   min: 1000,
                   required: true,
                   full: true,

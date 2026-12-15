@@ -991,6 +991,68 @@ label .required {
 .shipment-choices small {
   color: var(--muted);
 }
+.shipment-choices button[data-mismatch] {
+  opacity: 0.65;
+}
+.shipment-choices button[data-mismatch]:is(:focus-visible, :hover, [aria-pressed="true"]) {
+  opacity: 0.9;
+}
+.shipment-schedule {
+  display: grid;
+  gap: 1.25rem;
+  max-inline-size: 40rem;
+}
+.shipment-schedule-options {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.shipment-schedule-options legend {
+  margin-block-end: 0.5rem;
+  font-weight: 600;
+}
+.shipment-schedule-options > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.shipment-schedule-options button[aria-pressed="true"] {
+  border-color: var(--teal);
+  box-shadow: inset 0 0 0 1px var(--teal);
+}
+.pickup-calendar-toggle {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  inline-size: 100%;
+}
+.pickup-calendar {
+  margin-block-start: 0.5rem;
+  padding: clamp(0.4rem, 2vw, 0.85rem);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.pickup-calendar-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: 0.5rem;
+}
+.pickup-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+  text-align: center;
+}
+.pickup-calendar-days button {
+  min-inline-size: 0;
+  min-block-size: 2.25rem;
+  padding: 0;
+}
+.pickup-calendar-days button[aria-current="date"] {
+  border-color: var(--teal);
+}
 .owner-place,
 .owner-place-fields,
 .shipment-recipient-fields {
@@ -2017,6 +2079,9 @@ tbody tr:hover {
   margin: 0 35px;
   height: 1px;
 }
+.big-route:dir(rtl) .route-dash svg {
+  transform: scaleX(-1);
+}
 .route-dash svg {
   position: absolute;
   top: -15px;
@@ -2025,6 +2090,9 @@ tbody tr:hover {
   padding: 4px;
   width: 36px;
   height: 30px;
+}
+.big-route:dir(rtl) .route-dash svg {
+  transform: scaleX(-1);
 }
 .detail-grid {
   display: grid;

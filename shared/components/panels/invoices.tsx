@@ -149,6 +149,7 @@ export default function Finance({
                   name: "amount",
                   label: "مبلغ پرداخت انجام‌شده (تومان)",
                   type: "number",
+                  groupAmount: true,
                   min: 1,
                   max: selected.balance,
                   value: selected.balance,
