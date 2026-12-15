@@ -23,6 +23,10 @@ const KINDS = [
 
 type Item = { key: string; label: string; checked: boolean; note: string };
 
+export function inspectionStage(status: string) {
+  return ["near_destination", "delivered"].includes(status) ? "delivery" : "loading";
+}
+
 export default function InspectorVisit({
   shipment,
   onSaved,
@@ -30,9 +34,7 @@ export default function InspectorVisit({
   shipment: Shipment;
   onSaved: () => Promise<void> | void;
 }) {
-  const stage = ["near_destination", "delivered"].includes(shipment.status)
-    ? "delivery"
-    : "loading";
+  const stage = inspectionStage(shipment.status);
   const existing = shipment.inspections?.find((item) => item.stage === stage);
   const [items, setItems] = useState<Item[]>(() =>
     CHECKLIST.map((row) => {

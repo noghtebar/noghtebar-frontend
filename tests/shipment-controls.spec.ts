@@ -8,7 +8,7 @@ test.use({
   serviceWorkers: "block",
 });
 
-async function mockPanel(page: Page, role: "owner" | "driver") {
+async function mockPanel(page: Page, role: "owner" | "driver" | "inspector") {
   const user = {
     id: 12,
     role,
@@ -59,6 +59,36 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
     return route.fulfill({ json: responses[path] || {} });
   });
 }
+
+test("inspector submits a loading inspection after the driver arrives at pickup", async ({ page }) => {
+  await mockPanel(page, "inspector");
+  let status = "en_route_pickup";
+  await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
+    id: 42, code: "QA-42", title: "بار آزمایشی", status, inspector: 12, driver: 13,
+    origin: "تهران", destination: "مشهد", weight: "8", vehicle_type: "truck",
+    price: 10000000, pickup_date: "2027-01-01",
+    events: [], offers: [], documents: [], inspections: [],
+  } }));
+  await page.route("**/api/shipments/42/inspect/", (route) =>
+    route.fulfill({ status: 201, json: { id: 1, passed: true } }),
+  );
+  await page.goto(roleOrigin("inspector") + "/inspector/inspections/42");
+  await expect(page.getByText("بازرسی بارگیری بعد از ثبت رسیدن راننده", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "ارسال به مرکز عملیات" })).toHaveCount(0);
+
+  status = "arrived_pickup";
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی بارگیری" })).toBeVisible();
+  await page.getByRole("button", { name: "ثبت بازرسی بارگیری", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/شماره پلمب/).fill("QA-42");
+  for (const field of ["packaging_ok", "weight_ok", "vehicle_ok"]) {
+    await dialog.locator(`[name="${field}"]`).selectOption("true");
+  }
+  const saved = page.waitForRequest("**/api/shipments/42/inspect/");
+  await dialog.getByRole("button", { name: "ثبت گزارش بازرسی" }).click();
+  expect((await saved).postDataJSON().stage).toBe("loading");
+});
 
 test("owner selects route cities with keyboard and validates the pin and origin address", async ({
   page,
