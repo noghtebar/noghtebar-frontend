@@ -1,5 +1,5 @@
 import { TRACTOR_TYPES, TRAILER_TYPES } from "./vehicle-config";
-import { formatJalali } from "./jalali-date";
+import { formatJalali, jalaliDateTime } from "./jalali-date";
 import { panelRole } from "./panels";
 import { toAsciiDigits } from "./digits";
 
@@ -257,7 +257,8 @@ export const complaintStatuses: Record<string, string> = {
 };
 export const number = (n: number | string | undefined) =>
   Number(n || 0).toLocaleString("fa-IR");
-export const date = (s: string) => formatJalali(s);
+export const date = (s: string) =>
+  !s || /^\d{4}-\d{2}-\d{2}$/.test(s) ? formatJalali(s) : jalaliDateTime(s);
 export const ago = (s: string) => {
   const minutes = Math.floor((Date.now() - new Date(s).getTime()) / 60000);
   if (!s || Number.isNaN(minutes)) return "—";

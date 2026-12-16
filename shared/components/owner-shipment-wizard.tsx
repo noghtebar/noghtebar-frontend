@@ -677,6 +677,7 @@ export default function OwnerShipmentWizard({
       )}
       {step === 4 && (
         <div className="shipment-schedule">
+          <p className="muted">تاریخ و بازه‌های زمانی را بر اساس زمان آماده‌بودن بار انتخاب کنید.</p>
           <PickupCalendar
             value={draft.pickup_date}
             onChange={(value) => patch({ pickup_date: value })}
@@ -774,6 +775,7 @@ export default function OwnerShipmentWizard({
       )}
       {step === 6 && (
         <div className="form-grid">
+          <p className="muted full">کرایه را به تومان و ارزش کالا را به ریال وارد کنید.</p>
           <label>
             کرایه پیشنهادی (تومان) *
             <LocalizedInput
