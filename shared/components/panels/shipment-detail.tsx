@@ -38,6 +38,7 @@ import { OfferExpiry } from "./driver-desk";
 import InspectorVisit, { inspectionStage } from "./inspector-visit";
 import ShipmentChat from "./shipment-chat";
 import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
+import { routeDuration } from "@/lib/route-duration";
 export default function ShipmentDetail({
   shipment,
   user,
@@ -110,8 +111,10 @@ export default function ShipmentDetail({
     ],
     ["ابعاد (متر)", dimensions],
     ["تاریخ بارگیری", date(shipment.pickup_date)],
-    ["فاصله تقریبی مبدأ تا مقصد", driverView && shipment.route_km != null ? number(shipment.route_km) + " کیلومتر" : ""],
-    ["زمان تقریبی مسیر", driverView && shipment.eta_hours != null ? number(shipment.eta_hours) + " ساعت" : ""],
+    [shipment.destination_locked ? "فاصلهٔ جاده‌ای بین شهرها" : "فاصلهٔ جاده‌ای مبدأ تا مقصد", driverView && shipment.route_km !== undefined
+      ? shipment.route_km != null ? number(shipment.route_km) + " کیلومتر" : "در دسترس نیست"
+      : ""],
+    ["زمان تقریبی رانندگی", driverView && shipment.eta_minutes != null ? routeDuration(shipment.eta_minutes) : ""],
     ["تاریخ " + (shipment.status === "cancelled" ? "لغو" : shipment.status === "delivered" ? "تحویل" : "تکمیل"),
       lastTripEvent ? date(lastTripEvent.created_at) : ""],
     ["آخرین به‌روزرسانی", driverHistory && !lastTripEvent && shipment.updated_at ? date(shipment.updated_at) : ""],

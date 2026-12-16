@@ -148,7 +148,7 @@ const nav = [
   { key: "incidents", label: "رخدادها و مغایرت‌ها", icon: ClipboardList },
   { key: "addresses", label: "دفترچه نشانی", icon: Package, only: ["owner"] },
   { key: "dashboard", label: "نمای کلی", icon: LayoutDashboard },
-  { key: "shipments", label: "محموله‌ها", icon: Package },
+  { key: "shipments", label: "محموله‌ها", driverLabel: "پیشنهادها", icon: Package },
   { key: "team", label: "کاربران و ناوگان", icon: Users, only: ["operator"] },
   {
     key: "inspections",
@@ -270,8 +270,10 @@ export default function Workspace({
   const requestVersion = useRef(0);
   const route = section + ":" + (detailId ?? "");
   const currentNav = nav.find((n) => n.key === section);
+  const navLabel = (item: (typeof nav)[number]) =>
+    role === "driver" ? item.driverLabel ?? item.label : item.label;
   const title =
-    (isNew ? "ثبت درخواست حمل" : currentNav?.label) ||
+    (isNew ? "ثبت درخواست حمل" : currentNav && navLabel(currentNav)) ||
     (section === "notifications"
       ? "اعلان‌ها"
       : section === "settings"
@@ -723,7 +725,7 @@ export default function Workspace({
   );
   const links: WorkspaceLink[] = visibleNav.map((item) => ({
     key: item.key,
-    label: item.label,
+    label: navLabel(item),
     icon: item.icon,
     href: base + (item.key === "dashboard" ? "/app" : "/" + item.key),
     active: item.key === section && !(role === "owner" && isNew),
@@ -1011,10 +1013,10 @@ export default function Workspace({
                   ? "page"
                   : undefined
               }
-              aria-label={n.label}
+              aria-label={navLabel(n)}
             >
               <n.icon size={20} strokeWidth={1.7} />
-              <span>{n.label}</span>
+              <span>{navLabel(n)}</span>
               {n.key === "notifications" && unreadCount > 0 && (
                 <small>{number(unreadCount)}</small>
               )}

@@ -88,6 +88,7 @@ export type Shipment = {
   offer_expires_at?: string | null;
   destination_locked?: boolean;
   route_km?: number | null;
+  eta_minutes?: number | null;
   eta_hours?: number | null;
   distance_km?: number | null;
   waybill?: {

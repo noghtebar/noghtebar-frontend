@@ -363,7 +363,7 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
         </div>
       ) : <Empty title={emptyTitle} />)}
       {mode === "list" && current?.data && (current.data.previous || current.data.next) && (
-        <div className="driver-mission-filters" role="group" aria-label="صفحه‌های محموله‌ها">
+        <div className="driver-mission-filters" role="group" aria-label="صفحه‌های بخش پیشنهادها">
           <button className="secondary-btn" type="button" disabled={!current.data.previous} onClick={() => setPage(page - 1)}>
             <ChevronRight size={16} /> قبلی
           </button>

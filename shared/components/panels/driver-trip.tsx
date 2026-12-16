@@ -213,12 +213,6 @@ export default function DriverTrip({
             : ""}
         </p>
       )}
-      {(shipment.route_km || shipment.eta_hours) && (
-        <p className="muted">
-          {shipment.route_km ? shipment.route_km + " کیلومتر" : ""}
-          {shipment.eta_hours ? " · حدود " + shipment.eta_hours + " ساعت" : ""}
-        </p>
-      )}
     </section>
   );
 }
