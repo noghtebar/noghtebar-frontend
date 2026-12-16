@@ -82,3 +82,44 @@ test("owner navigation keeps the same workspace shell", async ({ page }) => {
   await expect(page).toHaveURL(/\/owner\/app$/);
   await expect(page.locator('input[name="phone"]')).toBeVisible();
 });
+
+test("owner profile aligns account and documents without overflowing", async ({ page }) => {
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me/") {
+      return route.fulfill({ json: {
+        id: 21, role: "owner", name: "صاحب بار با نام خانوادگی طولانی برای آزمون چیدمان",
+        first_name: "صاحب", last_name: "بار آزمایشی", phone: "09120000000",
+        national_id: "0000000019", postal_code: "1234567890", kyc_status: "pending",
+      } });
+    }
+    return route.fulfill({ json: { count: 0, results: [], unread: 0, by_status: [], recent: [] } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(roleOrigin("owner") + "/owner/documents");
+  const profile = page.locator(".owner-profile-layout");
+  const account = profile.getByRole("region", { name: "اطلاعات شخصی" });
+  const documents = profile.locator(".owner-documents");
+  const cards = documents.locator(".owner-documents-sections > section");
+  await expect(account).toBeVisible();
+  await expect(cards).toHaveCount(2);
+  await expect(profile.getByRole("button", { name: "خروج از حساب" })).toBeVisible();
+  await expect.poll(async () => {
+    const bounds = await cards.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+    return Math.abs(bounds[0] - bounds[1]);
+  }).toBeLessThan(2);
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const summary = await account.boundingBox();
+    const details = await documents.boundingBox();
+    expect(summary).not.toBeNull();
+    expect(details).not.toBeNull();
+    expect(Math.abs(summary!.x - details!.x)).toBeLessThan(2);
+    expect(Math.abs(summary!.width - details!.width)).toBeLessThan(2);
+    if (width <= 390) {
+      const positions = await cards.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+      expect(positions[1]).toBeGreaterThan(positions[0]);
+    }
+  }
+});

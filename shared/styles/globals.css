@@ -5625,3 +5625,77 @@ html[data-theme="dark"]:has(.workspace, .auth-layout) .suggestion-menu {
   outline: 2px solid var(--teal);
   outline-offset: 2px;
 }
+
+.owner-profile-layout {
+  container: owner-profile / inline-size;
+  display: grid;
+  gap: clamp(16px, 2vw, 24px);
+  inline-size: min(100%, 64rem);
+  min-inline-size: 0;
+  margin-inline: auto;
+}
+
+.owner-profile-layout > .personal-account,
+.owner-profile-layout > .owner-documents {
+  inline-size: 100%;
+  max-inline-size: none;
+  min-inline-size: 0;
+}
+
+.owner-profile-layout .personal-account-card,
+.owner-profile-layout .owner-documents-sections > .form-card {
+  padding: clamp(16px, 3vw, 28px);
+}
+
+.owner-profile-layout .personal-account-avatar {
+  inline-size: clamp(52px, 16cqi, 80px);
+  block-size: clamp(52px, 16cqi, 80px);
+  object-fit: cover;
+}
+
+.owner-profile-layout .personal-account-actions {
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--line);
+}
+
+@container owner-profile (max-width: 24rem) {
+  .owner-profile-layout .personal-account-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owner-profile-layout .account-photo-picker {
+    inline-size: 100%;
+    justify-content: center;
+  }
+
+  .owner-profile-layout .owner-documents-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .owner-profile-layout .owner-documents-heading .badge {
+    grid-column: 2;
+    justify-self: start;
+    white-space: normal;
+  }
+}
+
+@container owner-profile (min-width: 48rem) {
+  .owner-profile-layout .personal-account-card {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: center;
+  }
+
+  .owner-profile-layout .personal-account-actions {
+    grid-column: 1 / -1;
+  }
+
+  .owner-profile-layout .personal-account-actions > .danger-btn {
+    margin-inline-start: auto;
+  }
+
+  .owner-profile-layout .owner-documents-sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
