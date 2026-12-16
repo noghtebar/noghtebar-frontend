@@ -77,7 +77,7 @@ test("inspector submits a loading inspection after the driver arrives at pickup"
 
   status = "arrived_pickup";
   await page.reload();
-  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی بارگیری" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /بازرسی بارگیری محمولهٔ بار آزمایشی.*QA-42/ })).toBeVisible();
   await page.getByRole("button", { name: "ثبت بازرسی بارگیری", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/شماره پلمب/).fill("QA-42");
@@ -91,8 +91,8 @@ test("inspector submits a loading inspection after the driver arrives at pickup"
   status = "on_hold";
   holdResume = "near_destination";
   await page.reload();
-  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی تحویل" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی بارگیری" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /بازرسی تحویل محمولهٔ بار آزمایشی.*QA-42/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /بازرسی بارگیری محمولهٔ بار آزمایشی.*QA-42/ })).toHaveCount(0);
 });
 
 test("owner selects route cities with keyboard and validates the pin and origin address", async ({

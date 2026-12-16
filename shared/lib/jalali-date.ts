@@ -1,7 +1,5 @@
-import moment from "moment-jalaali";
+import moment from "jalali-moment";
 import { toPersianDigits } from "./digits";
-
-moment.loadPersian({ dialect: "persian-modern", usePersianDigits: false });
 
 const tehranClock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Tehran",
@@ -31,7 +29,7 @@ export function formatJalali(
 ) {
   if (!value) return "—";
   const date = tehranDate(value);
-  return date.isValid() ? toPersianDigits(date.format(pattern)) : "—";
+  return date.isValid() ? toPersianDigits(date.locale("fa").format(pattern)) : "—";
 }
 
 export const jalaliDateTime = (value?: string | null) =>

@@ -830,7 +830,8 @@ export default function ShipmentDetail({
                   <ShieldCheck size={24} />
                   <div>
                     <b>
-                      {i.stage === "loading" ? "بارگیری" : "تحویل"} ·{" "}
+                      بازرسی {i.stage === "loading" ? "بارگیری" : "تحویل"} محمولهٔ {shipment.title} ·{" "}
+                      <bdi>{shipment.code}</bdi> ·{" "}
                       {i.passed ? "تأیید سلامت" : "نیازمند اصلاح"}
                     </b>
                     <p>

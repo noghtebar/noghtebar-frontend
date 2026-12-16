@@ -33,13 +33,15 @@ const identityTypes = [
   { value: "national_card", label: "کارت ملی" },
 ];
 
+const getReviewRows = () => api<Page<Identity>>("owner-identity/");
+
 export function OwnerKycReview() {
   const [rows, setRows] = useState<Identity[]>([]);
   const [opened, setOpened] = useState<number | null>(null);
   const [note, setNote] = useState<Record<number, string>>({});
   const [error, setError] = useState("");
   useEffect(() => {
-    void api<Page<Identity>>("owner-identity/")
+    void getReviewRows()
       .then((page) => setRows(page.results))
       .catch((reason) => setError((reason as Error).message));
   }, []);
@@ -66,6 +68,8 @@ export function OwnerKycReview() {
         },
       );
       setRows((current) => current.map((row) => (row.id === id ? saved : row)));
+      const page = await getReviewRows();
+      setRows(page.results);
     } catch (reason) {
       setError((reason as Error).message);
     }

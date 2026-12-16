@@ -11,6 +11,7 @@ import VehicleWizard from "./vehicle-wizard";
 import { describeVehicle } from "@/lib/vehicle-config";
 import { Loading } from "../ui";
 import { PhotoUploadPicker, SavedAttachment } from "../upload-preview";
+import { IdentityDetails } from "../identity-photo";
 type Credential = {
   id: number;
   kind: string;
@@ -249,6 +250,25 @@ export default function Onboarding({
   const step = !editable && selectedStep !== null && selectedStep < 2
     ? 3
     : selectedStep ?? (reviewState ? 3 : savedStep);
+  const vehicle = data.vehicle;
+  const vehicleDetails = vehicle?.tractor_type
+    ? describeVehicle(vehicle.tractor_type, vehicle.trailer_type || "", vehicle.specs || {})
+    : null;
+  const summaryFields = [
+    ...fields.map((field) => ({
+      label: field.label,
+      value: field.type === "date" && field.value ? formatJalali(String(field.value)) : String(field.value || "تکمیل نشده"),
+    })),
+    ...(vehicle ? [
+      { label: "نوع خودرو", value: vehicles[vehicle.kind] },
+      { label: "نوع کشنده", value: vehicleDetails?.tractor },
+      { label: "نوع گاری", value: vehicleDetails?.trailer },
+      { label: "پلاک", value: vehicle.plate },
+      { label: "ظرفیت", value: number(vehicle.capacity) + " تن" },
+      { label: "شماره هوشمند", value: vehicle.smart_card_number },
+      ...(vehicleDetails?.fields.map(({ title, value }) => ({ label: title, value })) ?? []),
+    ] : [{ label: "خودرو", value: "ثبت نشده" }]),
+  ];
   return (
     <>
       {review && (
@@ -511,40 +531,7 @@ export default function Onboarding({
       {(review || step === 3) && (
         <section className="card form-card onboarding-summary">
           <h2>بازبینی پرونده</h2>
-          <dl className="detail-grid">
-            {fields.map((f) => (
-              <div key={f.name}>
-                <dt>{f.label}</dt>
-                <dd>
-                  {f.type === "date" && f.value
-                    ? formatJalali(String(f.value))
-                    : String(f.value || "تکمیل نشده")}
-                </dd>
-              </div>
-            ))}
-            <div>
-              <dt>خودرو</dt>
-              <dd>
-                {data.vehicle
-                  ? (data.vehicle.tractor_type
-                      ? describeVehicle(
-                          data.vehicle.tractor_type,
-                          data.vehicle.trailer_type || "",
-                          data.vehicle.specs || {},
-                        ).summary
-                      : vehicles[data.vehicle.kind]) +
-                    " · " +
-                    data.vehicle.plate +
-                    " · " +
-                    number(data.vehicle.capacity) +
-                    " تن" +
-                    (data.vehicle.smart_card_number
-                      ? " · هوشمند " + data.vehicle.smart_card_number
-                      : "")
-                  : "ثبت نشده"}
-              </dd>
-            </div>
-          </dl>
+          <IdentityDetails fields={summaryFields} tableLabel={review ? "اطلاعات راننده و خودرو" : undefined} />
           {review ? (
             p.status === "submitted" && (
               <ActionForm
