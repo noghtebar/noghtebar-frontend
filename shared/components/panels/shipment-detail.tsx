@@ -67,6 +67,22 @@ export default function ShipmentDetail({
     return mutate("shipments/" + shipment.id + "/" + endpoint + "/", data);
   }
 
+  async function managePhoto(id: number, file?: File) {
+    if (!file && !window.confirm("این تصویر از محموله حذف شود؟")) return;
+    setBusy(true);
+    try {
+      const body = file ? new FormData() : undefined;
+      if (file) body?.set("file", file);
+      await api("documents/" + id + "/photo/", file ? "PATCH" : "DELETE", body);
+      await reload?.();
+      setToast(file ? "تصویر جایگزین شد." : "تصویر حذف شد.");
+    } catch (reason) {
+      setToast((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const driverView = role === "driver";
   const driverPreview = driverView && (!user || shipment.driver !== user.id);
   const driverHistory = driverView && ["delivered", "completed", "cancelled"].includes(shipment.status);
@@ -700,24 +716,47 @@ export default function ShipmentDetail({
               {(role !== "driver" || shipment.driver === user?.id) && (
                 <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
                   onUpload={(file) => uploadDocument(file, "documents")}>
-                  <Paperclip size={16} /> افزودن سند
+                  <Paperclip size={16} /> {role === "owner" ? "افزودن سند یا تصویر" : "افزودن سند"}
                 </PhotoUploadPicker>
               )}
             </div>
-            <p className="muted small">
-              PDF، PNG یا JPG · حداکثر ۱۰ مگابایت · دریافت فقط برای افراد مرتبط
-              با محموله
-            </p>
             {shipment.documents?.length ? (
-              <div className="attachment-grid">
-                {shipment.documents.map((doc) => (
-                  <SavedAttachment key={doc.id} name={doc.name} url={doc.url} />
-                ))}
+              <div className="photo-gallery">
+                {shipment.documents.map((doc) => {
+                  const image = doc.is_image ?? isImageName(doc.name);
+                  const canManage = image && role === "owner" && user?.id === shipment.owner &&
+                    doc.uploaded_by === user.id;
+                  return (
+                    <div className="photo-gallery-item" key={doc.id}>
+                      <SavedAttachment name={doc.name} url={doc.url} image={image} />
+                      {canManage && (
+                        <div className="photo-gallery-actions">
+                          <PhotoUploadPicker
+                            inputLabel={"جایگزینی " + doc.name}
+                            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                            disabled={busy}
+                            onUpload={(file) => managePhoto(doc.id, file)}
+                          >
+                            جایگزینی
+                          </PhotoUploadPicker>
+                          <button
+                            type="button"
+                            className="danger-btn"
+                            aria-label={"حذف " + doc.name}
+                            disabled={busy}
+                            onClick={() => void managePhoto(doc.id)}
+                          >
+                            حذف
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <Empty
                 title="هنوز سندی بارگذاری نشده"
-                text="رسید، بارنامه یا تصویر محموله را اینجا نگه دارید."
               />
             )}
           </section>}

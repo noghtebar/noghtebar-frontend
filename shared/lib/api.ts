@@ -145,7 +145,7 @@ export type Shipment = {
     photos?: { id: number; kind: string; name?: string; url: string }[];
     created_at: string;
   }[];
-  documents: { id: number; name: string; url: string }[];
+  documents: { id: number; name: string; url: string; uploaded_by?: number; is_image?: boolean }[];
   locations: Location[];
   waybill_code?: string;
   waybill_sent?: boolean;

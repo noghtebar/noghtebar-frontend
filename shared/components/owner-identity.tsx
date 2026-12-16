@@ -5,7 +5,7 @@ import { LocalizedInput } from "@/components/input-normalizer";
 import { ActionForm, type Field } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
 import Link from "@/lib/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IdentityDetails, IdentityPhoto } from "./identity-photo";
 import { Loading } from "./ui";
 import { IdCard, ShieldCheck } from "lucide-react";
@@ -19,6 +19,7 @@ type Identity = {
   updated_at: string;
   user_name: string;
   editable?: boolean;
+  replacement_ready?: boolean;
   files: IdentityFile[];
 };
 const labels: Record<string, string> = {
@@ -131,23 +132,25 @@ export function OwnerDocuments({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const identityVersion = useRef(0);
   const userKycStatus = user.kyc_status;
 
   const waiting = identity?.status === "pending";
   useEffect(() => {
     const controller = new AbortController();
-    const refresh = () => api<Page<Identity>>(
-      "owner-identity/",
-      "GET",
-      undefined,
-      controller.signal,
-    )
-      .then((page) => {
-        if (!controller.signal.aborted) setIdentity(page.results[0] ?? null);
-      })
-      .catch((reason: Error) => {
-        if (!controller.signal.aborted) setError(reason.message);
-      });
+    const refresh = async () => {
+      const version = identityVersion.current;
+      try {
+        const page = await api<Page<Identity>>("owner-identity/", "GET", undefined, controller.signal);
+        if (!controller.signal.aborted && version === identityVersion.current) {
+          setIdentity(page.results[0] ?? null);
+        }
+      } catch (reason) {
+        if (!controller.signal.aborted && version === identityVersion.current) {
+          setError((reason as Error).message);
+        }
+      }
+    };
     void refresh();
     const timer = waiting ? setInterval(() => void refresh(), 15000) : undefined;
     return () => {
@@ -165,6 +168,7 @@ export function OwnerDocuments({
       user.first_name && user.last_name && user.national_id && user.postal_code,
     );
   const locked = approved || identity?.status === "rejected" || identity?.editable === false;
+  const typeLocked = identity?.files.length === 2;
   const status = approved
     ? "approved"
     : pending
@@ -221,7 +225,7 @@ export function OwnerDocuments({
   }
 
   async function chooseType(idType: string) {
-    if (idType === identity?.id_type || busy) return;
+    if (idType === identity?.id_type || busy || typeLocked) return;
     setError("");
     setBusy(true);
     try {
@@ -245,13 +249,13 @@ export function OwnerDocuments({
     // Serialize the two slots so an older response cannot overwrite the newer status.
     setBusy(true);
     try {
-      setIdentity(
-        await api<Identity>(
-          "owner-identity/" + identity.id + "/files/",
-          "POST",
-          body,
-        ),
+      const saved = await api<Identity>(
+        "owner-identity/" + identity.id + "/files/",
+        "POST",
+        body,
       );
+      identityVersion.current++;
+      setIdentity(saved);
       await refreshUser();
     } finally {
       setBusy(false);
@@ -313,7 +317,7 @@ export function OwnerDocuments({
             </p>
           )}
           {identity?.note && <p className="info-note">{identity.note}</p>}
-          {locked && <p className="info-note">برای اصلاح پرونده از <Link href="/owner/tickets">مرکز پشتیبانی</Link> پیام بفرستید.</p>}
+          {locked && identity?.status !== "rejected" && <p className="info-note">برای اصلاح پرونده از <Link href="/owner/tickets">مرکز پشتیبانی</Link> پیام بفرستید.</p>}
           {identity !== undefined && !locked && (
             <>
               {!complete && <p className="info-note">ابتدا اطلاعات هویتی را ذخیره کنید.</p>}
@@ -329,7 +333,7 @@ export function OwnerDocuments({
                       type="button"
                       className="secondary-btn"
                       aria-pressed={type?.value === option.value}
-                      disabled={busy}
+                      disabled={busy || (typeLocked && type?.value !== option.value)}
                       onClick={() => void chooseType(option.value)}
                     >
                       {option.label}
@@ -353,13 +357,27 @@ export function OwnerDocuments({
                   }
                   url={identity.files.find((file) => file.slot === slot)?.url}
                   status={status === "missing" ? undefined : labels[status]}
-                  locked={Boolean(locked)}
+                  locked={Boolean(locked && identity.status !== "rejected")}
                   disabled={busy}
                   keepUploadInView
                   onUpload={(file) => upload(slot, file)}
                 />
               ))}
             </div>
+          )}
+          {identity?.replacement_ready && (
+            <button type="button" className="btn" disabled={busy} onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                setIdentity(await api<Identity>("owner-identity/" + identity.id + "/submit/", "POST", {}));
+                await refreshUser();
+              } catch (reason) {
+                setError((reason as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}>ارسال دوباره برای بررسی</button>
           )}
         </section>
       </div>
