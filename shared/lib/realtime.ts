@@ -110,6 +110,7 @@ export function usePortalRefresh(
   matches: (event: PortalEvent) => boolean,
   refresh: (signal: AbortSignal) => Promise<unknown>,
   scope?: string,
+  intervalMs?: number,
 ) {
   const latest = useRef({ matches, refresh });
   useEffect(() => {
@@ -151,7 +152,7 @@ export function usePortalRefresh(
       if (!document.hidden) void sync();
     };
     const timer = setInterval(() => {
-      if (!document.hidden && Date.now() - lastRefresh >= (connected ? 60_000 : 15_000)) {
+      if (!document.hidden && Date.now() - lastRefresh >= (intervalMs ?? (connected ? 60_000 : 15_000))) {
         void sync();
       }
     }, 5000);
@@ -166,5 +167,5 @@ export function usePortalRefresh(
       window.removeEventListener("online", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [enabled, scope]);
+  }, [enabled, scope, intervalMs]);
 }

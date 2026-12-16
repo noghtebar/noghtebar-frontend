@@ -74,13 +74,14 @@ export function SelectedUploadPreviews({ files }: { files: readonly File[] }) {
 }
 
 export function PhotoUploadPicker({
-  children, accept, capture, disabled, labelClassName = "secondary-btn upload-btn", onUpload,
+  children, accept, capture, disabled, inputLabel, labelClassName = "secondary-btn upload-btn", onUpload,
 }: {
   children: ReactNode;
   accept: string;
   capture?: "environment" | "user";
   disabled?: boolean;
   labelClassName?: string;
+  inputLabel?: string;
   onUpload: (file: File) => Promise<unknown>;
 }) {
   const [pending, setPending] = useState<{ file: File; url: string } | null>(null);
@@ -113,6 +114,7 @@ export function PhotoUploadPicker({
           className="sr-only"
           accept={accept}
           capture={capture}
+            aria-label={inputLabel}
           disabled={busy || disabled}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];

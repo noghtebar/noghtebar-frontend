@@ -141,8 +141,9 @@ export type Shipment = {
     notes: string;
     decision?: string;
     decision_note?: string;
+    review_status?: "draft" | "submitted" | "rejected" | "approved";
     checklist?: { key: string; label: string; checked: boolean; note: string }[];
-    photos?: { id: number; kind: string; name?: string; url: string }[];
+    photos?: { id: number; kind: string; name?: string; url: string; preview_url?: string }[];
     created_at: string;
   }[];
   documents: { id: number; name: string; url: string }[];

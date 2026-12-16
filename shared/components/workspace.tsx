@@ -474,6 +474,15 @@ export default function Workspace({
   useEffect(() => {
     void load();
   }, [load]);
+  usePortalRefresh(Boolean(userId && detailId && !isNew &&
+    ["shipments", "inspections"].includes(section)), (event) =>
+    event.type === "notifications.changed", async (signal) => {
+    const version = requestVersion.current;
+    const latest = await api<Shipment>("shipments/" + detailId + "/", "GET", undefined, signal);
+    if (!signal.aborted && version === requestVersion.current) {
+      setShipment((previous) => previous?.id === latest.id ? latest : previous);
+    }
+  }, `${userId}:${route}`, 10_000);
   usePortalRefresh(Boolean(userId), (event) => event.type === "notifications.changed", async (signal) => {
     const version = requestVersion.current;
     const summary = await api<{ unread: number; latest_unread_id: number | null }>(
@@ -951,7 +960,7 @@ export default function Workspace({
   if (section === "owner-kyc" && role === "operator")
     content = <OwnerKycReview />;
   const showOwnerDocuments = section === "documents" && role === "owner" && user;
-  const showLoading = !showOwnerDocuments && (loading || loadedRoute !== route);
+  const showLoading = !showOwnerDocuments && (loadedRoute !== route || (loading && !(detailId && shipment)));
   const workspace = (
     <div
       className={"workspace" + (collapsed ? " menu-collapsed" : "")}
