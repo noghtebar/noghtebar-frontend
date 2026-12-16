@@ -42,16 +42,18 @@ export default function DriverTrip({
   const move = next[shipment.status];
   const waybill = shipment.waybill;
 
-  async function uploadPhoto(file: File) {
+  async function uploadPhoto(file: File, id?: number) {
     const body = new FormData();
     body.set("file", file);
+    if (id !== undefined) body.set("photo_id", String(id));
     const saved = await api<{ count: number; id: number; name: string; url: string }>(
       "shipments/" + shipment.id + "/delivery-photos/",
       "POST",
       body,
     );
     setPhotos(saved.count);
-    setDeliveryPhotos((items) => [...items, saved]);
+    setDeliveryPhotos((items) => id === undefined ? [...items, saved] :
+      items.map((photo) => photo.id === id ? saved : photo));
   }
 
   return (
@@ -149,12 +151,20 @@ export default function DriverTrip({
         <div className="pod-box">
           <h3>تحویل بار</h3>
           <p>حداقل ۳ عکس از پلمب و بار، سپس کد تحویل گیرنده.</p>
-          <PhotoUploadPicker accept="image/*" capture="environment" disabled={busy} onUpload={uploadPhoto}>
+          <PhotoUploadPicker accept="image/jpeg,image/png" capture="environment" disabled={busy || photos >= 5} onUpload={uploadPhoto}>
             افزودن عکس ({photos} از ۳)
           </PhotoUploadPicker>
           {deliveryPhotos.length > 0 && (
             <div className="attachment-grid">
-              {deliveryPhotos.map((photo) => <SavedAttachment key={photo.id} {...photo} />)}
+              {deliveryPhotos.map((photo, index) => (
+                <div key={photo.id}>
+                  <SavedAttachment {...photo} />
+                  <PhotoUploadPicker accept="image/jpeg,image/png" capture="environment" disabled={busy}
+                    inputLabel={`جایگزینی عکس تحویل ${index + 1}`} onUpload={(file) => uploadPhoto(file, photo.id)}>
+                    جایگزینی عکس
+                  </PhotoUploadPicker>
+                </div>
+              ))}
             </div>
           )}
           <button

@@ -37,7 +37,7 @@ import DriverTrip from "./driver-trip";
 import { OfferExpiry } from "./driver-desk";
 import InspectorVisit, { inspectionStage } from "./inspector-visit";
 import ShipmentChat from "./shipment-chat";
-import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
+import { isImageName, PhotoActions, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
 import { routeDuration } from "@/lib/route-duration";
 export default function ShipmentDetail({
   shipment,
@@ -66,6 +66,22 @@ export default function ShipmentDetail({
     const data = new FormData();
     data.set("file", file);
     return mutate("shipments/" + shipment.id + "/" + endpoint + "/", data);
+  }
+
+  async function managePhoto(id: number, file?: File) {
+    if (!file && !window.confirm("این تصویر از محموله حذف شود؟")) return;
+    setBusy(true);
+    try {
+      const body = file ? new FormData() : undefined;
+      if (file) body?.set("file", file);
+      await api("documents/" + id + "/photo/", file ? "PATCH" : "DELETE", body);
+      await reload?.();
+      setToast(file ? "تصویر جایگزین شد." : "تصویر حذف شد.");
+    } catch (reason) {
+      setToast((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const driverView = role === "driver";
@@ -162,6 +178,7 @@ export default function ShipmentDetail({
       ? "آدرس دقیق پس از صدور بارنامه نمایش داده می‌شود."
       : shipment.destination_address || "پس از تخصیص در دسترس است"],
     ["گیرنده", shipment.recipient_name || (driverPreview ? "" : "—")],
+    ["نوع گیرنده", shipment.recipient_is_self === true ? "صاحب بار" : shipment.recipient_is_self === false ? "شخص دیگر" : ""],
     ["موبایل گیرنده", shipment.recipient_phone || (driverPreview ? "" : "—")],
     ["کد ملی گیرنده", shipment.recipient_national_id || ""],
     ["کد پستی گیرنده", shipment.recipient_postal_code || ""],
@@ -201,7 +218,7 @@ export default function ShipmentDetail({
               className="text-link small"
               href={backHref + "/new?repeat=" + shipment.id}
             >
-              تکرار این بار
+              ثبت مجدد بار
             </Link>
           )}
         </div>
@@ -334,7 +351,12 @@ export default function ShipmentDetail({
                   تخصیص راننده و متصدی
                 </button>
               )}
-              {["owner", "operator"].includes(role) &&
+              {role === "owner" && shipment.status === "pending" && (
+                <Link className="secondary-btn" href={backHref + "/new?edit=" + shipment.id}>
+                  ویرایش درخواست حمل
+                </Link>
+              )}
+              {role === "operator" &&
                 shipment.status === "pending" && (
                   <button
                     className="secondary-btn"
@@ -704,24 +726,31 @@ export default function ShipmentDetail({
               {(role !== "driver" || shipment.driver === user?.id) && (
                 <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
                   onUpload={(file) => uploadDocument(file, "documents")}>
-                  <Paperclip size={16} /> افزودن سند
+                  <Paperclip size={16} /> {role === "owner" ? "افزودن سند یا تصویر" : "افزودن سند"}
                 </PhotoUploadPicker>
               )}
             </div>
-            <p className="muted small">
-              PDF، PNG یا JPG · حداکثر ۱۰ مگابایت · دریافت فقط برای افراد مرتبط
-              با محموله
-            </p>
             {shipment.documents?.length ? (
-              <div className="attachment-grid">
-                {shipment.documents.map((doc) => (
-                  <SavedAttachment key={doc.id} name={doc.name} url={doc.url} />
-                ))}
+              <div className="photo-gallery">
+                {shipment.documents.map((doc) => {
+                  const image = doc.is_image ?? isImageName(doc.name);
+                  const canManage = image && role === "owner" && user?.id === shipment.owner &&
+                    doc.uploaded_by === user.id;
+                  return (
+                    <div className="photo-gallery-item" key={doc.id}>
+                      <SavedAttachment name={doc.name} url={doc.url} image={image} />
+                      {canManage && (
+                        <PhotoActions name={doc.name} disabled={busy}
+                          onReplace={(file) => managePhoto(doc.id, file)}
+                          onRemove={() => void managePhoto(doc.id)} />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <Empty
                 title="هنوز سندی بارگذاری نشده"
-                text="رسید، بارنامه یا تصویر محموله را اینجا نگه دارید."
               />
             )}
           </section>}
@@ -811,7 +840,7 @@ export default function ShipmentDetail({
                     {Boolean(i.photos?.length) && (
                       <div className="attachment-grid">
                         {i.photos?.map((photo) => (
-                          <SavedAttachment key={photo.id} url={photo.url} name={photo.name || "عکس بازرسی"} image />
+                          <SavedAttachment key={photo.id} url={photo.preview_url || photo.url} name={photo.name || "عکس بازرسی"} image />
                         ))}
                       </div>
                     )}
@@ -834,6 +863,7 @@ export default function ShipmentDetail({
         </div>
         {!driverPreview && <aside className="card timeline-card">
           <h2>داستان این مسیر</h2>
+          {shipment.recipient_name && <p>گیرندهٔ بار {shipment.recipient_name}</p>}
           <ol className="timeline">
             {shipment.events?.map((e, i) => (
               <li

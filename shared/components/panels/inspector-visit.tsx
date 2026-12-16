@@ -59,10 +59,11 @@ export default function InspectorVisit({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function upload(kind: string, file: File) {
+  async function upload(kind: string, file: File, id?: number) {
     const body = new FormData();
     body.set("file", file);
     body.set("kind", kind);
+    if (id !== undefined) body.set("photo_id", String(id));
     setBusy(true);
     setError("");
     try {
@@ -101,7 +102,7 @@ export default function InspectorVisit({
 
   return (
     <section className="card detail-section">
-      <h2>چک‌لیست بازرسی {stage === "loading" ? "بارگیری" : "تحویل"}</h2>
+      <h2>بازرسی {stage === "loading" ? "بارگیری" : "تحویل"} محمولهٔ {shipment.title} · <bdi>{shipment.code}</bdi></h2>
       {items.map((item) => (
         <label className="check-line" key={item.key}>
           <input
@@ -132,8 +133,15 @@ export default function InspectorVisit({
       </div>
       {photos.length > 0 && (
         <div className="attachment-grid">
-          {photos.map((photo) => (
-            <SavedAttachment key={photo.id} url={photo.url} name={photo.name || "عکس بازرسی"} image />
+          {photos.map((photo, index) => (
+            <div key={photo.id}>
+              <SavedAttachment url={photo.preview_url || photo.url} name={photo.name || "عکس بازرسی"} image />
+              <PhotoUploadPicker accept="image/png,image/jpeg" disabled={busy}
+                inputLabel={`جایگزینی عکس بازرسی ${index + 1}`}
+                onUpload={(file) => upload(photo.kind, file, photo.id)}>
+                جایگزینی عکس
+              </PhotoUploadPicker>
+            </div>
           ))}
         </div>
       )}

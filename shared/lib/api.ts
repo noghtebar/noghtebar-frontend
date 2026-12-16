@@ -49,7 +49,7 @@ export type Shipment = {
   destination_address: string;
   recipient_name: string;
   recipient_phone: string;
-  recipient_is_self?: boolean;
+  recipient_is_self?: boolean | null;
   weight: string;
   vehicle_type: string;
   cargo_value: number;
@@ -143,10 +143,10 @@ export type Shipment = {
     decision?: string;
     decision_note?: string;
     checklist?: { key: string; label: string; checked: boolean; note: string }[];
-    photos?: { id: number; kind: string; name?: string; url: string }[];
+    photos?: { id: number; kind: string; name?: string; url: string; preview_url?: string }[];
     created_at: string;
   }[];
-  documents: { id: number; name: string; url: string }[];
+  documents: { id: number; name: string; url: string; uploaded_by?: number; is_image?: boolean }[];
   locations: Location[];
   waybill_code?: string;
   waybill_sent?: boolean;

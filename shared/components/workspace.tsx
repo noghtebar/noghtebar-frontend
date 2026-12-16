@@ -133,18 +133,6 @@ const nav = [
   },
   { key: "alerts", label: "هشدارهای عملیات", icon: Bell, only: ["operator"] },
   { key: "crm", label: "CRM و پیگیری‌ها", icon: Users, only: ["operator"] },
-  {
-    key: "onboarding",
-    label: "پرونده و مدارک من",
-    icon: ShieldCheck,
-    only: ["driver"],
-  },
-  {
-    key: "documents",
-    label: "پرونده و مدارک من",
-    icon: ShieldCheck,
-    only: ["owner"],
-  },
   { key: "incidents", label: "رخدادها و مغایرت‌ها", icon: ClipboardList },
   { key: "addresses", label: "دفترچه نشانی", icon: Package, only: ["owner"] },
   { key: "dashboard", label: "نمای کلی", icon: LayoutDashboard },
@@ -272,16 +260,19 @@ export default function Workspace({
   const currentNav = nav.find((n) => n.key === section);
   const navLabel = (item: (typeof nav)[number]) =>
     role === "driver" ? item.driverLabel ?? item.label : item.label;
+  const searchParams = useSearchParams();
+  const accountSection = section === "settings" ||
+    (section === "documents" && role === "owner") ||
+    (section === "onboarding" && role === "driver");
   const title =
-    (isNew ? "ثبت درخواست حمل" : currentNav && navLabel(currentNav)) ||
+    (isNew ? (searchParams.has("edit") ? "ویرایش درخواست حمل" : "ثبت درخواست حمل") : currentNav && navLabel(currentNav)) ||
     (section === "notifications"
       ? "اعلان‌ها"
-      : section === "settings"
+      : accountSection
         ? "حساب کاربری"
         : section === "driver-review"
           ? "بررسی پرونده راننده"
           : "نمای کلی");
-  const searchParams = useSearchParams();
   const driverTab = driverShipmentTab(searchParams.get("tab"));
   const shipmentSection = section === "inspections" ? section : "shipments";
   const detailTab = driverTab === "offered" && shipment && user && shipment.driver === user.id
@@ -669,20 +660,30 @@ export default function Workspace({
                   <Badge status={s.status} />
                 </td>
                 <td role="cell" data-actions="true">
-                  <Link
-                    className="icon-btn"
-                    href={base + "/" + shipmentSection + "/" + s.id}
-                    aria-label={"جزئیات " + s.code}
-                  >
-                    <span className="app-record-action-label">جزئیات</span>
-                    <ArrowUpLeft size={18} />
-                  </Link>
-                  {role === "owner" && (
+                  {role === "owner" ? (
+                    <div className="shipment-owner-actions">
+                      <Link
+                        className="text-link small"
+                        href={base + "/" + shipmentSection + "/" + s.id}
+                        aria-label={"جزئیات " + s.code}
+                      >
+                        جزئیات
+                      </Link>
+                      <Link
+                        className="text-link small"
+                        href={base + "/shipments/new?repeat=" + s.id}
+                      >
+                        ثبت مجدد بار
+                      </Link>
+                    </div>
+                  ) : (
                     <Link
-                      className="text-link small"
-                      href={base + "/shipments/new?repeat=" + s.id}
+                      className="icon-btn"
+                      href={base + "/" + shipmentSection + "/" + s.id}
+                      aria-label={"جزئیات " + s.code}
                     >
-                      تکرار
+                      <span className="app-record-action-label">جزئیات</span>
+                      <ArrowUpLeft size={18} />
                     </Link>
                   )}
                 </td>
@@ -783,6 +784,7 @@ export default function Workspace({
               </div>
             ) : user ? (
               <OwnerShipmentWizard
+                key={user.id + ":" + searchParams.toString()}
                 owner={user}
                 onBlocked={(message) => {
                   setUser(
@@ -928,19 +930,21 @@ export default function Workspace({
 
   if (section === "operations" && ops) content = <Operations ops={ops} />;
 
-  if (section === "settings" && user)
+  if (accountSection && user)
     content = (
-      <Account
-        user={user}
-        role={role}
-        setUser={setUser}
-        setToast={setToast}
-        onLogout={() => setConfirmingLogout(true)}
-      />
+      <>
+        <Account
+          user={user}
+          role={role}
+          setUser={setUser}
+          setToast={setToast}
+          onLogout={() => setConfirmingLogout(true)}
+        />
+        {role === "owner" && <OwnerDocuments user={user} onChange={setUser} />}
+        {role === "driver" && <Onboarding onUserChange={refreshDriverAccess} />}
+      </>
     );
 
-  if (section === "onboarding" && role === "driver")
-    content = <Onboarding onUserChange={refreshDriverAccess} />;
   if (section === "driver-review" && role === "operator" && detailId)
     content = <Onboarding driverId={detailId} />;
   if (section === "control" && role === "operator") content = <ControlRoom />;
@@ -955,8 +959,6 @@ export default function Workspace({
     content = <OwnerKycReview />;
   const showOwnerDocuments = section === "documents" && role === "owner" && user;
   const showLoading = !showOwnerDocuments && (loading || loadedRoute !== route);
-  if (showOwnerDocuments)
-    content = <OwnerDocuments user={showOwnerDocuments} onChange={setUser} />;
   const workspace = (
     <div
       className={"workspace" + (collapsed ? " menu-collapsed" : "")}

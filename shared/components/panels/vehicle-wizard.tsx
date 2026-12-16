@@ -1,4 +1,6 @@
 "use client";
+
+import { TrailerOptions } from "../trailer-options";
 import { toPersianDigits } from "@/lib/digits";
 import { inputRules, matchVehiclePlate } from "@/lib/input-validation";
 import { LocalizedInput } from "@/components/input-normalizer";
@@ -6,7 +8,6 @@ import { Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import IranPlate, { PlatePreview } from "./iran-plate";
 import {
-  TRAILER_TYPES,
   TRACTOR_TYPES,
   describeVehicle,
   getVehicleFields,
@@ -80,10 +81,6 @@ export default function VehicleWizard({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const fields = getVehicleFields(tractor, trailer);
-  const trailers =
-    (TRAILER_TYPES as Record<string, { value: string; label: string }[]>)[
-      tractor
-    ] || [];
 
   useEffect(() => {
     const container = wizard.current;
@@ -235,20 +232,7 @@ export default function VehicleWizard({
       )}
       {step === 1 && (
         <div className="vehicle-options">
-          {trailers.map((item) => (
-            <button
-              type="button"
-              key={item.value}
-              className={trailer === item.value ? "btn" : "secondary-btn"}
-              aria-pressed={trailer === item.value}
-              data-vehicle-field={
-                trailer === item.value ? "trailer" : undefined
-              }
-              onClick={() => chooseTrailer(item.value)}
-            >
-              {item.label}
-            </button>
-          ))}
+          <TrailerOptions tractor={tractor} selected={[trailer]} onSelect={chooseTrailer} single />
         </div>
       )}
       {step === 2 && (

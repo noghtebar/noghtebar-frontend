@@ -4,27 +4,43 @@ import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import { inputRules } from "@/lib/input-validation";
 import cargoTypes from "../data/cargo-types.json";
 import dimensions from "../data/vehicle-dimensions.json";
-import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones } from "./owner-shipment-place";
+import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones, type PreviousShipmentCity, type SavedShipmentAddress } from "./owner-shipment-place";
 import ShipmentSearchSelect from "./shipment-search-select";
 import PickupCalendar from "./pickup-calendar";
-import { SelectedUploadPreviews } from "./upload-preview";
+import {
+  DraftPhotoGallery, isImageName, photoAccept, PhotoActions, PhotoUploadPicker, SavedAttachment, type DraftPhoto,
+} from "./upload-preview";
 import {
   api,
   ApiError,
-  handlingMethods,
   money,
   number,
   pickupWindows,
+  type Page,
   type Shipment,
   type User,
 } from "@/lib/api";
 import { tehranDate } from "@/lib/jalali-date";
-import { TRACTOR_TYPES, TRAILER_TYPES } from "@/lib/vehicle-config";
+import { persianAmount } from "@/lib/persian-amount";
+import { TrailerOptions } from "./trailer-options";
+import { TRACTOR_TYPES, TRAILER_TYPES, selectableTrailers } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
 import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 const windows = Object.keys(pickupWindows);
+const draftPhotos = new Map<string, DraftPhoto[]>();
+
+function combinedPickupWindows(selected: string[]) {
+  const ranges: Array<[number, number]> = [];
+  for (const window of windows.filter((value) => selected.includes(value))) {
+    const [start, end] = window.split("-").map(Number);
+    const previous = ranges.at(-1);
+    if (previous?.[1] === start) previous[1] = end;
+    else ranges.push([start, end]);
+  }
+  return ranges.map(([start, end]) => "از ساعت " + number(start) + " تا " + number(end)).join("، ");
+}
 const otherCargo = { id: "سایر", name: "سایر" };
 const cargoOptions = [...new Set(cargoTypes)].filter((name) => name !== "سایر")
   .map((name) => ({ id: name, name })).concat(otherCargo);
@@ -247,25 +263,51 @@ function fromShipment(shipment: Shipment, owner: RecipientAccount): Draft {
 }
 
 export default function OwnerShipmentWizard({
-  owner: { name, phone, national_id },
+  owner: { id, name, phone, national_id },
   onDone,
   onBlocked,
 }: {
-  owner: RecipientAccount;
+  owner: RecipientAccount & Pick<User, "id">;
   onDone: (shipment: Shipment) => void;
   onBlocked: (message: string) => void;
 }) {
   const params = useSearchParams();
   const repeat = params.get("repeat");
+  const edit = params.get("edit");
+  const sourceId = edit || repeat;
+  const draftKey = "owner-shipment-draft:" + id + ":" + (edit ? "edit:" + edit : repeat ? "repeat:" + repeat : "new");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [step, setStep] = useState(0);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [photos, setPhotos] = useState<File[]>([]);
+  const [photos, setPhotos] = useState<DraftPhoto[]>(() => draftPhotos.get(draftKey) ?? []);
+  const [savedPhotos, setSavedPhotos] = useState<Shipment["documents"]>([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [created, setCreated] = useState<Shipment | null>(null);
+  const [book, setBook] = useState<SavedShipmentAddress[]>([]);
+  const [recentPlaces, setRecentPlaces] = useState<Partial<Record<"origin" | "destination", PreviousShipmentCity[]>>>({});
+  useEffect(() => {
+    const controller = new AbortController();
+    async function readAddresses() {
+      const items: SavedShipmentAddress[] = [];
+      for (let page = 1; ; page++) {
+        const result = await api<Page<SavedShipmentAddress>>("addresses/?page=" + page, "GET", undefined, controller.signal);
+        items.push(...result.results);
+        if (!result.next) break;
+      }
+      if (!controller.signal.aborted) setBook(items);
+    }
+    void readAddresses().catch(() => undefined);
+    void api<Record<"origin" | "destination", PreviousShipmentCity[]>>("shipments/recent-places/", "GET", undefined, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) setRecentPlaces(result); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [id]);
   const weight = Number(draft.weight) || 0;
-  const trailerOptions = draft.tractor_type ? TRAILER_TYPES[draft.tractor_type] : [];
+  const cargoValueInTomans = draft.cargo_value_rial
+    ? persianAmount(Math.floor(Number(toAsciiDigits(draft.cargo_value_rial).replace(/[,٬\s]/g, "")) / 10))
+    : "";
   const selectedCargo = cargoOptions.find((option) => option.id === draft.cargo_type) || null;
   const recipientPhone = toAsciiDigits(draft.recipient_phone);
   const recipientNationalId = toAsciiDigits(draft.recipient_national_id);
@@ -283,34 +325,30 @@ export default function OwnerShipmentWizard({
   useEffect(() => {
     let alive = true;
     async function restore() {
-      if (repeat && /^[1-9]\d{0,9}$/.test(repeat)) {
-        try {
-          const shipment = await api<Shipment>("shipments/" + repeat + "/");
-          if (alive) setDraft(fromShipment(shipment, { name, phone, national_id }));
-        } catch {
-          if (alive) setError("بار قبلی برای تکرار پیدا نشد.");
-        }
-      } else {
-        const saved = localStorage.getItem("owner-shipment-draft");
+      try {
+        const saved = sessionStorage.getItem(draftKey);
+        const shipment = sourceId && /^[1-9]\d{0,9}$/.test(sourceId) && (edit || !saved)
+          ? await api<Shipment>("shipments/" + sourceId + "/")
+          : null;
+        if (!alive) return;
+        if (edit) setSavedPhotos((shipment?.documents ?? []).filter((doc) => doc.is_image ?? isImageName(doc.name)));
         if (saved) {
-          try {
-            const parsed = JSON.parse(saved) as Partial<Draft>;
-            if (alive) {
-              const restored = { ...emptyDraft(), ...parsed, weight: restoreWeight(parsed.weight) };
-              restored.origin_province ||= findCity(restored.origin)?.province || "";
-              restored.destination_province ||= findCity(restored.destination)?.province || "";
-              restored.recipient_choice ||= "yes";
-              if (restored.recipient_choice === "yes") Object.assign(restored, blankRecipient);
-              if (restored.cargo_type && !cargoOptions.some((item) => item.id === restored.cargo_type)) {
-                restored.cargo_note = restored.cargo_type;
-                restored.cargo_type = "سایر";
-              }
-              setDraft(restored);
-            }
-          } catch {
-            localStorage.removeItem("owner-shipment-draft");
+          const { draft: values, step: previousStep } = JSON.parse(saved) as { draft: Draft; step: number };
+          setDraft({ ...emptyDraft(), ...values, weight: restoreWeight(values.weight),
+            trailer_variants: (values.trailer_variants ?? []).filter((value) =>
+              edit || selectableTrailers(values.tractor_type).some((option) => option.value === value)),
+          });
+          if (Number.isInteger(previousStep) && previousStep >= 0 && previousStep < steps.length) {
+            setStep(previousStep);
           }
+        } else if (shipment) {
+          const restored = fromShipment(shipment, { name, phone, national_id });
+          if (!edit) restored.trailer_variants = restored.trailer_variants.filter((value) =>
+            selectableTrailers(restored.tractor_type).some((option) => option.value === value));
+          setDraft(restored);
         }
+      } catch {
+        if (alive && sourceId) setError("درخواست حمل پیدا نشد.");
       }
       if (alive) setReady(true);
     }
@@ -318,11 +356,11 @@ export default function OwnerShipmentWizard({
     return () => {
       alive = false;
     };
-  }, [repeat, name, phone, national_id]);
+  }, [draftKey, edit, sourceId, name, phone, national_id]);
   useEffect(() => {
-    if (!ready || repeat) return;
-    localStorage.setItem("owner-shipment-draft", JSON.stringify(draft));
-  }, [draft, ready, repeat]);
+    if (!ready || created) return;
+    sessionStorage.setItem(draftKey, JSON.stringify({ draft, step }));
+  }, [draft, draftKey, ready, step, created]);
 
   function patch(partial: Partial<Draft>) {
     setDraft((current) => ({ ...current, ...partial }));
@@ -419,7 +457,46 @@ export default function OwnerShipmentWizard({
     setError("");
     setStep(next);
   }
+  function updatePhotos(next: DraftPhoto[]) {
+    if (next.length) draftPhotos.set(draftKey, next);
+    else draftPhotos.delete(draftKey);
+    setPhotos(next);
+  }
+
+  async function savePhoto(file: File, photoId?: number) {
+    const body = new FormData();
+    body.set("file", file);
+    setUploadingPhotos(true);
+    try {
+      const saved = await api<Shipment["documents"][number]>(
+        photoId === undefined ? "shipments/" + edit + "/documents/" : "documents/" + photoId + "/photo/",
+        photoId === undefined ? "POST" : "PATCH",
+        body,
+      );
+      setSavedPhotos((current) => photoId === undefined
+        ? [...current, saved]
+        : current.map((photo) => photo.id === photoId ? saved : photo));
+    } finally {
+      setUploadingPhotos(false);
+    }
+  }
+
+  async function removePhoto(photoId: number) {
+    if (!window.confirm("این تصویر از محموله حذف شود؟")) return;
+    setUploadingPhotos(true);
+    setError("");
+    try {
+      await api("documents/" + photoId + "/photo/", "DELETE");
+      setSavedPhotos((current) => current.filter((photo) => photo.id !== photoId));
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setUploadingPhotos(false);
+    }
+  }
+
   async function submit() {
+    if (uploadingPhotos) return;
     for (let index = 0; index < steps.length - 1; index += 1) {
       const message = problem(index);
       if (message) {
@@ -432,7 +509,7 @@ export default function OwnerShipmentWizard({
     setError("");
     try {
       const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/[,٬\s]/g, ""));
-      const shipment = await api<Shipment>("shipments/", "POST", {
+      const shipment = await api<Shipment>(edit ? "shipments/" + edit + "/" : "shipments/", edit ? "PATCH" : "POST", {
         title: draft.title.trim(),
         cargo_type: draft.cargo_type.trim(),
         cargo_note: draft.cargo_type === "سایر" ? draft.cargo_note.trim() : "",
@@ -466,22 +543,19 @@ export default function OwnerShipmentWizard({
         pickup_date: draft.pickup_date,
         urgency: draft.urgency,
         pickup_window: draft.pickup_windows.join(","),
-        loading_method: draft.loading_method,
+
         vehicle_type: draft.tractor_type === "trailer" ? "trailer" : "truck",
         tractor_type: draft.tractor_type,
         trailer_variants: draft.trailer_variants,
         price: Number(toAsciiDigits(draft.price).replace(/[,٬\s]/g, "")),
         cargo_value: Math.floor(rial / 10),
-        insurance_requested: draft.insurance_requested,
+
         requires_inspector: draft.requires_inspector,
         notes: draft.notes.trim(),
+        photo_tokens: photos.map(({ id }) => id),
       });
-      for (const photo of photos) {
-        const data = new FormData();
-        data.set("file", photo);
-        await api("shipments/" + shipment.id + "/documents/", "POST", data);
-      }
-      localStorage.removeItem("owner-shipment-draft");
+      sessionStorage.removeItem(draftKey);
+      draftPhotos.delete(draftKey);
       setCreated(shipment);
     } catch (reason) {
       if (reason instanceof ApiError && reason.code === "owner_documents_required") {
@@ -497,12 +571,12 @@ export default function OwnerShipmentWizard({
   if (created) {
     return (
       <section className="card form-card wizard-done">
-        <span className="eyebrow">درخواست ثبت شد</span>
+        <span className="eyebrow">{edit ? "تغییرات ذخیره شد" : "درخواست ثبت شد"}</span>
         <h1>{created.title}</h1>
         <p>
           کد پیگیری <bdi>{toPersianDigits(created.code ?? "")}</bdi>
         </p>
-        <button className="btn" onClick={() => onDone(created)}>
+        <button className="btn" disabled={busy || uploadingPhotos} onClick={() => onDone(created)}>
           مشاهده بار
           <ArrowLeft size={17} />
         </button>
@@ -601,6 +675,12 @@ export default function OwnerShipmentWizard({
             label={label}
             place={placeFor(side)}
             addressRequired={side === "origin"}
+            addresses={book}
+            recentCities={recentPlaces[side]}
+            onSavedAddress={side === "destination" ? (address) => setDraft((current) => ({
+              ...current, ...blankRecipient, recipient_choice: "no",
+              recipient_name: address.recipient_name, recipient_phone: address.phone,
+            })) : undefined}
             onChange={(changes) => {
               const place = { ...placeFor(side), ...changes };
               patch({
@@ -709,20 +789,6 @@ export default function OwnerShipmentWizard({
               ))}
             </div>
           </fieldset>
-          <label>
-            روش بارگیری
-            <select
-              value={draft.loading_method}
-              onChange={(event) => patch({ loading_method: event.target.value })}
-            >
-              <option value="">انتخاب کنید</option>
-              {Object.entries(handlingMethods).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
       )}
       {step === 5 && (
@@ -750,24 +816,19 @@ export default function OwnerShipmentWizard({
           {draft.tractor_type && (
             <fieldset className="shipment-choices full">
               <legend>نوع گاری *</legend>
-              {trailerOptions.map(({ value, label }) => {
-                const selected = draft.trailer_variants.includes(value);
-                const tractor = draft.tractor_type as Tractor;
-                const capacity = vehicleDimensions[tractor].trailers[value] ?? tractorCapacity(tractor);
-                const recommended = weight <= tractorWeights[tractor] && fits(draft, capacity);
-                return (
-                  <button key={value} type="button" className="secondary-btn"
-                    data-mismatch={!recommended || undefined} aria-pressed={selected}
-                    onClick={() => setDraft((current) => ({
-                      ...current,
-                      trailer_variants: current.trailer_variants.includes(value)
-                        ? current.trailer_variants.filter((item) => item !== value)
-                        : [...current.trailer_variants, value],
-                    }))}>
-                    {label}
-                  </button>
-                );
-              })}
+              <TrailerOptions tractor={draft.tractor_type} selected={draft.trailer_variants}
+                onSelect={(value) => setDraft((current) => ({
+                  ...current,
+                  trailer_variants: current.trailer_variants.includes(value)
+                    ? current.trailer_variants.filter((item) => item !== value)
+                    : [...current.trailer_variants, value],
+                }))}
+                fits={(value) => {
+                  const tractor = draft.tractor_type as Tractor;
+                  const capacity = vehicleDimensions[tractor].trailers[value] ?? tractorCapacity(tractor);
+                  return weight <= tractorWeights[tractor] && fits(draft, capacity);
+                }}
+              />
             </fieldset>
           )}
         </div>
@@ -783,25 +844,23 @@ export default function OwnerShipmentWizard({
               onValueChange={(inputValue) => patch({ price: inputValue })}
             />
           </label>
-          <label>
-            ارزش کالا (ریال) *
-            <LocalizedInput
-              type="number"
-              groupAmount
-              value={draft.cargo_value_rial}
-              onValueChange={(inputValue) => patch({ cargo_value_rial: inputValue })}
-            />
-          </label>
-          <label className="check-line">
-            <input
-              type="checkbox"
-              checked={draft.insurance_requested}
-              onChange={(event) =>
-                patch({ insurance_requested: event.target.checked })
-              }
-            />
-            بیمه بار می‌خواهم
-          </label>
+          <div className="shipment-cargo-value">
+            <label>
+              ارزش کالا (ریال) *
+              <LocalizedInput
+                id="shipment-cargo-value"
+                type="number"
+                groupAmount
+                value={draft.cargo_value_rial}
+                onValueChange={(inputValue) => patch({ cargo_value_rial: inputValue })}
+              />
+            </label>
+            <output htmlFor="shipment-cargo-value" className="shipment-cargo-value-note" aria-live="polite">
+              {cargoValueInTomans && (
+                <>معادل ارزش کالا <strong>{cargoValueInTomans} تومان</strong></>
+              )}
+            </output>
+          </div>
           <label className="check-line full">
             <input
               type="checkbox"
@@ -816,18 +875,28 @@ export default function OwnerShipmentWizard({
       )}
       {step === 7 && (
         <div className="form-grid">
-          <label className="full">
-            تصویر کالا (JPG یا PNG، حداکثر ۱۰ فایل)
-            <input
-              type="file"
-              accept=".jpg,.jpeg,.png,.pdf"
-              multiple
-              onChange={(event) =>
-                setPhotos(Array.from(event.target.files || []).slice(0, 10))
-              }
-            />
-          </label>
-          <SelectedUploadPreviews files={photos} />
+          {edit ? (
+            <div className="full">
+              <PhotoUploadPicker accept={photoAccept} disabled={busy || uploadingPhotos} onUpload={savePhoto}>
+                افزودن تصویر کالا
+              </PhotoUploadPicker>
+              <div className="photo-gallery">
+                {savedPhotos.map((photo) => (
+                  <div className="photo-gallery-item" key={photo.id}>
+                    <SavedAttachment {...photo} image />
+                    {photo.uploaded_by === id && (
+                      <PhotoActions name={photo.name} disabled={busy || uploadingPhotos}
+                        onReplace={(file) => savePhoto(file, photo.id)}
+                        onRemove={() => void removePhoto(photo.id)} />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <DraftPhotoGallery purpose="shipment" photos={photos} disabled={busy}
+              label="افزودن تصاویر کالا" onChange={updatePhotos} onBusy={setUploadingPhotos} />
+          )}
           <label className="full">
             توضیحات حمل
             <LocalizedTextarea
@@ -855,9 +924,11 @@ export default function OwnerShipmentWizard({
                 (draft.destination_zone ? " · " + draft.destination_zone : ""),
             ],
             ["وزن", weight + " تن"],
-            ["خودرو", TRACTOR_TYPES.find((item) => item.value === draft.tractor_type)?.label || ""],
-            ["گاری", trailerOptions.filter((option) => draft.trailer_variants.includes(option.value)).map((option) => option.label).join("، ")],
-            ["بازه", draft.pickup_windows.map((item) => pickupWindows[item]).join("، ")],
+            ["خودرو", [
+              TRACTOR_TYPES.find((item) => item.value === draft.tractor_type)?.label,
+              ...draft.trailer_variants.map((value) => draft.tractor_type ? TRAILER_TYPES[draft.tractor_type].find((item) => item.value === value)?.label : ""),
+            ].filter(Boolean).join("، ")],
+            ["بازه", combinedPickupWindows(draft.pickup_windows)],
           ]
             .filter(([, value]) => value)
             .map(([label, value]) => (
@@ -886,8 +957,8 @@ export default function OwnerShipmentWizard({
             <ArrowLeft size={16} />
           </button>
         ) : (
-          <button type="button" className="btn" disabled={busy} onClick={() => void submit()}>
-            {busy ? "در حال ثبت…" : "ثبت درخواست حمل"}
+          <button type="button" className="btn" disabled={busy || uploadingPhotos} onClick={() => void submit()}>
+            {busy ? "در حال ثبت…" : edit ? "ذخیرهٔ تغییرات" : "ثبت درخواست حمل"}
           </button>
         )}
       </div>
