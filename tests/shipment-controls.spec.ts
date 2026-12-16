@@ -42,7 +42,7 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
           emergency_phone: "09123456789",
           address: "قزوین",
         },
-        vehicle: { kind: "truck" },
+        vehicle: { kind: "truck", tractor_type: "single_truck", trailer_type: "open" },
         required_documents: ["license", "insurance"],
         documents: [
           {
