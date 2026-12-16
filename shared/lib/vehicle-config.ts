@@ -44,7 +44,7 @@ export const TRAILER_TYPES = {
     { value: 'flatbed', label: 'کفی' },
     { value: 'half_edge', label: 'نیم‌لبه' },
     { value: 'edged', label: 'لبه‌دار' },
-    { value: 'transit_tent', label: 'ترانزیت چادری' },
+    { value: 'transit_tent', label: 'ترانزیت (چادری)' },
     { value: 'dump', label: 'کمپرسی' },
     { value: 'blade_container', label: 'تیغه (کانتینربر)' },
     { value: 'container', label: 'کانتینر' },

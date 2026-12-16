@@ -65,12 +65,12 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   page.on("pageerror", (error) => browserErrors.push(error.message));
   await mockPanel(page, "owner");
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "owner-shipment-draft",
-      JSON.stringify({ title: "بار تست", weight: "11" }),
-    ),
-  );
+  await page.addInitScript(() => {
+    const key = "owner-shipment-draft:12:new";
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, JSON.stringify({ draft: { title: "بار تست", weight: "11" }, step: 0 }));
+    }
+  });
   await page.route("https://*.tile.openstreetmap.org/**", (route) =>
     route.abort(),
   );
@@ -137,6 +137,8 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await expect(recipientNameBeforeChoice).toHaveCount(0);
   await next.click();
   await expect(page.getByRole("group", { name: "تاریخ بارگیری" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("group", { name: "تاریخ بارگیری" })).toBeVisible();
   await page.getByRole("button", { name: "گیرنده", exact: true }).click();
   await page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" }).click();
   const recipientName = page.getByLabel(/نام و نام خانوادگی گیرنده/);
@@ -151,7 +153,7 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await page.getByLabel(/کد پستی گیرنده/).fill("۱۳۴۷۶۹۸۲۱۴");
   await next.click();
   await expect(recipientName).toHaveCount(0);
-  await expect(page.getByLabel("روش بارگیری")).toBeVisible();
+  await expect(page.getByLabel("روش بارگیری")).toHaveCount(0);
   await expect(page.getByLabel("روش تخلیه")).toHaveCount(0);
   await page.getByRole("button", { name: "انتخاب تاریخ" }).click();
   await page.locator('.pickup-calendar-days button[aria-current="date"]').click();
@@ -172,6 +174,8 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await fare.fill("۱۰۰۰۰۰۰۰");
   await expect(fare).toHaveValue("10,000,000");
   await page.getByLabel(/ارزش کالا/).fill("100,000,000");
+  await expect(page.locator('output[for="shipment-cargo-value"]'))
+    .toHaveText("معادل ارزش کالا ده میلیون تومان");
   await next.click();
   await next.click();
   await expect(page.getByText("سایر (بار مخصوص تست)", { exact: true })).toBeVisible();
@@ -185,6 +189,43 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   expect(browserErrors).toEqual([]);
 });
 
+test("choosing a saved destination fills its saved recipient", async ({ page }) => {
+  await mockPanel(page, "owner");
+  await page.addInitScript(() => sessionStorage.setItem("owner-shipment-draft:12:new", JSON.stringify({
+    draft: { title: "بار تست", weight: "2", cargo_type: "کاغذ تحریر" }, step: 2,
+  })));
+  await page.route("**/api/addresses/**", (route) => route.fulfill({ json: {
+    next: null, results: [{ id: 21, city: "قم", label: "انبار مشتری", address: "قم، انبار مشتری",
+      recipient_name: "گیرنده آزمایشی", phone: "09123456780" }],
+  } }));
+  await page.goto(roleOrigin("owner") + "/owner/shipments/new");
+  await page.getByRole("combobox", { name: /شهر مقصد/ }).click();
+  await page.getByRole("option", { name: /انبار مشتری/ }).click();
+  await expect(page.getByLabel(/نشانی دقیق مقصد/)).toHaveValue("قم، انبار مشتری");
+  await page.getByRole("button", { name: "مرحله بعد" }).click();
+  await expect(page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel(/نام و نام خانوادگی گیرنده/)).toHaveValue("گیرنده آزمایشی");
+});
+
+test("owner edits the existing shipment from the registration wizard", async ({ page }) => {
+  await mockPanel(page, "owner");
+  await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
+    id: 42, code: "QA-42", status: "pending", title: "بار قبلی", cargo_type: "کاغذ تحریر", weight: "2.00",
+    origin: "قزوین", origin_province: "قزوین", origin_address: "انبار قدیمی قزوین",
+    origin_lat: "36.27", origin_lng: "50.00", destination: "ساری", destination_province: "مازندران",
+    recipient_is_self: true, pickup_date: "2099-01-01",
+    tractor_type: "trailer", trailer_variants: ["flatbed"], price: 10000000, cargo_value: 10000000,
+  } }));
+  await page.goto(roleOrigin("owner") + "/owner/shipments/new?edit=42");
+  await page.getByLabel(/عنوان محموله/).fill("بار ویرایش‌شده");
+  await page.getByRole("button", { name: "بازبینی", exact: true }).click();
+  const saved = page.waitForRequest((request) =>
+    new URL(request.url()).pathname === "/api/shipments/42/" && request.method() === "PATCH",
+  );
+  await page.getByRole("button", { name: "ذخیرهٔ تغییرات" }).click();
+  expect((await saved).postDataJSON().title).toBe("بار ویرایش‌شده");
+});
+
 for (const knownRecipient of [true, false]) {
   test(`repeating a shipment clears its past pickup date and ${knownRecipient ? "keeps the other recipient" : "asks about an ambiguous recipient"}`, async ({ page }) => {
     await mockPanel(page, "owner");
@@ -194,16 +235,26 @@ for (const knownRecipient of [true, false]) {
       recipient_national_id: "",
       recipient_postal_code: "1347698214",
     };
-    await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
+    const shipment = {
       id: 42, title: "بار قبلی", cargo_type: "کاغذ تحریر", weight: "2.00",
+      code: "QA-42", status: "completed",
       origin: "قزوین", origin_province: "قزوین", origin_address: "انبار قدیمی قزوین",
       origin_lat: "36.27", origin_lng: "50.00",
       destination: "ساری", destination_province: "مازندران",
       ...recipient,
       pickup_date: "2020-01-01", pickup_window: "08-12",
       tractor_type: "trailer", trailer_variants: ["flatbed"], price: 10000000, cargo_value: 10000000,
-    } }));
-    await page.goto(roleOrigin("owner") + "/owner/shipments/new?repeat=42");
+    };
+    await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: shipment }));
+    await page.route(
+      (url) => url.pathname === "/api/shipments/" && url.searchParams.has("page"),
+      (route) => route.fulfill({ json: { count: 1, results: [shipment] } }),
+    );
+    await page.goto(roleOrigin("owner") + "/owner/shipments");
+    const actions = page.locator("[data-actions]");
+    await expect(actions.getByRole("link", { name: "جزئیات QA-42" })).toBeVisible();
+    await expect(actions.locator("svg")).toHaveCount(0);
+    await actions.getByRole("link", { name: "ثبت مجدد بار", exact: true }).click();
     await page.getByRole("button", { name: "گیرنده", exact: true }).click();
     const other = page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" });
     const self = page.getByRole("button", { name: "بله، بار برای خودم است" });

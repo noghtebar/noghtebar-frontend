@@ -266,11 +266,12 @@ export default function Workspace({
   const isNew = detailId === "new";
   const [authError, setAuthError] = useState<unknown>(null),
     [authVersion, setAuthVersion] = useState(0);
+  const searchParams = useSearchParams();
   const requestVersion = useRef(0);
   const route = section + ":" + (detailId ?? "");
   const currentNav = nav.find((n) => n.key === section);
   const title =
-    (isNew ? "ثبت درخواست حمل" : currentNav?.label) ||
+    (isNew ? (searchParams.has("edit") ? "ویرایش درخواست حمل" : "ثبت درخواست حمل") : currentNav?.label) ||
     (section === "notifications"
       ? "اعلان‌ها"
       : section === "settings"
@@ -278,7 +279,6 @@ export default function Workspace({
         : section === "driver-review"
           ? "بررسی پرونده راننده"
           : "نمای کلی");
-  const searchParams = useSearchParams();
   const driverTab = driverShipmentTab(searchParams.get("tab"));
   const shipmentSection = section === "inspections" ? section : "shipments";
   const detailTab = driverTab === "offered" && shipment && user && shipment.driver === user.id
@@ -666,20 +666,30 @@ export default function Workspace({
                   <Badge status={s.status} />
                 </td>
                 <td role="cell" data-actions="true">
-                  <Link
-                    className="icon-btn"
-                    href={base + "/" + shipmentSection + "/" + s.id}
-                    aria-label={"جزئیات " + s.code}
-                  >
-                    <span className="app-record-action-label">جزئیات</span>
-                    <ArrowUpLeft size={18} />
-                  </Link>
-                  {role === "owner" && (
+                  {role === "owner" ? (
+                    <div className="shipment-owner-actions">
+                      <Link
+                        className="text-link small"
+                        href={base + "/" + shipmentSection + "/" + s.id}
+                        aria-label={"جزئیات " + s.code}
+                      >
+                        جزئیات
+                      </Link>
+                      <Link
+                        className="text-link small"
+                        href={base + "/shipments/new?repeat=" + s.id}
+                      >
+                        ثبت مجدد بار
+                      </Link>
+                    </div>
+                  ) : (
                     <Link
-                      className="text-link small"
-                      href={base + "/shipments/new?repeat=" + s.id}
+                      className="icon-btn"
+                      href={base + "/" + shipmentSection + "/" + s.id}
+                      aria-label={"جزئیات " + s.code}
                     >
-                      تکرار
+                      <span className="app-record-action-label">جزئیات</span>
+                      <ArrowUpLeft size={18} />
                     </Link>
                   )}
                 </td>
@@ -780,6 +790,7 @@ export default function Workspace({
               </div>
             ) : user ? (
               <OwnerShipmentWizard
+                key={user.id + ":" + searchParams.toString()}
                 owner={user}
                 onBlocked={(message) => {
                   setUser(

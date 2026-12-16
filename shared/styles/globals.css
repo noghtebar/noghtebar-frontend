@@ -285,6 +285,16 @@ label .required {
 .text-link:hover {
   text-decoration: underline;
 }
+.shipment-owner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.shipment-owner-actions .text-link {
+  display: inline-flex;
+  align-items: center;
+}
 .error {
   background: #fff0ed;
   color: #a23e35;
@@ -932,6 +942,23 @@ label .required {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+}
+.shipment-cargo-value {
+  min-width: 0;
+}
+.shipment-cargo-value-note:not(:empty) {
+  display: block;
+  margin-block-start: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--teal) 24%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--teal) 10%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.shipment-cargo-value-note strong {
+  margin-inline-start: 4px;
 }
 .shipment-weight {
   display: grid;

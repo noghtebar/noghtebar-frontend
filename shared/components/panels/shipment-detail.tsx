@@ -158,6 +158,7 @@ export default function ShipmentDetail({
       ? "آدرس دقیق پس از صدور بارنامه نمایش داده می‌شود."
       : shipment.destination_address || "پس از تخصیص در دسترس است"],
     ["گیرنده", shipment.recipient_name || (driverPreview ? "" : "—")],
+    ["نوع گیرنده", shipment.recipient_is_self === true ? "صاحب بار" : shipment.recipient_is_self === false ? "شخص دیگر" : ""],
     ["موبایل گیرنده", shipment.recipient_phone || (driverPreview ? "" : "—")],
     ["کد ملی گیرنده", shipment.recipient_national_id || ""],
     ["کد پستی گیرنده", shipment.recipient_postal_code || ""],
@@ -197,7 +198,7 @@ export default function ShipmentDetail({
               className="text-link small"
               href={backHref + "/new?repeat=" + shipment.id}
             >
-              تکرار این بار
+              ثبت مجدد بار
             </Link>
           )}
         </div>
@@ -330,7 +331,12 @@ export default function ShipmentDetail({
                   تخصیص راننده و متصدی
                 </button>
               )}
-              {["owner", "operator"].includes(role) &&
+              {role === "owner" && shipment.status === "pending" && (
+                <Link className="secondary-btn" href={backHref + "/new?edit=" + shipment.id}>
+                  ویرایش درخواست حمل
+                </Link>
+              )}
+              {role === "operator" &&
                 shipment.status === "pending" && (
                   <button
                     className="secondary-btn"
@@ -825,6 +831,7 @@ export default function ShipmentDetail({
         </div>
         {!driverPreview && <aside className="card timeline-card">
           <h2>داستان این مسیر</h2>
+          {shipment.recipient_name && <p>گیرندهٔ بار {shipment.recipient_name}</p>}
           <ol className="timeline">
             {shipment.events?.map((e, i) => (
               <li
