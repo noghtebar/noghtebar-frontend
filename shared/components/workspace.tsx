@@ -45,6 +45,7 @@ import {
   Route,
   Search,
   ShieldAlert,
+  CircleUserRound,
   ShieldCheck,
   Users,
   Wallet,
@@ -132,18 +133,6 @@ const nav = [
   },
   { key: "alerts", label: "هشدارهای عملیات", icon: Bell, only: ["operator"] },
   { key: "crm", label: "CRM و پیگیری‌ها", icon: Users, only: ["operator"] },
-  {
-    key: "onboarding",
-    label: "پرونده و مدارک من",
-    icon: ShieldCheck,
-    only: ["driver"],
-  },
-  {
-    key: "documents",
-    label: "پرونده و مدارک من",
-    icon: ShieldCheck,
-    only: ["owner"],
-  },
   { key: "incidents", label: "رخدادها و مغایرت‌ها", icon: ClipboardList },
   { key: "addresses", label: "دفترچه نشانی", icon: Package, only: ["owner"] },
   { key: "dashboard", label: "نمای کلی", icon: LayoutDashboard },
@@ -184,7 +173,7 @@ const nav = [
 ];
 const appTabOrder: Record<Role, string[]> = {
   owner: ["shipments", "new", "invoices"],
-  driver: ["shipments", "onboarding", "notifications"],
+  driver: ["shipments", "settings", "notifications"],
   operator: [
     "shipments",
     "control",
@@ -204,8 +193,6 @@ const appPrimary: Record<Role, string> = {
 };
 const appTabLabels: Record<string, string> = {
   dashboard: "خانه",
-  onboarding: "مدارک",
-  documents: "مدارک",
   invoices: "مالی",
   control: "اتاق کنترل",
   crm: "پیگیری‌ها",
@@ -268,7 +255,10 @@ export default function Workspace({
     [authVersion, setAuthVersion] = useState(0);
   const requestVersion = useRef(0);
   const route = section + ":" + (detailId ?? "");
-  const currentNav = nav.find((n) => n.key === section);
+  const accountSection = section === "settings" ||
+    (section === "documents" && role === "owner") ||
+    (section === "onboarding" && role === "driver");
+  const currentNav = accountSection ? { label: "حساب کاربری" } : nav.find((n) => n.key === section);
   const title =
     (isNew ? "ثبت درخواست حمل" : currentNav?.label) ||
     (section === "notifications"
@@ -740,6 +730,13 @@ export default function Workspace({
     primary: true,
   };
   if (role === "owner") links.push(newRequest);
+  if (role === "driver") links.push({
+    key: "settings",
+    label: "پروفایل",
+    icon: CircleUserRound,
+    href: base + "/settings",
+    active: accountSection,
+  });
   const tabs = ["dashboard", ...appTabOrder[role]]
     .flatMap((key) => links.filter((link) => link.key === key))
     .slice(0, 4);
@@ -925,19 +922,21 @@ export default function Workspace({
 
   if (section === "operations" && ops) content = <Operations ops={ops} />;
 
-  if (section === "settings" && user)
+  if (accountSection && user)
     content = (
-      <Account
-        user={user}
-        role={role}
-        setUser={setUser}
-        setToast={setToast}
-        onLogout={() => setConfirmingLogout(true)}
-      />
+      <>
+        <Account
+          user={user}
+          role={role}
+          setUser={setUser}
+          setToast={setToast}
+          onLogout={() => setConfirmingLogout(true)}
+        />
+        {role === "owner" && <OwnerDocuments user={user} onChange={setUser} />}
+        {role === "driver" && <Onboarding onUserChange={refreshDriverAccess} />}
+      </>
     );
 
-  if (section === "onboarding" && role === "driver")
-    content = <Onboarding onUserChange={refreshDriverAccess} />;
   if (section === "driver-review" && role === "operator" && detailId)
     content = <Onboarding driverId={detailId} />;
   if (section === "control" && role === "operator") content = <ControlRoom />;
@@ -952,8 +951,6 @@ export default function Workspace({
     content = <OwnerKycReview />;
   const showOwnerDocuments = section === "documents" && role === "owner" && user;
   const showLoading = !showOwnerDocuments && (loading || loadedRoute !== route);
-  if (showOwnerDocuments)
-    content = <OwnerDocuments user={showOwnerDocuments} onChange={setUser} />;
   const workspace = (
     <div
       className={"workspace" + (collapsed ? " menu-collapsed" : "")}
