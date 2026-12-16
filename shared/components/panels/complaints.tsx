@@ -1,5 +1,5 @@
 "use client";
-import { SavedAttachment, SelectedUploadPreviews } from "../upload-preview";
+import { EditablePhotoPreviews, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
 import { usePortalRefresh } from "@/lib/realtime";
 import { LocalizedTextarea } from "@/components/input-normalizer";
 import { toPersianDigits } from "@/lib/digits";
@@ -41,6 +41,22 @@ export default function Complaints({ role }: { role: Role }) {
   const isOwner = role === "owner";
   const photoLimit = 10;
 
+  function selectPhotos(files: File[], index?: number) {
+    if (!files.length) return;
+    if (files.some((file) => !/\.(jpe?g|png)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)) {
+      setError("تصویر JPG یا PNG با حجم حداکثر ۱۰ مگابایت انتخاب کنید.");
+      return;
+    }
+    if (index === undefined && photoCount + files.length > photoLimit) {
+      setError("حداکثر ۱۰ تصویر برای هر شکایت مجاز است.");
+      return;
+    }
+    setError("");
+    setSelectedPhotos((current) => index === undefined
+      ? [...current, ...files]
+      : current.map((photo, position) => position === index ? files[0] : photo));
+  }
+
   async function load(keep?: number) {
     const page = await api<Page<Complaint>>("complaints/");
     setItems(page);
@@ -72,10 +88,7 @@ export default function Complaints({ role }: { role: Role }) {
     const form = event.currentTarget;
     const data = new FormData(form);
     const shipment = String(data.get("shipment") || "");
-    const files = data
-      .getAll("photos")
-      .filter((file): file is File => file instanceof File && file.size > 0)
-      .slice(0, photoLimit);
+    const files = selectedPhotos.filter((file) => file.size > 0);
     setBusy(true);
     setError("");
     try {
@@ -126,6 +139,36 @@ export default function Complaints({ role }: { role: Role }) {
       await load(selected.id);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function managePhoto(id: number, file?: File) {
+    if (!selected || (!file && !window.confirm("این تصویر از شکایت حذف شود؟"))) return;
+    const complaintId = selected.id;
+    setBusy(true);
+    setError("");
+    try {
+      const path = "complaint-photos/" + id + "/";
+      let replacement: Complaint["photos"][number] | undefined;
+      if (file) {
+        const body = new FormData();
+        body.set("file", file);
+        replacement = await api<Complaint["photos"][number]>(path, "PATCH", body);
+      } else {
+        await api(path, "DELETE");
+      }
+      const update = (complaint: Complaint) => complaint.id !== complaintId ? complaint : {
+        ...complaint,
+        photos: replacement
+          ? complaint.photos.map((photo) => photo.id === id ? replacement : photo)
+          : complaint.photos.filter((photo) => photo.id !== id),
+      };
+      setSelected((current) => current && update(current));
+      setItems((current) => current && { ...current, results: current.results.map(update) });
+    } catch (reason) {
+      setError((reason as Error).message);
     } finally {
       setBusy(false);
     }
@@ -190,9 +233,32 @@ export default function Complaints({ role }: { role: Role }) {
         {selected.description}
       </p>
       {selected.photos.length > 0 && (
-        <div className="attachment-grid">
+        <div className="photo-gallery">
           {selected.photos.map((photo, index) => (
-            <SavedAttachment key={photo.id} url={photo.url} name={"تصویر " + toPersianDigits(index + 1)} image />
+            <div className="photo-gallery-item" key={photo.id}>
+              <SavedAttachment url={photo.url} name={"تصویر " + toPersianDigits(index + 1)} image />
+              {isOwner && selected.status === "pending" && (
+                <div className="photo-gallery-actions">
+                  <PhotoUploadPicker
+                    inputLabel={`جایگزینی تصویر ثبت‌شده ${index + 1}`}
+                    accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                    disabled={busy}
+                    onUpload={(file) => managePhoto(photo.id, file)}
+                  >
+                    جایگزینی
+                  </PhotoUploadPicker>
+                  <button
+                    type="button"
+                    className="danger-btn"
+                    aria-label={`حذف تصویر ثبت‌شده ${index + 1}`}
+                    disabled={busy}
+                    onClick={() => void managePhoto(photo.id)}
+                  >
+                    حذف
+                  </button>
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -313,13 +379,23 @@ export default function Complaints({ role }: { role: Role }) {
                     type="file"
                     accept="image/jpeg,image/png"
                     multiple
-                    onChange={(event) =>
-                      setSelectedPhotos(Array.from(event.target.files ?? []).slice(0, photoLimit))
-                    }
+                    disabled={busy}
+                    onChange={(event) => {
+                      selectPhotos(Array.from(event.currentTarget.files ?? []));
+                      event.currentTarget.value = "";
+                    }}
                   />
                 </span>
               </label>
-              <SelectedUploadPreviews files={selectedPhotos} />
+              <EditablePhotoPreviews
+                files={selectedPhotos}
+                disabled={busy}
+                onReplace={(index, file) => selectPhotos([file], index)}
+                onRemove={(index) => {
+                  setError("");
+                  setSelectedPhotos((current) => current.filter((_, position) => position !== index));
+                }}
+              />
               <div className="full owner-complaints-submit">
                 <button className="btn" disabled={busy}>
                   <Send size={16} aria-hidden="true" />

@@ -7,7 +7,7 @@ import dimensions from "../data/vehicle-dimensions.json";
 import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones, type PreviousShipmentCity, type SavedShipmentAddress } from "./owner-shipment-place";
 import ShipmentSearchSelect from "./shipment-search-select";
 import PickupCalendar from "./pickup-calendar";
-import { SelectedUploadPreviews } from "./upload-preview";
+import { EditablePhotoPreviews } from "./upload-preview";
 import {
   api,
   ApiError,
@@ -27,6 +27,7 @@ import { useEffect, useState } from "react";
 
 const windows = Object.keys(pickupWindows);
 const removedTrailers = new Set(["refrigerated", "bogie", "lowboy"]);
+const draftPhotos = new Map<string, File[]>();
 
 function combinedPickupWindows(selected: string[]) {
   const ranges: Array<[number, number]> = [];
@@ -278,7 +279,8 @@ export default function OwnerShipmentWizard({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [photos, setPhotos] = useState<File[]>([]);
+  const [photos, setPhotos] = useState<File[]>(() => draftPhotos.get(draftKey) ?? []);
+  const [photoError, setPhotoError] = useState("");
   const [created, setCreated] = useState<Shipment | null>(null);
   const [book, setBook] = useState<SavedShipmentAddress[]>([]);
   const [recentPlaces, setRecentPlaces] = useState<Partial<Record<"origin" | "destination", PreviousShipmentCity[]>>>({});
@@ -451,6 +453,39 @@ export default function OwnerShipmentWizard({
     setError("");
     setStep(next);
   }
+  function updatePhotos(next: File[]) {
+    if (next.length) draftPhotos.set(draftKey, next);
+    else draftPhotos.delete(draftKey);
+    setPhotos(next);
+  }
+
+  function selectPhotos(files: File[], index?: number) {
+    if (!files.length) return;
+    if (files.some((file) => !/\.(jpe?g|png)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)) {
+      setPhotoError("تصویر JPG یا PNG با حجم حداکثر ۱۰ مگابایت انتخاب کنید.");
+      return;
+    }
+    setPhotoError("");
+    updatePhotos(index === undefined ? [...photos, ...files] : photos.map((photo, i) => i === index ? files[0] : photo));
+  }
+
+  async function uploadPhotos(shipmentId: number) {
+    const failed: File[] = [];
+    let firstError: unknown;
+    for (const photo of photos) {
+      const data = new FormData();
+      data.set("file", photo);
+      try {
+        await api("shipments/" + shipmentId + "/documents/", "POST", data);
+      } catch (reason) {
+        failed.push(photo);
+        firstError ??= reason;
+      }
+    }
+    setPhotos(failed);
+    if (failed.length) throw firstError;
+  }
+
   async function submit() {
     for (let index = 0; index < steps.length - 1; index += 1) {
       const message = problem(index);
@@ -509,12 +544,9 @@ export default function OwnerShipmentWizard({
         notes: draft.notes.trim(),
       });
       sessionStorage.removeItem(draftKey);
+      draftPhotos.delete(draftKey);
       setCreated(shipment);
-      for (const photo of photos) {
-        const data = new FormData();
-        data.set("file", photo);
-        await api("shipments/" + shipment.id + "/documents/", "POST", data);
-      }
+      await uploadPhotos(shipment.id);
     } catch (reason) {
       if (reason instanceof ApiError && reason.code === "owner_documents_required") {
         onBlocked(reason.message);
@@ -531,9 +563,25 @@ export default function OwnerShipmentWizard({
       <section className="card form-card wizard-done">
         <span className="eyebrow">{edit ? "تغییرات ذخیره شد" : "درخواست ثبت شد"}</span>
         <h1>{created.title}</h1>
+        {error && <p className="error" role="alert">بارگذاری تصویر انجام نشد. {error}</p>}
         <p>
           کد پیگیری <bdi>{toPersianDigits(created.code ?? "")}</bdi>
         </p>
+        {photos.length > 0 && !busy && (
+          <button type="button" className="secondary-btn" onClick={async () => {
+            setBusy(true);
+            setError("");
+            try {
+              await uploadPhotos(created.id);
+            } catch (reason) {
+              setError((reason as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}>
+            تلاش دوباره برای بارگذاری تصاویر
+          </button>
+        )}
         <button className="btn" disabled={busy} onClick={() => onDone(created)}>
           مشاهده بار
           <ArrowLeft size={17} />
@@ -838,18 +886,25 @@ export default function OwnerShipmentWizard({
       )}
       {step === 7 && (
         <div className="form-grid">
-          <label className="full">
-            تصویر کالا (JPG یا PNG، حداکثر ۱۰ فایل)
+          <label className="full shipment-cargo-photo">
+            تصاویر کالا
+            <span>افزودن تصویر</span>
             <input
               type="file"
-              accept=".jpg,.jpeg,.png,.pdf"
+              accept=".jpg,.jpeg,.png,image/jpeg,image/png"
               multiple
-              onChange={(event) =>
-                setPhotos(Array.from(event.target.files || []).slice(0, 10))
-              }
+              onChange={(event) => {
+                selectPhotos(Array.from(event.currentTarget.files ?? []));
+                event.currentTarget.value = "";
+              }}
             />
           </label>
-          <SelectedUploadPreviews files={photos} />
+          {photoError && <p className="error full" role="alert">{photoError}</p>}
+          <EditablePhotoPreviews
+            files={photos}
+            onReplace={(index, file) => selectPhotos([file], index)}
+            onRemove={(index) => updatePhotos(photos.filter((_, i) => i !== index))}
+          />
           <label className="full">
             توضیحات حمل
             <LocalizedTextarea

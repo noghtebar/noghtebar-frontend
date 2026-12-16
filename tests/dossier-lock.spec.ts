@@ -1,6 +1,75 @@
 import { expect, test } from "@playwright/test";
 import { roleOrigin } from "./targets";
 
+test("owner photos upload on selection, lock the alternative type and survive navigation", async ({ page }) => {
+  const photo = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  const user = {
+    id: 21, role: "owner", name: "کاربر آزمون", first_name: "کاربر", last_name: "آزمون",
+    phone: "09123456789", national_id: "0000000019", postal_code: "1234567890",
+    kyc_status: "pending", capabilities: [],
+  };
+  const identity = {
+    id: 3, id_type: "national_card", status: "missing", editable: true,
+    files: [] as { id: number; slot: string; url: string }[],
+  };
+  let version = 0;
+  await page.routeWebSocket("**/ws/v1/events/**", () => {});
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/owner-identity/3/files/") {
+      const body = route.request().postDataBuffer()?.toString() ?? "";
+      const slot = body.includes("\r\n\r\nselfie\r\n") ? "selfie" : "document";
+      const id = slot === "document" ? 1 : 2;
+      const saved = { id, slot, url: `/api/mock-kyc/photo-${id}.png?v=${++version}` };
+      identity.files = [...identity.files.filter((file) => file.slot !== slot), saved];
+      if (identity.files.length === 2) identity.status = "pending";
+      return route.fulfill({ json: identity });
+    }
+    if (path.startsWith("/api/mock-kyc/")) {
+      return route.fulfill({ body: photo, contentType: "image/png" });
+    }
+    const responses: Record<string, unknown> = {
+      "/api/auth/me/": user,
+      "/api/auth/csrf/": { csrfToken: "test-csrf-token" },
+      "/api/owner-identity/": { results: [identity] },
+      "/api/notifications/summary/": { unread: 0, latest_unread_id: null },
+    };
+    return route.fulfill({ json: responses[path] ?? { results: [] } });
+  });
+  const origin = roleOrigin("owner");
+  await page.goto(origin + "/owner/documents");
+  const alternate = page.getByRole("button", { name: "شناسنامه", exact: true });
+  await expect(alternate).toBeEnabled();
+  for (const label of ["روی کارت ملی", "سلفی با کارت ملی"]) {
+    const picker = page.getByLabel(label, { exact: true });
+    await expect(picker).toBeEnabled();
+    await picker.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
+    await expect(page.getByRole("img", { name: label, exact: true })).toBeVisible();
+  }
+  await expect(alternate).toBeDisabled();
+  await expect(page.getByText("جایگزینی تصویر", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "تأیید و ارسال", exact: true })).toHaveCount(0);
+  const documentPhoto = page.getByRole("img", { name: "روی کارت ملی", exact: true });
+  await expect(documentPhoto).toHaveAttribute("src", /photo-1\.png\?v=1&preview=1$/);
+  await page.getByLabel("روی کارت ملی", { exact: true }).setInputFiles({
+    name: "replacement.png", mimeType: "image/png", buffer: photo,
+  });
+  await expect(documentPhoto).toHaveCount(1);
+  await expect(documentPhoto).toHaveAttribute("src", /photo-1\.png\?v=3&preview=1$/);
+  await expect(documentPhoto).toHaveJSProperty("naturalWidth", 1);
+  await expect(page.getByRole("img", { name: "سلفی با کارت ملی", exact: true }))
+    .toHaveAttribute("src", /photo-2\.png\?v=2&preview=1$/);
+  await page.goto(origin + "/owner/tickets");
+  await page.goto(origin + "/owner/documents");
+  await expect(alternate).toBeDisabled();
+  await expect(documentPhoto).toBeVisible();
+  await expect(documentPhoto).toHaveAttribute("src", /photo-1\.png\?v=3&preview=1$/);
+  await expect(page.getByRole("img", { name: "سلفی با کارت ملی", exact: true })).toBeVisible();
+});
+
 for (const role of ["owner", "driver"] as const) {
   test(`${role} can edit a submitted dossier until verification opens it`, async ({ page }) => {
     let editable = true;

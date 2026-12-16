@@ -177,6 +177,27 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await expect(page.locator('output[for="shipment-cargo-value"]'))
     .toHaveText("معادل ارزش کالا ده میلیون تومان");
   await next.click();
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  const photo = (name: string) => ({ name, buffer: png, mimeType: "image/png" });
+  const picker = page.getByLabel(/تصاویر کالا/);
+  await picker.setInputFiles(photo("first.png"));
+  await picker.setInputFiles([photo("second.png"), photo("third.png")]);
+  const photos = page.locator(".photo-gallery");
+  await expect(photos.getByRole("img")).toHaveCount(3);
+  await page.getByLabel("جایگزینی تصویر 2").setInputFiles(photo("second-new.png"));
+  await page.getByRole("button", { name: "حذف تصویر 3" }).click();
+  await expect(photos.getByRole("img")).toHaveCount(2);
+  await expect(photos.getByText("first.png")).toBeVisible();
+  await expect(photos.getByText("second-new.png")).toBeVisible();
+  const uploaded: string[] = [];
+  await page.route("**/api/shipments/987/documents/", (route) => {
+    const body = route.request().postDataBuffer()?.toString() ?? "";
+    uploaded.push(body.match(/filename="([^"]+)"/)?.[1] ?? "");
+    return route.fulfill({ json: { id: uploaded.length } });
+  });
   await next.click();
   await expect(page.getByText("سایر (بار مخصوص تست)", { exact: true })).toBeVisible();
   const submit = page.waitForRequest((request) =>
@@ -186,7 +207,100 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   const payload = (await submit).postDataJSON();
   expect(payload).toMatchObject({ price: 10000000, cargo_value: 10000000, recipient_is_self: false });
   expect(payload).not.toHaveProperty("unloading_method");
+  await expect.poll(() => uploaded).toEqual(["first.png", "second-new.png"]);
   expect(browserErrors).toEqual([]);
+});
+
+test("owner can replace and delete one saved cargo photo without changing the others", async ({ page }) => {
+  await mockPanel(page, "owner");
+  let documents = ["first", "second"].map((name, index) => ({
+    id: index + 1, name: name + ".png", url: "/api/cargo-photo/" + name + ".png", uploaded_by: 12, is_image: true,
+  }));
+  await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
+    id: 42, owner: 12, code: "QA-42", status: "pending", title: "بار آزمایشی",
+    origin: "تهران", destination: "مشهد", weight: "2", vehicle_type: "truck",
+    price: 10000000, pickup_date: "2099-01-01", events: [], offers: [], inspections: [], documents,
+  } }));
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.route("**/api/cargo-photo/**", (route) =>
+    route.fulfill({ body: png, contentType: "image/png" }));
+  await page.route("**/api/documents/1/photo/", (route) => {
+    if (route.request().method() === "DELETE") {
+      documents = documents.filter((doc) => doc.id !== 1);
+      return route.fulfill({ status: 204 });
+    }
+    expect(route.request().method()).toBe("PATCH");
+    documents = documents.map((doc) => doc.id === 1
+      ? { ...doc, name: "replacement.png", url: "/api/cargo-photo/replacement.png" }
+      : doc);
+    return route.fulfill({ json: documents[0] });
+  });
+  await page.goto(roleOrigin("owner") + "/owner/shipments/42");
+  await expect(page.getByRole("img", { name: "first.png" })).toBeVisible();
+  await page.getByLabel("جایگزینی first.png").setInputFiles({
+    name: "replacement.png", mimeType: "image/png", buffer: png,
+  });
+  await expect(page.getByRole("img", { name: "replacement.png" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "first.png" })).toHaveCount(0);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "حذف replacement.png" }).click();
+  await expect(page.getByRole("img", { name: "replacement.png" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "second.png" })).toBeVisible();
+});
+
+test("owner can replace and delete complaint photos before submission and while pending", async ({ page }) => {
+  await mockPanel(page, "owner");
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  const file = (name: string) => ({ name, buffer: png, mimeType: "image/png" });
+  const complaint = {
+    id: 8, type: "other", description: "شرح آزمایشی برای ثبت شکایت", created_at: "2026-01-01",
+    status: "pending", photos: [] as { id: number; url: string }[], messages: [],
+  };
+  await page.route("**/api/complaints/", (route) => route.fulfill({
+    json: route.request().method() === "POST" ? complaint : { results: [complaint] },
+  }));
+  await page.route("**/api/complaints/8/", (route) => route.fulfill({ json: complaint }));
+  const uploaded: string[] = [];
+  await page.route("**/api/complaints/8/photos/", (route) => {
+    uploaded.push(route.request().postDataBuffer()?.toString().match(/filename="([^"]+)"/)?.[1] ?? "");
+    const photo = { id: 1, url: "/api/complaint-test/photo.png?v=1" };
+    complaint.photos = [photo];
+    return route.fulfill({ json: photo });
+  });
+  await page.route("**/api/complaint-test/**", (route) => route.fulfill({ body: png, contentType: "image/png" }));
+  await page.route("**/api/complaint-photos/1/", (route) => {
+    if (route.request().method() === "DELETE") {
+      complaint.photos = [];
+      return route.fulfill({ status: 204 });
+    }
+    expect(route.request().method()).toBe("PATCH");
+    const photo = { id: 1, url: "/api/complaint-test/photo.png?v=2" };
+    complaint.photos = [photo];
+    return route.fulfill({ json: photo });
+  });
+  await page.goto(roleOrigin("owner") + "/owner/complaints");
+  await page.getByLabel("انتخاب تصاویر").setInputFiles([file("first.png"), file("second.png")]);
+  await page.getByLabel("جایگزینی تصویر 1", { exact: true }).setInputFiles(file("new.png"));
+  await page.getByRole("button", { name: "حذف تصویر 2", exact: true }).click();
+  await expect(page.getByRole("img", { name: "پیش‌نمایش new.png" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /پیش‌نمایش (first|second)/ })).toHaveCount(0);
+  await page.getByLabel("موضوع").selectOption("other");
+  await page.getByLabel("شرح شکایت").fill(complaint.description);
+  await page.getByRole("button", { name: "ثبت شکایت", exact: true }).click();
+  await expect.poll(() => uploaded).toEqual(["new.png"]);
+  const preview = page.getByRole("img", { name: "تصویر ۱", exact: true });
+  await expect(preview).toHaveAttribute("src", /v=1&preview=1$/);
+  await page.getByLabel("جایگزینی تصویر ثبت‌شده 1").setInputFiles(file("saved.png"));
+  await expect(preview).toHaveAttribute("src", /v=2&preview=1$/);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "حذف تصویر ثبت‌شده 1" }).click();
+  await expect(preview).toHaveCount(0);
 });
 
 test("choosing a saved destination fills its saved recipient", async ({ page }) => {

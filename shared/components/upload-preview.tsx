@@ -1,50 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export const isImageName = (name: string) => /\.(jpe?g|png|webp)$/i.test(name);
 
-export function previewSource(file: File) {
+function previewSource(file: File) {
   const image =
     ["image/jpeg", "image/png", "image/webp"].includes(file.type) || isImageName(file.name);
   return image ? URL.createObjectURL(file) : "";
-}
-
-export function UploadPreview({
-  file,
-  url,
-  busy,
-  onConfirm,
-  onCancel,
-}: {
-  file: File;
-  url: string;
-  busy?: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className="upload-preview">
-      {url ? (
-        <img src={url} alt={"پیش‌نمایش " + file.name} />
-      ) : (
-        <p className="muted">فایل انتخاب‌شده: {file.name}</p>
-      )}
-      <div className="wizard-actions">
-        <button type="button" className="btn" disabled={busy} onClick={onConfirm}>
-          تأیید و ارسال
-        </button>
-        <button
-          type="button"
-          className="secondary-btn"
-          disabled={busy}
-          onClick={onCancel}
-        >
-          انصراف
-        </button>
-      </div>
-    </div>
-  );
 }
 
 function SelectedPhoto({ file }: { file: File }) {
@@ -62,44 +25,78 @@ function SelectedPhoto({ file }: { file: File }) {
   );
 }
 
-export function SelectedUploadPreviews({ files }: { files: readonly File[] }) {
+export function EditablePhotoPreviews({
+  files, disabled, onReplace, onRemove,
+}: {
+  files: readonly File[];
+  disabled?: boolean;
+  onReplace: (index: number, file: File) => void;
+  onRemove: (index: number) => void;
+}) {
   if (!files.length) return null;
   return (
-    <div className="attachment-grid full">
+    <div className="photo-gallery full">
       {files.map((file, index) => (
-        <SelectedPhoto key={file.name + ":" + file.lastModified + ":" + index} file={file} />
+        <div className="photo-gallery-item" key={file.name + ":" + file.lastModified + ":" + index}>
+          <SelectedPhoto file={file} />
+          <div className="photo-gallery-actions">
+            <label className="secondary-btn upload-btn">
+              جایگزینی
+              <input
+                aria-label={`جایگزینی تصویر ${index + 1}`}
+                className="sr-only"
+                type="file"
+                accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                disabled={disabled}
+                onChange={(event) => {
+                  const replacement = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (replacement) onReplace(index, replacement);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="danger-btn"
+              aria-label={`حذف تصویر ${index + 1}`}
+              disabled={disabled}
+              onClick={() => onRemove(index)}
+            >
+              حذف
+            </button>
+          </div>
+        </div>
       ))}
     </div>
   );
 }
 
 export function PhotoUploadPicker({
-  children, accept, capture, disabled, labelClassName = "secondary-btn upload-btn", onUpload,
+  children, accept, capture, disabled, inputLabel, labelClassName = "secondary-btn upload-btn", onUpload,
 }: {
   children: ReactNode;
   accept: string;
   capture?: "environment" | "user";
   disabled?: boolean;
+  inputLabel?: string;
   labelClassName?: string;
   onUpload: (file: File) => Promise<unknown>;
 }) {
-  const [pending, setPending] = useState<{ file: File; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const uploading = useRef(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    const url = pending?.url;
-    return () => { if (url) URL.revokeObjectURL(url); };
-  }, [pending]);
 
-  async function confirm() {
-    if (!pending) return;
+  async function upload(file: File) {
+    if (disabled || uploading.current) return;
+    uploading.current = true;
     setBusy(true);
     setError("");
     try {
-      if (await onUpload(pending.file) !== false) setPending(null);
+      await onUpload(file);
     } catch (reason) {
       setError((reason as Error).message);
     } finally {
+      uploading.current = false;
       setBusy(false);
     }
   }
@@ -107,31 +104,21 @@ export function PhotoUploadPicker({
   return (
     <div className="photo-upload-picker">
       <label className={labelClassName}>
-        {children}
+        {busy ? <span role="status">در حال بارگذاری…</span> : children}
         <input
           type="file"
           className="sr-only"
           accept={accept}
           capture={capture}
+          aria-label={inputLabel}
           disabled={busy || disabled}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
-            if (file) {
-              setError("");
-              setPending({ file, url: previewSource(file) });
-            }
+            if (file) void upload(file);
           }}
         />
       </label>
-      {pending && (
-        <UploadPreview
-          {...pending}
-          busy={busy || disabled}
-          onConfirm={() => void confirm()}
-          onCancel={() => { setPending(null); setError(""); }}
-        />
-      )}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );
@@ -154,9 +141,9 @@ export function SavedAttachment({
       ) : (
         <img src={source} alt={name} loading="lazy" onError={() => setFailedSource(source)} />
       ))}
-      <figcaption>
+      {!image && <figcaption>
         <a className="text-link" href={downloadUrl} download>دانلود {name}</a>
-      </figcaption>
+      </figcaption>}
     </figure>
   );
 }
