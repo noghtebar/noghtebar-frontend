@@ -5,12 +5,12 @@ import { LocalizedInput } from "@/components/input-normalizer";
 import { ActionForm, type Field } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
 import Link from "@/lib/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IdentityDetails, IdentityPhoto } from "./identity-photo";
 import { Loading } from "./ui";
 import { IdCard, ShieldCheck } from "lucide-react";
 
-type IdentityFile = { id: number; slot: string; url: string };
+type IdentityFile = { id: number; slot: string; url: string; review_status?: string; review_note?: string };
 type Identity = {
   id: number;
   id_type: string;
@@ -19,6 +19,7 @@ type Identity = {
   updated_at: string;
   user_name: string;
   editable?: boolean;
+  replacement_ready?: boolean;
   files: IdentityFile[];
 };
 const labels: Record<string, string> = {
@@ -32,13 +33,16 @@ const identityTypes = [
   { value: "national_card", label: "کارت ملی" },
 ];
 
+const getReviewRows = () => api<Page<Identity>>("owner-identity/");
+
 export function OwnerKycReview() {
   const [rows, setRows] = useState<Identity[]>([]);
   const [opened, setOpened] = useState<number | null>(null);
   const [note, setNote] = useState<Record<number, string>>({});
+  const [images, setImages] = useState<Record<number, { status: string; note: string }>>({});
   const [error, setError] = useState("");
   useEffect(() => {
-    void api<Page<Identity>>("owner-identity/")
+    void getReviewRows()
       .then((page) => setRows(page.results))
       .catch((reason) => setError((reason as Error).message));
   }, []);
@@ -54,6 +58,8 @@ export function OwnerKycReview() {
   }
   async function review(id: number, status: "approved" | "rejected") {
     setError("");
+    const row = rows.find((item) => item.id === id);
+    if (!row) return;
     try {
       const saved = await api<Identity>(
         "owner-identity/" + id + "/review/",
@@ -61,10 +67,18 @@ export function OwnerKycReview() {
         {
           status,
           note: note[id] || "",
-          submission: rows.find((row) => row.id === id)?.updated_at,
+          submission: row.updated_at,
+          files: Object.fromEntries(row.files.map((file) => [
+            file.slot, images[file.id] ?? {
+              status: file.review_status === "approved" ? "approved" : "",
+              note: "",
+            },
+          ])),
         },
       );
       setRows((current) => current.map((row) => (row.id === id ? saved : row)));
+      const page = await getReviewRows();
+      setRows(page.results);
     } catch (reason) {
       setError((reason as Error).message);
     }
@@ -85,9 +99,34 @@ export function OwnerKycReview() {
               <button className="secondary-btn" onClick={() => void open(row.id)}>مشاهدهٔ پرونده</button>
             )}
             {opened === row.id && <div className="attachment-grid">
-              {row.files.map((file) => (
-                <SavedAttachment key={file.id} url={file.url} name={file.slot === "selfie" ? "سلفی" : "مدرک"} image />
-              ))}
+              {row.files.map((file) => {
+                const label = file.slot === "selfie" ? "سلفی" : "مدرک";
+                const decision = images[file.id] ?? {
+                  status: file.review_status === "approved" ? "approved" : "",
+                  note: "",
+                };
+                return (
+                  <div key={file.id}>
+                    <SavedAttachment url={file.url} name={label} image />
+                    {file.review_status && <p>{labels[file.review_status]}</p>}
+                    {file.review_note && <p>{file.review_note}</p>}
+                    {row.status === "pending" && <>
+                      <label>نتیجهٔ بررسی {label}
+                        <select value={decision.status} onChange={(event) =>
+                          setImages({ ...images, [file.id]: { ...decision, status: event.target.value } })}>
+                          <option value="">انتخاب کنید</option>
+                          <option value="approved">تأیید تصویر</option>
+                          <option value="rejected">رد تصویر</option>
+                        </select>
+                      </label>
+                      {decision.status === "rejected" && <label>دلیل رد {label}
+                        <LocalizedInput value={decision.note} maxLength={500} onValueChange={(value) =>
+                          setImages({ ...images, [file.id]: { ...decision, note: value } })} />
+                      </label>}
+                    </>}
+                  </div>
+                );
+              })}
             </div>}
           </div>
           {opened === row.id && row.status === "pending" && row.files.length === 2 && (
@@ -131,23 +170,25 @@ export function OwnerDocuments({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const identityVersion = useRef(0);
   const userKycStatus = user.kyc_status;
 
   const waiting = identity?.status === "pending";
   useEffect(() => {
     const controller = new AbortController();
-    const refresh = () => api<Page<Identity>>(
-      "owner-identity/",
-      "GET",
-      undefined,
-      controller.signal,
-    )
-      .then((page) => {
-        if (!controller.signal.aborted) setIdentity(page.results[0] ?? null);
-      })
-      .catch((reason: Error) => {
-        if (!controller.signal.aborted) setError(reason.message);
-      });
+    const refresh = async () => {
+      const version = identityVersion.current;
+      try {
+        const page = await api<Page<Identity>>("owner-identity/", "GET", undefined, controller.signal);
+        if (!controller.signal.aborted && version === identityVersion.current) {
+          setIdentity(page.results[0] ?? null);
+        }
+      } catch (reason) {
+        if (!controller.signal.aborted && version === identityVersion.current) {
+          setError((reason as Error).message);
+        }
+      }
+    };
     void refresh();
     const timer = waiting ? setInterval(() => void refresh(), 15000) : undefined;
     return () => {
@@ -165,6 +206,7 @@ export function OwnerDocuments({
       user.first_name && user.last_name && user.national_id && user.postal_code,
     );
   const locked = approved || identity?.status === "rejected" || identity?.editable === false;
+  const typeLocked = identity?.files.length === 2;
   const status = approved
     ? "approved"
     : pending
@@ -221,7 +263,7 @@ export function OwnerDocuments({
   }
 
   async function chooseType(idType: string) {
-    if (idType === identity?.id_type || busy) return;
+    if (idType === identity?.id_type || busy || typeLocked) return;
     setError("");
     setBusy(true);
     try {
@@ -245,13 +287,13 @@ export function OwnerDocuments({
     // Serialize the two slots so an older response cannot overwrite the newer status.
     setBusy(true);
     try {
-      setIdentity(
-        await api<Identity>(
-          "owner-identity/" + identity.id + "/files/",
-          "POST",
-          body,
-        ),
+      const saved = await api<Identity>(
+        "owner-identity/" + identity.id + "/files/",
+        "POST",
+        body,
       );
+      identityVersion.current++;
+      setIdentity(saved);
       await refreshUser();
     } finally {
       setBusy(false);
@@ -313,7 +355,7 @@ export function OwnerDocuments({
             </p>
           )}
           {identity?.note && <p className="info-note">{identity.note}</p>}
-          {locked && <p className="info-note">برای اصلاح پرونده از <Link href="/owner/tickets">مرکز پشتیبانی</Link> پیام بفرستید.</p>}
+          {locked && identity?.status !== "rejected" && <p className="info-note">برای اصلاح پرونده از <Link href="/owner/tickets">مرکز پشتیبانی</Link> پیام بفرستید.</p>}
           {identity !== undefined && !locked && (
             <>
               {!complete && <p className="info-note">ابتدا اطلاعات هویتی را ذخیره کنید.</p>}
@@ -329,7 +371,7 @@ export function OwnerDocuments({
                       type="button"
                       className="secondary-btn"
                       aria-pressed={type?.value === option.value}
-                      disabled={busy}
+                      disabled={busy || (typeLocked && type?.value !== option.value)}
                       onClick={() => void chooseType(option.value)}
                     >
                       {option.label}
@@ -341,7 +383,9 @@ export function OwnerDocuments({
           )}
           {type && identity && (complete || locked) && (
             <div className="credential-grid identity-photos">
-              {["document", "selfie"].map((slot) => (
+              {["document", "selfie"].map((slot) => {
+                const file = identity.files.find((image) => image.slot === slot);
+                return (
                 <IdentityPhoto
                   key={type.value + slot}
                   label={
@@ -351,15 +395,35 @@ export function OwnerDocuments({
                         : "روی کارت ملی"
                       : "سلفی با " + type.label
                   }
-                  url={identity.files.find((file) => file.slot === slot)?.url}
-                  status={status === "missing" ? undefined : labels[status]}
-                  locked={Boolean(locked)}
+                  url={file?.url}
+                  status={file?.review_status === "pending" && status === "rejected"
+                    ? "جایگزین شد · آمادهٔ ارسال"
+                    : status === "missing" ? undefined : labels[file?.review_status || status]}
+                  note={file?.review_note}
+                  locked={Boolean(locked && (identity.status !== "rejected" || file?.review_status === "approved"))}
                   disabled={busy}
                   keepUploadInView
                   onUpload={(file) => upload(slot, file)}
                 />
-              ))}
+                );
+              })}
             </div>
+          )}
+          {identity?.status === "rejected" && !identity.replacement_ready &&
+            <p className="info-note">تصاویر دارای وضعیت «نیازمند اصلاح» را جایگزین کنید.</p>}
+          {identity?.replacement_ready && (
+            <button type="button" className="btn" disabled={busy} onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                setIdentity(await api<Identity>("owner-identity/" + identity.id + "/submit/", "POST", {}));
+                await refreshUser();
+              } catch (reason) {
+                setError((reason as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}>ارسال دوباره برای بررسی</button>
           )}
         </section>
       </div>

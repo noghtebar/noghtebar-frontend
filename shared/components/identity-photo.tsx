@@ -15,6 +15,7 @@ export function IdentityPhoto({
   label,
   url,
   status,
+  note,
   locked = false,
   disabled = false,
   keepUploadInView = false,
@@ -23,6 +24,7 @@ export function IdentityPhoto({
   label: string;
   url?: string;
   status?: string;
+  note?: string;
   locked?: boolean;
   disabled?: boolean;
   keepUploadInView?: boolean;
@@ -75,6 +77,7 @@ export function IdentityPhoto({
     <article className="credential identity-photo" ref={card}>
       <h3>{label}</h3>
       <p className="muted">{url ? status || "بارگذاری شد" : "بارگذاری نشده"}</p>
+      {note && <p className="info-note">{note}</p>}
       {url && <SavedAttachment url={url} name={label} image />}
       {!locked && pending && (
         <UploadPreview

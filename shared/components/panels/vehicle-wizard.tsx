@@ -273,13 +273,21 @@ export default function VehicleWizard({
               <IranPlate value={plate} onChange={setPlate} />
             </fieldset>
             <label className="vehicle-smart-field">
-              شماره هوشمند
+              شمارهٔ هوشمند (۷ رقم)
               <LocalizedInput
                 value={smart}
-                rule="smartCard"
+                inputMode="numeric"
+                dir="ltr"
+                aria-describedby="vehicle-smart-help"
+                aria-invalid={Boolean(smart && !inputRules.smartCard.accepts(smart))}
                 data-vehicle-field="smart"
                 onValueChange={setSmart}
               />
+              <small id="vehicle-smart-help" className={smart && !inputRules.smartCard.accepts(smart) ? "error" : "muted"}>
+                {smart && !inputRules.smartCard.accepts(smart)
+                  ? inputRules.smartCard.message
+                  : "شمارهٔ هفت‌رقمی کارت هوشمند خودرو را وارد کنید."}
+              </small>
             </label>
           </div>
           {fields.length > 0 && (
