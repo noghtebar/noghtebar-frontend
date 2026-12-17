@@ -191,8 +191,8 @@ async function checkDriverFlow(page: Page) {
   await fits(page);
   await page.getByRole("link", { name: "بازگشت به فهرست" }).tap();
   await expect(page).toHaveURL(/\/driver\/shipments$/);
-  await tabs(page).getByRole("link", { name: "مدارک" }).tap();
-  await expect(page.getByRole("heading", { name: "پرونده و مدارک من" })).toBeVisible();
+  await tabs(page).getByRole("link", { name: "پروفایل" }).tap();
+  await expect(page.getByRole("heading", { name: "حساب کاربری" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "مدارک راننده" })).toBeVisible();
   await expect(page.locator(".credential-grid")).toBeVisible();
   await expect(page.getByRole("button", { name: "ذخیره و ادامه" })).toHaveCount(0);
