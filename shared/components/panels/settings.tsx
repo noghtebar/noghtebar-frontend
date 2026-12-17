@@ -1,4 +1,5 @@
 "use client";
+import { fullName } from "@/lib/personal-name";
 import { toPersianDigits } from "@/lib/digits";
 import Security from "./security";
 import ThemeToggle from "../theme-toggle";
@@ -97,12 +98,12 @@ export default function Account({
               />
             ) : (
               <span className="personal-account-avatar" aria-hidden="true">
-                {user.first_name?.[0] || <UserRound size={34} />}
+                {fullName(user)[0] || <UserRound size={34} />}
               </span>
             )}
             <div>
               <p className="personal-account-role">{roles[role]}</p>
-              <h2>{user.name || "اطلاعات شخصی"}</h2>
+              <h2>{fullName(user) || "اطلاعات شخصی"}</h2>
               <span className={"personal-account-status " + status}>
                 {labels[status]}
               </span>
@@ -156,11 +157,11 @@ export default function Account({
               <img className="avatar large" src={user.avatar_url} alt="" />
             ) : (
               <span className="avatar large">
-                {user.first_name?.[0] || "م"}
+                {fullName(user)[0] || "م"}
               </span>
             )}
             <div>
-              <b>{user.name || user.username}</b>
+              <b>{fullName(user) || user.username}</b>
               <p>
                 {roles[role]} ·{" "}
                 {user.verified ? "احراز شده" : "در انتظار احراز"}

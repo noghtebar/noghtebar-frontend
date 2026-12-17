@@ -1,8 +1,9 @@
 "use client";
 import { toPersianDigits } from "@/lib/digits";
+import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { inputRules, matchVehiclePlate } from "@/lib/input-validation";
 import { LocalizedInput } from "@/components/input-normalizer";
-import { Pencil } from "lucide-react";
+import ReviewField from "../review-field";
 import { useEffect, useRef, useState } from "react";
 import IranPlate, { PlatePreview } from "./iran-plate";
 import {
@@ -28,24 +29,19 @@ function coarseKind(tractor: string, trailer: string) {
   return "truck";
 }
 
-function capacityOf(tractor: string, specs: Record<string, string>) {
-  const weight: Record<string, number> = { "2-3": 3, "3-5": 5, "5+": 8 };
-  if (specs.weight && weight[specs.weight]) return weight[specs.weight];
-  const standardCapacity: Record<string, number> = {
-    khavar: 6,
-    single_truck: 10,
-    tandem_truck: 15,
-    trailer: 27,
-  };
-  return standardCapacity[tractor] ?? 12;
+function capacityOf(standard: number, specs: Record<string, string>) {
+  const weight: Record<string, number> = { "2-3": 3, "3-5": 5 };
+  return Math.min(standard, weight[specs.weight] ?? standard);
 }
 
 export default function VehicleWizard({
   initial,
   onSubmit,
   identityLicense,
+  initialEditField,
 }: {
   identityLicense?: string;
+  initialEditField?: string;
   initial?: {
     capacity?: number | string;
     tractor_type?: string;
@@ -67,7 +63,9 @@ export default function VehicleWizard({
     specs: Record<string, string>;
   }) => Promise<void>;
 }) {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialEditField === "trailer" ? 1 : initialEditField && initialEditField !== "tractor" ? 2 : 0);
+  const initialFocus = useRef(initialEditField);
+  const standards = useVehicleStandards();
   const [tractor, setTractor] = useState(initial?.tractor_type || "");
   const [trailer, setTrailer] = useState(initial?.trailer_type || "");
   const [plate, setPlate] = useState(initial?.plate || "");
@@ -85,6 +83,7 @@ export default function VehicleWizard({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const fields = getVehicleFields(tractor, trailer);
+  const standard = standards[tractor as keyof typeof standards];
   const trailers =
     (TRAILER_TYPES as Record<string, { value: string; label: string }[]>)[
       tractor
@@ -93,7 +92,7 @@ export default function VehicleWizard({
   useEffect(() => {
     const container = wizard.current;
     if (!container) return;
-    const fieldName = step === 3 ? returnFocus.current : edit?.field;
+    const fieldName = step === 3 ? returnFocus.current : edit?.field ?? initialFocus.current;
     const attribute = step === 3 ? "data-review-field" : "data-vehicle-field";
     const field = fieldName
       ? container.querySelector<HTMLElement>(
@@ -102,6 +101,7 @@ export default function VehicleWizard({
       : null;
     if (step === 3) returnFocus.current = null;
     if (!field) return;
+    initialFocus.current = undefined;
     const target = field.matches("button, input, select")
       ? field
       : field.querySelector<HTMLElement>("input, select, button");
@@ -185,7 +185,7 @@ export default function VehicleWizard({
       (initial.specs?.weight || "") === (specs.weight || "");
     const capacity = capacityInputsUnchanged && Number.isFinite(savedCapacity) && savedCapacity > 0
       ? savedCapacity
-      : capacityOf(tractor, specs);
+      : capacityOf(standard?.capacityTons ?? 12, tractor === "khavar" ? specs : {});
     setBusy(true);
     setError("");
     try {
@@ -285,6 +285,9 @@ export default function VehicleWizard({
           {fields.length > 0 && (
             <fieldset className="vehicle-specifications">
               <legend>مشخصات اتاق و بارگیر</legend>
+              {standard && (
+                <p className="info-note">ظرفیت استاندارد این ترکیب {vehicleLimitLabel(standard.capacityTons, standard.trailers[trailer])}</p>
+              )}
               <div className="form-grid">
                 {fields.map((field) => (
                   <label key={field.key}>
@@ -339,19 +342,8 @@ export default function VehicleWizard({
               value: field.value,
             })),
           ].map(({ key, label, value }) => (
-            <button
-              key={key}
-              type="button"
-              className="vehicle-review-field"
-              aria-label={"ویرایش " + label}
-              data-review-field={key}
-              disabled={busy}
-              onClick={() => startEdit(key)}
-            >
-              <span className="muted">{label}</span>
-              <span>{value}</span>
-              <Pencil size={15} aria-hidden="true" />
-            </button>
+            <ReviewField key={key} field={key} label={label} value={value}
+              disabled={busy} onEdit={() => startEdit(key)} />
           ))}
         </div>
       )}

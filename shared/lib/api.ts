@@ -229,6 +229,29 @@ export function shipmentTrailerLabel(shipment: Pick<Shipment, "tractor_type" | "
   return options.filter(({ value }) => shipment.trailer_variants?.includes(value))
     .map(({ label }) => label).join("، ") || shipment.trailer_type || "";
 }
+export function shipmentEquipmentLabel(shipment: Pick<Shipment, "tractor_type" | "vehicle_type" | "trailer_variants" | "trailer_type">) {
+  return [shipmentVehicleLabel(shipment), shipmentTrailerLabel(shipment)].filter(Boolean).join("، ");
+}
+
+export function shipmentWeightLabel(weight: Shipment["weight"]) {
+  return number(weight) + " تن (" + number(Math.round(Number(weight) * 1000)) + " کیلوگرم)";
+}
+
+export function shipmentDimensionsLabel(shipment: Pick<Shipment, "length_m" | "width_m" | "height_m">) {
+  const dimensions = [
+    ["طول", shipment.length_m],
+    ["عرض", shipment.width_m],
+    ["ارتفاع", shipment.height_m],
+  ] as const;
+  return dimensions.filter(([, value]) => Number(value) > 0)
+    .map(([label, value]) => label + " " + number(value ?? undefined) + " متر").join("، ");
+}
+
+export const ownerShipmentActions = {
+  edit: "درخواست ویرایش حمل",
+  cancel: "درخواست لغو",
+};
+
 export const pickupWindows: Record<string, string> = {
   "08-12": "۸ تا ۱۲",
   "12-16": "۱۲ تا ۱۶",

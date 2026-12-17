@@ -1,8 +1,10 @@
 "use client";
+import { formatPickupWindows } from "@/lib/pickup-window";
+import { shipmentEvent, usePortalRefresh } from "@/lib/realtime";
 import ShipmentSearchSelect, { type ShipmentOption } from "../shipment-search-select";
 import {
-  api, date, money, number, pickupWindows, shipmentVehicleLabel, statuses, urgencies,
-  type Page, type Shipment,
+  api, date, money, number, shipmentEquipmentLabel, statuses, urgencies,
+  shipmentDimensionsLabel, shipmentWeightLabel, type Page, type Shipment,
 } from "@/lib/api";
 import { toPersianDigits } from "@/lib/digits";
 import { driverShipmentHref, type DriverShipmentTab } from "@/lib/driver-shipments";
@@ -97,8 +99,9 @@ export function OfferExpiry({ expiresAt }: { expiresAt: string }) {
 }
 
 function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
-  const pickupWindow = (row.pickup_window || "").split(",").filter(Boolean)
-    .map((value) => pickupWindows[value] || toPersianDigits(value)).join("، ");
+  const pickupWindow = formatPickupWindows(row.pickup_window);
+  const dimensions = shipmentDimensionsLabel(row);
+  const equipment = shipmentEquipmentLabel(row);
   return (
     <Link href={driverShipmentHref(tab, row.id)} className="card driver-mission-card">
       <div className="driver-mission-head">
@@ -127,8 +130,9 @@ function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
         </div>
       </div>
       <div className="driver-mission-meta">
-        {(row.cargo_type || row.weight) && <span><Package size={16} />{[row.cargo_type, row.weight && number(row.weight) + " تن"].filter(Boolean).join(" · ")}</span>}
-        {row.vehicle_type && <span><Truck size={16} />{shipmentVehicleLabel(row)}</span>}
+        {(row.cargo_type || row.weight) && <span><Package size={16} />{[row.cargo_type, row.weight && shipmentWeightLabel(row.weight)].filter(Boolean).join(" · ")}</span>}
+        {equipment && <span><Truck size={16} />{equipment}</span>}
+        {dimensions && <span>{dimensions}</span>}
         {row.pickup_date && <span><CalendarDays size={16} />{date(row.pickup_date)}{pickupWindow && " · " + pickupWindow}</span>}
         {row.distance_km != null && <span><LocateFixed size={16} />{number(row.distance_km)} کیلومتر تا مبدأ</span>}
       </div>
@@ -143,9 +147,11 @@ function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
 export default function DriverDesk({
   tab,
   counts,
+  accountNeedsAttention = false,
 }: {
   tab: DriverShipmentTab;
   counts?: Partial<Record<DriverShipmentTab, number>> | null;
+  accountNeedsAttention?: boolean;
 }) {
   const [totals, setTotals] = useState<Partial<Record<DriverShipmentTab, number>>>({});
   return (
@@ -165,13 +171,18 @@ export default function DriverDesk({
       <MissionResults
         key={tab}
         tab={tab}
+        accountNeedsAttention={accountNeedsAttention}
         onCount={(count) => setTotals((current) => current[tab] === count ? current : { ...current, [tab]: count })}
       />
     </section>
   );
 }
 
-function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (count: number) => void }) {
+function MissionResults({ tab, accountNeedsAttention, onCount }: {
+  tab: DriverShipmentTab;
+  accountNeedsAttention: boolean;
+  onCount: (count: number) => void;
+}) {
   const [mode, setMode] = useState<Mode>("list");
   const [page, setPage] = useState(1);
   const [origin, setOrigin] = useState<RoutePlace | null>(null);
@@ -201,6 +212,22 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
   const [response, setResponse] = useState<{ endpoint: string; retry: number; data?: Results; error?: string }>();
   const current = response?.endpoint === endpoint && response.retry === retry ? response : undefined;
 
+  async function refreshResults(signal: AbortSignal) {
+    const result = await api<Results | Shipment[]>(endpoint, "GET", undefined, signal);
+    if (signal.aborted) return;
+    const data = Array.isArray(result)
+      ? { results: result, count: result.length, next: null, previous: null }
+      : result;
+    setResponse({ endpoint, retry, data });
+  }
+
+  usePortalRefresh(
+    Boolean(endpoint),
+    shipmentEvent,
+    refreshResults,
+    endpoint + ":" + retry,
+  );
+
   useEffect(() => {
     if (tab !== "offered") return;
     const controller = new AbortController();
@@ -215,13 +242,7 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       try {
-        const result = await api<Results | Shipment[]>(endpoint, "GET", undefined, controller.signal);
-        if (!controller.signal.aborted) {
-          const data = Array.isArray(result)
-            ? { results: result, count: result.length, next: null, previous: null }
-            : result;
-          setResponse({ endpoint, retry, data });
-        }
+        await refreshResults(controller.signal);
       } catch (error) {
         if (!controller.signal.aborted)
           setResponse({ endpoint, retry, error: (error as Error).message });
@@ -348,6 +369,14 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
           </div>
           {geoError && <p className="error" role="alert">{geoError}</p>}
         </div>
+      )}
+      {tab === "offered" && accountNeedsAttention && (
+        <Link className="info-note driver-profile-guide" href="/driver/onboarding">
+          <span>
+            برای فعال شدن پیشنهادها، اطلاعات پرونده و مدارک راننده را بررسی و موارد ناقص را تکمیل کنید.
+          </span>
+          <span className="btn">تکمیل پروفایل <ChevronLeft size={18} aria-hidden="true" /></span>
+        </Link>
       )}
       {endpoint && !current && <Loading />}
       {current?.error && (

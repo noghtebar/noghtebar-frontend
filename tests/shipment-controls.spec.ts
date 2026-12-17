@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { roleOrigin } from "./targets";
 
 const shipmentCsrf = { "/api/auth/csrf/": { csrfToken: "shipment-test" } };
@@ -155,11 +155,14 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await expect(recipientName).toHaveCount(0);
   await expect(page.getByLabel("روش بارگیری")).toBeVisible();
   await expect(page.getByLabel("روش تخلیه")).toHaveCount(0);
+  await page.clock.setFixedTime(new Date("2026-12-17T10:30:00Z"));
   await page.getByRole("button", { name: "انتخاب تاریخ" }).click();
   await page.locator('.pickup-calendar-days button[aria-current="date"]').click();
   const morning = page.getByRole("button", { name: "۸ تا ۱۲", exact: true });
-  await morning.click();
-  await expect(morning).toHaveAttribute("aria-pressed", "true");
+  await expect(morning).toBeDisabled();
+  await expect(page.getByRole("button", { name: "۱۲ تا ۱۶", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "۱۶ تا ۲۰", exact: true }).click();
+  await page.getByRole("button", { name: "۲۰ تا ۲۴", exact: true }).click();
   await next.click();
   const khavar = page.getByRole("button", { name: /^خاور/ });
   await expect(khavar).toContainText("ارتفاع");
@@ -176,7 +179,30 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await page.getByLabel(/ارزش کالا/).fill("100,000,000");
   await next.click();
   await next.click();
-  await expect(page.getByText("سایر (بار مخصوص تست)", { exact: true })).toBeVisible();
+  await page.getByText("سایر (بار مخصوص تست)", { exact: true }).click();
+  await expect(page.getByRole("button", { name: "کالا", exact: true })).toHaveAttribute("aria-current", "step");
+  await page.getByRole("button", { name: "بازگشت به بازبینی", exact: true }).click();
+  await expect(page.getByText("۱۶ تا ۲۴", { exact: true })).toBeVisible();
+  for (const [field, section] of [
+    ["مبدأ", "مبدأ"], ["مقصد", "مقصد"], ["گیرنده بار", "گیرنده"],
+    ["بازه بارگیری", "زمان"], ["خودرو", "خودرو"], ["ارزش کالا", "ارزش"],
+    ["تصویر کالا", "تصویر"],
+  ]) {
+    await page.getByRole("button", { name: "ویرایش " + field, exact: true }).click();
+    await expect(page.getByRole("button", { name: section, exact: true }))
+      .toHaveAttribute("aria-current", "step");
+    await page.getByRole("button", { name: "بازگشت به بازبینی", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "ویرایش عنوان", exact: true }).click();
+  const title = page.getByLabel(/عنوان محموله/);
+  const originalTitle = await title.inputValue();
+  await title.fill("");
+  await page.getByRole("button", { name: "بازگشت به بازبینی", exact: true }).click();
+  await expect(formAlert).toContainText("عنوان را بنویسید");
+  await title.fill(originalTitle + " ویرایش‌شده");
+  await page.getByRole("button", { name: "بازگشت به بازبینی", exact: true }).click();
+  await expect(page.getByText(originalTitle + " ویرایش‌شده", { exact: true })).toBeVisible();
+
   const submit = page.waitForRequest((request) =>
     request.method() === "POST" && new URL(request.url()).pathname === "/api/shipments/",
   );
@@ -359,4 +385,132 @@ test("editing a saved truck plate and smart card keeps the registered capacity",
   await page.getByRole("button", { name: "تأیید و ذخیره خودرو" }).click();
   expect((await saved).postDataJSON()).toMatchObject({ capacity: 22, smart_card_number: "7654321" });
   expect((await saved).postDataJSON().plate).toContain("543");
+});
+
+test("driver offer list updates after a notification and links to incomplete profile", async ({ page }) => {
+  let socket: WebSocketRoute | undefined;
+  let approved = false;
+  await page.routeWebSocket("**/ws/v1/events/**", (client) => {
+    socket = client;
+    client.send(JSON.stringify({ v: 1, type: "ready" }));
+  });
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const user = {
+      id: 61, role: "driver", name: "راننده آزمایشی", phone: "09120000000",
+      driver_market_enabled: approved, driver_onboarding_status: approved ? "approved" : "draft",
+    };
+    const offer = {
+      id: 100, title: "پیشنهاد تازه", code: "NB-100", status: "approved",
+      origin: "قزوین", destination: "تهران", vehicle_type: "truck",
+      tractor_type: "single_truck", trailer_variants: ["open"],
+      pickup_date: "2026-12-17", pickup_window: "16-20,20-24", weight: "2.0",
+    };
+    const responses: Record<string, unknown> = {
+      "/api/auth/me/": user,
+      "/api/dashboard/": { notifications: 0 },
+      "/api/places/": { provinces: [], cities: [] },
+      "/api/shipments/": { count: approved ? 1 : 0, results: approved ? [offer] : [] },
+      "/api/onboarding/": {
+        user, profile: { status: "approved", national_id: "" }, editable: false,
+        vehicle: { kind: "trailer", tractor_type: "trailer", trailer_type: "flatbed", capacity: 22 },
+        documents: [], required_documents: [],
+      },
+      "/api/notifications/summary/": { unread: 0, latest_unread_id: null },
+    };
+    return route.fulfill({ json: responses[path] || {} });
+  });
+
+  await page.goto(roleOrigin("driver") + "/driver/shipments?tab=offered");
+  const guide = page.getByRole("link", { name: /تکمیل پروفایل/ });
+  await expect(guide).toHaveAttribute("href", "/driver/onboarding");
+  await expect.poll(() => Boolean(socket)).toBe(true);
+  approved = true;
+  socket!.send(JSON.stringify({ v: 1, type: "notifications.changed", event_id: 1 }));
+  await expect(page.getByRole("heading", { name: "پیشنهاد تازه" })).toBeVisible();
+  await expect(page.getByText(/۱۶ تا ۲۴/)).toBeVisible();
+  await expect(guide).toHaveCount(0);
+  await page.goto(roleOrigin("driver") + "/driver/onboarding");
+  await expect(page.getByText("ظرفیت استاندارد خودرو")).toBeVisible();
+  await expect(page.getByText(/تا ۲۷ تن/)).toBeVisible();
+  await expect(page.locator(".wizard-review-value")
+    .filter({ hasText: "ظرفیت ثبت‌شده" })).toContainText("۲۲ تن");
+});
+
+test("owner shipment details show recipient first and use the review labels and formatting", async ({ page }) => {
+  await mockPanel(page, "owner");
+  await page.route("**/api/shipments/42/", route => route.fulfill({ json: {
+    id: 42, code: "QA-42", title: "بار آزمایشی", status: "pending",
+    origin: "آبادان", destination: "آزادشهر", vehicle_type: "trailer",
+    tractor_type: "trailer", trailer_variants: ["transit_tent"],
+    pickup_date: "2027-01-01", pickup_window: "۰۸ تا ۱۲، ۱۲ تا ۱۶، ۲۰ تا ۲۴",
+    weight: "2", price: 10000000, cargo_value: 25000000,
+    recipient_name: "گیرنده آزمایشی", recipient_phone: "09120000000",
+    events: [], offers: [], documents: [], inspections: [],
+  } }));
+  await page.goto(roleOrigin("owner") + "/owner/shipments/42");
+  const recipient = page.getByRole("region", { name: "گیرنده بار" });
+  await expect(recipient.getByRole("heading", { name: "گیرنده بار" })).toBeVisible();
+  await expect(recipient).toContainText("گیرنده آزمایشی");
+  await expect(page.getByText("۸ تا ۱۶، ۲۰ تا ۲۴", { exact: true })).toBeVisible();
+  await expect(page.getByText(/تریلی، ترانزیت/)).toBeVisible();
+  expect((await recipient.boundingBox())!.y).toBeLessThan((await page.locator(".big-route").boundingBox())!.y);
+  await expect(page.getByRole("heading", { name: "داستان این مسیر" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "درخواست ویرایش حمل", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "درخواست لغو", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("درخواست لغو");
+});
+
+test("owner and driver see the same cargo facts and live shipment updates", async ({ page }) => {
+  const cargo = {
+    id: 42, code: "QA-42", title: "بار مشترک", status: "assigned", driver: 12,
+    origin: "آبادان", destination: "آزادشهر", vehicle_type: "trailer",
+    tractor_type: "trailer", trailer_variants: ["transit_tent"],
+    pickup_date: "2027-01-01", pickup_window: "16-20,08-12,12-16",
+    weight: "2.5", length_m: "3.5", height_m: "1.5", cargo_type: "کالا",
+    price: 10000000, cargo_value: 25000000, recipient_name: "گیرنده آزمایشی",
+    origin_address: "نشانی مبدأ آزمون", destination_address: "نشانی مقصد آزمون",
+    events: [], offers: [], documents: [], inspections: [],
+  };
+  await mockPanel(page, "driver");
+  await page.route("**/api/shipments/42/", route => route.fulfill({
+    json: { ...cargo, destination_address: "", destination_locked: true },
+  }));
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket("**/ws/v1/events/**", connection => {
+    socket = connection;
+    connection.send(JSON.stringify({ v: 1, type: "ready" }));
+  });
+  await page.route("**/api/shipments/42/transition/", async route => {
+    expect(route.request().postDataJSON()).toEqual({ status: "arrived_pickup" });
+    cargo.status = "arrived_pickup";
+    await route.fulfill({ json: cargo });
+  });
+
+  await page.goto(roleOrigin("driver") + "/driver/shipments/42?tab=active");
+  const sharedFacts = [
+    "تریلی، ترانزیت چادری", "۸ تا ۲۰", "۲٫۵ تن (۲٬۵۰۰ کیلوگرم)",
+    "طول ۳٫۵ متر، ارتفاع ۱٫۵ متر",
+  ];
+  for (const value of sharedFacts) await expect(page.getByText(value, { exact: true })).toBeVisible();
+  await expect(page.getByText("نشانی مقصد آزمون", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /شروع به حرکت/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "رسیدم به محل بارگیری" }).click();
+  await expect(page.getByText("در انتظار تأیید متصدی...")).toBeVisible();
+
+  await page.unroute("**/api/shipments/42/");
+  await mockPanel(page, "owner");
+  await page.route("**/api/shipments/42/", route => route.fulfill({ json: cargo }));
+  await page.routeWebSocket("**/ws/v1/events/**", connection => {
+    socket = connection;
+    connection.send(JSON.stringify({ v: 1, type: "ready" }));
+  });
+  socket = undefined;
+  await page.goto(roleOrigin("owner") + "/owner/shipments/42");
+  for (const value of sharedFacts) await expect(page.getByText(value, { exact: true })).toBeVisible();
+  await expect(page.getByText("نشانی مقصد آزمون", { exact: true })).toBeVisible();
+  await expect.poll(() => Boolean(socket)).toBe(true);
+  cargo.cargo_type = "مشخصات به‌روزشده کالا";
+  socket!.send(JSON.stringify({ v: 1, type: "shipment.changed", event_id: 2 }));
+  await expect(page.getByText(cargo.cargo_type, { exact: true })).toBeVisible();
 });

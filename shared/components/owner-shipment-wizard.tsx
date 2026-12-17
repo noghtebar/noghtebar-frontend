@@ -3,7 +3,7 @@ import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import { inputRules } from "@/lib/input-validation";
 import cargoTypes from "../data/cargo-types.json";
-import dimensions from "../data/vehicle-dimensions.json";
+import { useVehicleStandards, vehicleLimitLabel, type VehicleDimensions, type VehicleStandards } from "@/lib/vehicle-standards";
 import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones } from "./owner-shipment-place";
 import ShipmentSearchSelect from "./shipment-search-select";
 import PickupCalendar from "./pickup-calendar";
@@ -15,21 +15,23 @@ import {
   money,
   number,
   pickupWindows,
+  shipmentEquipmentLabel,
   type Shipment,
   type User,
 } from "@/lib/api";
-import { tehranDate } from "@/lib/jalali-date";
+import { formatJalali, tehranDate } from "@/lib/jalali-date";
+import { formatPickupWindows, pickupWindowExpired } from "@/lib/pickup-window";
 import { TRACTOR_TYPES, TRAILER_TYPES } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
 import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import ReviewField from "./review-field";
 
 const windows = Object.keys(pickupWindows);
 const otherCargo = { id: "سایر", name: "سایر" };
 const cargoOptions = [...new Set(cargoTypes)].filter((name) => name !== "سایر")
   .map((name) => ({ id: name, name })).concat(otherCargo);
 const dimensionFields = { length_m: "طول", width_m: "عرض", height_m: "ارتفاع" } as const;
-const tractorWeights = { khavar: 5, single_truck: 10, tandem_truck: 15, trailer: 27 };
 // Fallbacks from the Old Project vehicle catalog when registration has no dimension.
 const tractorFallback = {
   khavar: { lengthCm: 650, widthCm: 220, heightCm: 300 },
@@ -38,8 +40,7 @@ const tractorFallback = {
   trailer: { lengthCm: 1360, widthCm: 260, heightCm: 300 },
 };
 type Tractor = keyof typeof TRAILER_TYPES;
-type Capacity = { lengthCm: number | null; widthCm: number | null; heightCm: number | null };
-const vehicleDimensions: Record<Tractor, { trailers: Record<string, Capacity> }> = dimensions.tractors;
+type Capacity = VehicleDimensions;
 const specialTrailers = new Set(["lowboy", "container", "blade_container", "bogie", "dump"]);
 const steps = [
   "کالا",
@@ -152,8 +153,8 @@ function fits(draft: Draft, capacity: Capacity) {
     && (capacity.heightCm === null || Math.round(Number(draft.height_m) * 100) <= capacity.heightCm);
 }
 
-function tractorCapacity(tractor: Tractor): Capacity {
-  const trailers = Object.entries(vehicleDimensions[tractor].trailers);
+function tractorCapacity(standards: VehicleStandards, tractor: Tractor): Capacity {
+  const trailers = Object.entries(standards[tractor].trailers);
   const standard = trailers
     .filter(([kind]) => !specialTrailers.has(kind)).map(([, capacity]) => capacity);
   const capacities = standard.length ? standard : trailers.map(([, capacity]) => capacity);
@@ -163,15 +164,6 @@ function tractorCapacity(tractor: Tractor): Capacity {
       return value === null ? limit : Math.max(limit ?? value, value);
     }, null) ?? tractorFallback[tractor][key];
   return { lengthCm: max("lengthCm"), widthCm: max("widthCm"), heightCm: max("heightCm") };
-}
-
-function capacityLabel(weight: number, capacity?: Capacity) {
-  const limits = [
-    ["طول", capacity?.lengthCm],
-    ["عرض", capacity?.widthCm],
-    ["ارتفاع", capacity?.heightCm],
-  ].map(([label, cm]) => cm == null ? "" : `${label} تا ${number(Number(cm) / 100)} متر`);
-  return [`تا ${number(weight)} تن`, ...limits.filter(Boolean)].join(" · ");
 }
 
 type RecipientAccount = Pick<User, "name" | "phone" | "national_id">;
@@ -259,11 +251,18 @@ export default function OwnerShipmentWizard({
   const repeat = params.get("repeat");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [step, setStep] = useState(0);
+  const [editingFromReview, setEditingFromReview] = useState(false);
+  const activeStepButton = useRef<HTMLButtonElement>(null);
+  const scheduleFields = useRef<HTMLFieldSetElement>(null);
+  const focusWindows = useRef(false);
+  const focusStep = useRef(false);
+  const [clock, setClock] = useState(() => new Date());
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<File[]>([]);
   const [created, setCreated] = useState<Shipment | null>(null);
+  const standards = useVehicleStandards();
   const weight = Number(draft.weight) || 0;
   const trailerOptions = draft.tractor_type ? TRAILER_TYPES[draft.tractor_type] : [];
   const selectedCargo = cargoOptions.find((option) => option.id === draft.cargo_type) || null;
@@ -323,6 +322,30 @@ export default function OwnerShipmentWizard({
     if (!ready || repeat) return;
     localStorage.setItem("owner-shipment-draft", JSON.stringify(draft));
   }, [draft, ready, repeat]);
+
+  useEffect(() => {
+    if (!focusStep.current) return;
+    focusStep.current = false;
+    const target = focusWindows.current ? scheduleFields.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") : null;
+    focusWindows.current = false;
+    (target ?? activeStepButton.current)?.focus();
+  }, [step]);
+
+  useEffect(() => {
+    if (step !== 4) return;
+    const update = () => setClock(new Date());
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [step]);
+
+  useEffect(() => {
+    if (step !== 4) return;
+    setDraft(current => {
+      const remaining = current.pickup_windows.filter(window => !pickupWindowExpired(current.pickup_date, window, clock));
+      return remaining.length === current.pickup_windows.length ? current : { ...current, pickup_windows: remaining };
+    });
+  }, [clock, step]);
 
   function patch(partial: Partial<Draft>) {
     setDraft((current) => ({ ...current, ...partial }));
@@ -395,8 +418,12 @@ export default function OwnerShipmentWizard({
       if (draft.recipient_choice === "no" && badRecipientPostalCode)
         return inputRules.postalCode.message;
     }
-    if (index === 4 && !draft.pickup_date)
-      return "تاریخ بارگیری را انتخاب کنید.";
+    if (index === 4) {
+      if (!draft.pickup_date) return "تاریخ بارگیری را انتخاب کنید.";
+      if (draft.pickup_date < tehranDate(new Date()).format("YYYY-MM-DD")) return "تاریخ بارگیری گذشته است.";
+      if (draft.pickup_windows.some(window => pickupWindowExpired(draft.pickup_date, window, new Date())))
+        return "زمان شروع یکی از بازه‌های بارگیری گذشته است. بازهٔ دیگری انتخاب کنید.";
+    }
     if (index === 5 && (!draft.tractor_type || !draft.trailer_variants.length))
       return "نوع کشنده و حداقل یک نوع گاری را انتخاب کنید.";
     if (index === 6) {
@@ -418,7 +445,16 @@ export default function OwnerShipmentWizard({
     }
     setError("");
     setStep(next);
+    if (next === steps.length - 1) setEditingFromReview(false);
   }
+
+  function editReviewStep(index: number, label: string) {
+    focusWindows.current = label === "بازه بارگیری";
+    focusStep.current = true;
+    setEditingFromReview(true);
+    go(index);
+  }
+
   async function submit() {
     for (let index = 0; index < steps.length - 1; index += 1) {
       const message = problem(index);
@@ -515,7 +551,13 @@ export default function OwnerShipmentWizard({
       <ol className="wizard-steps">
         {steps.map((label, index) => (
           <li key={label} className={index === step ? "active" : ""}>
-            <button type="button" onClick={() => go(index)}>
+            <button
+              type="button"
+              ref={index === step ? activeStepButton : undefined}
+              aria-current={index === step ? "step" : undefined}
+              disabled={busy}
+              onClick={() => go(index)}
+            >
               {label}
             </button>
           </li>
@@ -680,14 +722,18 @@ export default function OwnerShipmentWizard({
           <p className="muted">تاریخ و بازه‌های زمانی را بر اساس زمان آماده‌بودن بار انتخاب کنید.</p>
           <PickupCalendar
             value={draft.pickup_date}
-            onChange={(value) => patch({ pickup_date: value })}
+            onChange={(value) => patch({
+              pickup_date: value,
+              pickup_windows: draft.pickup_windows.filter(window => !pickupWindowExpired(value, window, new Date())),
+            })}
           />
-          <fieldset className="shipment-schedule-options">
+          <fieldset className="shipment-schedule-options" ref={scheduleFields}>
             <legend>بازه‌های بارگیری</legend>
             <div>
               {windows.map((item) => (
                 <button key={item} type="button" className="secondary-btn"
                   aria-pressed={draft.pickup_windows.includes(item)}
+                  disabled={pickupWindowExpired(draft.pickup_date, item, clock)}
                   onClick={() => patch({
                     pickup_windows: windows.filter((value) =>
                       value === item ? !draft.pickup_windows.includes(value) : draft.pickup_windows.includes(value),
@@ -732,8 +778,8 @@ export default function OwnerShipmentWizard({
             <legend>نوع کشنده *</legend>
             {TRACTOR_TYPES.map(({ value, label }) => {
               const tractor = value as Tractor;
-              const capacity = tractorCapacity(tractor);
-              const recommended = weight <= tractorWeights[tractor] && fits(draft, capacity);
+              const capacity = tractorCapacity(standards, tractor);
+              const recommended = weight <= standards[tractor].capacityTons && fits(draft, capacity);
               return (
                 <button key={tractor} type="button" className="secondary-btn"
                   data-mismatch={!recommended || undefined}
@@ -742,7 +788,7 @@ export default function OwnerShipmentWizard({
                     if (draft.tractor_type !== tractor) patch({ tractor_type: tractor, trailer_variants: [] });
                   }}>
                   {label}
-                  <small>{capacityLabel(tractorWeights[tractor], capacity)}</small>
+                  <small>{vehicleLimitLabel(standards[tractor].capacityTons, capacity)}</small>
                   {!recommended && <small>خارج از ظرفیت معمول</small>}
                 </button>
               );
@@ -754,8 +800,8 @@ export default function OwnerShipmentWizard({
               {trailerOptions.map(({ value, label }) => {
                 const selected = draft.trailer_variants.includes(value);
                 const tractor = draft.tractor_type as Tractor;
-                const capacity = vehicleDimensions[tractor].trailers[value] ?? tractorCapacity(tractor);
-                const recommended = weight <= tractorWeights[tractor] && fits(draft, capacity);
+                const capacity = standards[tractor].trailers[value] ?? tractorCapacity(standards, tractor);
+                const recommended = weight <= standards[tractor].capacityTons && fits(draft, capacity);
                 return (
                   <button key={value} type="button" className="secondary-btn"
                     data-mismatch={!recommended || undefined} aria-pressed={selected}
@@ -841,34 +887,37 @@ export default function OwnerShipmentWizard({
           </label>
         </div>
       )}
-      {step === 8 && (
-        <dl className="detail-grid">
-          {[
-            ["عنوان", draft.title],
+      {step === steps.length - 1 && (
+        <div className="detail-grid wizard-review">
+          {([
+            ["عنوان", draft.title, 0],
             ["نوع کالا", draft.cargo_type === "سایر" && draft.cargo_note.trim()
-              ? `سایر (${draft.cargo_note.trim()})`
-              : draft.cargo_type],
-            ["کرایه پیشنهادی", money(draft.price.replace(/[,٬\s]/g, ""))],
-            ["ارزش کالا", number(draft.cargo_value_rial.replace(/[,٬\s]/g, "")) + " ریال"],
-            ["مبدأ", draft.origin + (draft.origin_zone ? " · " + draft.origin_zone : "")],
-            [
-              "مقصد",
-              draft.destination +
-                (draft.destination_zone ? " · " + draft.destination_zone : ""),
-            ],
-            ["وزن", weight + " تن"],
-            ["خودرو", TRACTOR_TYPES.find((item) => item.value === draft.tractor_type)?.label || ""],
-            ["گاری", trailerOptions.filter((option) => draft.trailer_variants.includes(option.value)).map((option) => option.label).join("، ")],
-            ["بازه", draft.pickup_windows.map((item) => pickupWindows[item]).join("، ")],
-          ]
-            .filter(([, value]) => value)
-            .map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-        </dl>
+              ? "سایر (" + draft.cargo_note.trim() + ")"
+              : draft.cargo_type, 0],
+            ["وزن", number(weight) + " تن", 0],
+            ["ابعاد (متر)", [draft.length_m, draft.width_m, draft.height_m].filter(Boolean).map(number).join(" × "), 0],
+            ["مبدأ", [draft.origin, draft.origin_zone, draft.origin_address].filter(Boolean).join(" · "), 1],
+            ["مقصد", [draft.destination, draft.destination_zone, draft.destination_address].filter(Boolean).join(" · "), 2],
+            ["گیرنده بار", draft.recipient_choice === "yes" ? name || "صاحب بار" : draft.recipient_name, 3],
+            ["تاریخ بارگیری", formatJalali(draft.pickup_date), 4],
+            ["بازه بارگیری", formatPickupWindows(draft.pickup_windows), 4],
+            ["خودرو", shipmentEquipmentLabel({
+              tractor_type: draft.tractor_type,
+              vehicle_type: "",
+              trailer_variants: draft.trailer_variants,
+              trailer_type: "",
+            }), 5],
+            ["کرایه پیشنهادی", money(draft.price.replace(/[,٬\s]/g, "")), 6],
+            ["ارزش کالا", number(draft.cargo_value_rial.replace(/[,٬\s]/g, "")) + " ریال", 6],
+            ["تصویر کالا", photos.length ? number(photos.length) + " فایل" : "", 7],
+            ["توضیحات حمل", draft.notes, 7],
+          ] as const).map(([label, value, targetStep]) => (
+            <div key={label}>
+              <ReviewField label={label} value={value || "—"} disabled={busy}
+                onEdit={() => editReviewStep(targetStep, label)} />
+            </div>
+          ))}
+        </div>
       )}
       {error && step !== 1 && step !== 2 && (
         <p className="error" role="alert">
@@ -877,14 +926,17 @@ export default function OwnerShipmentWizard({
       )}
       <div className="form-actions">
         {step > 0 && (
-          <button type="button" className="secondary-btn" onClick={() => go(step - 1)}>
+          <button type="button" className="secondary-btn" disabled={busy} onClick={() => go(step - 1)}>
             <ArrowRight size={16} />
             مرحله قبل
           </button>
         )}
         {step < steps.length - 1 ? (
-          <button type="button" className="btn" onClick={() => go(step + 1)}>
-            مرحله بعد
+          <button type="button" className="btn" onClick={() => {
+            if (editingFromReview) focusStep.current = true;
+            go(editingFromReview ? steps.length - 1 : step + 1);
+          }}>
+            {editingFromReview ? "بازگشت به بازبینی" : "مرحله بعد"}
             <ArrowLeft size={16} />
           </button>
         ) : (

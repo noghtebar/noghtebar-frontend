@@ -75,6 +75,7 @@ export type Ops = {
     action: string;
     object_id: string;
     created_at: string;
+    actor_name?: string;
     actor__first_name: string;
   }[];
   contacts: {

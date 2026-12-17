@@ -10,6 +10,12 @@ type PortalEvent = {
   channel?: string;
 };
 
+export const shipmentEvent = (event: PortalEvent) =>
+  ["shipment.changed", "shipment.access.changed", "notifications.changed"].includes(event.type);
+
+export const profileEvent = (event: PortalEvent) =>
+  event.type === "profile.changed" || event.type === "notifications.changed";
+
 const topic = "alamut:portal-event";
 const subscriptionTopic = "alamut:chat-subscription";
 type Chat = { resource_id: number; channel: string };

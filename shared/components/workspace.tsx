@@ -1,7 +1,8 @@
 "use client";
 import Snackbar from "@mui/material/Snackbar";
 import { toPersianDigits } from "@/lib/digits";
-import { usePortalRefresh, usePortalSocket } from "@/lib/realtime";
+import { fullName } from "@/lib/personal-name";
+import { profileEvent, shipmentEvent, usePortalRefresh, usePortalSocket } from "@/lib/realtime";
 import ShipmentFilters from "./panels/shipment-filters";
 import {
   api,
@@ -11,7 +12,8 @@ import {
   number,
   panelPaths,
   roles,
-  shipmentVehicleLabel,
+  shipmentEquipmentLabel, shipmentWeightLabel,
+  ownerShipmentActions,
   vehicles,
   type Page,
   type Role,
@@ -80,6 +82,7 @@ import Account from "./panels/settings";
 import LogoutConfirmation from "./logout-confirmation";
 import SupportContact from "./support-contact";
 import ShipmentDetail from "./panels/shipment-detail";
+import { formatPickupWindows } from "@/lib/pickup-window";
 import Team from "./panels/team";
 import Support from "./panels/tickets";
 import Complaints from "./panels/complaints";
@@ -270,6 +273,7 @@ export default function Workspace({
           : "نمای کلی");
   const searchParams = useSearchParams();
   const driverTab = driverShipmentTab(searchParams.get("tab"));
+  const accountName = fullName(user);
   const shipmentSection = section === "inspections" ? section : "shipments";
   const detailTab = driverTab === "offered" && shipment && user && shipment.driver === user.id
     ? ["delivered", "completed", "cancelled"].includes(shipment.status) ? "history" : "active"
@@ -284,7 +288,8 @@ export default function Workspace({
     setUser((current) =>
       current?.driver_market_enabled === updated.driver_market_enabled &&
       current?.driver_onboarding_status === updated.driver_onboarding_status &&
-      current?.name === updated.name
+      current?.first_name === updated.first_name &&
+      current?.last_name === updated.last_name && current?.name === updated.name
         ? current
         : updated,
     );
@@ -307,7 +312,7 @@ export default function Workspace({
       if (window.location.pathname !== destination) router.replace(destination);
     }
   }, [awaitingReview, base, reviewStatus, role, router, userId]);
-  usePortalRefresh(awaitingReview, (event) => event.type === "notifications.changed", async (signal) => {
+  usePortalRefresh(Boolean(userId), profileEvent, async (signal) => {
     const updated = await api<User>("auth/me/", "GET", undefined, signal);
     if (signal.aborted) return;
     setUser((current) => {
@@ -315,7 +320,10 @@ export default function Workspace({
       return current.kyc_status === updated.kyc_status &&
         current.driver_onboarding_status === updated.driver_onboarding_status &&
         current.driver_market_enabled === updated.driver_market_enabled &&
-        current.owner_shipment_block === updated.owner_shipment_block
+        current.owner_shipment_block === updated.owner_shipment_block &&
+        current.first_name === updated.first_name && current.last_name === updated.last_name &&
+        current.name === updated.name &&
+        current.avatar_url === updated.avatar_url
         ? current
         : updated;
     });
@@ -360,11 +368,13 @@ export default function Workspace({
     setDocumentsNotice("");
     requestVersion.current++;
   }, [section, detailId]);
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     if (!user) return;
     const version = ++requestVersion.current;
-    setLoading(true);
-    setError("");
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     const current = () => version === requestVersion.current;
     const jobs: Promise<unknown>[] = [];
     jobs.push(
@@ -447,11 +457,13 @@ export default function Workspace({
         if (e instanceof ApiError && e.code === "not_authenticated") {
           if (onSessionExpired) onSessionExpired();
           else router.replace(base + "/app");
-        } else setError((e as Error).message);
+        } else if (!background || (detailId && e instanceof ApiError && [403, 404].includes(e.status))) {
+          setError((e as Error).message);
+        }
       }
     } finally {
       if (current()) {
-        setLoadedRoute(route);
+        if (!background) setLoadedRoute(route);
         setLoading(false);
       }
     }
@@ -473,6 +485,13 @@ export default function Workspace({
   useEffect(() => {
     void load();
   }, [load]);
+  usePortalRefresh(
+    Boolean(userId) && loadedRoute === route && !loading && !isNew &&
+      ["dashboard", "shipments", "inspections", "invoices", "team", "operations"].includes(section),
+    (event) => shipmentEvent(event) || (role === "operator" && profileEvent(event)),
+    () => load(true),
+    route,
+  );
   usePortalRefresh(Boolean(userId), (event) => event.type === "notifications.changed", async (signal) => {
     const version = requestVersion.current;
     const summary = await api<{ unread: number; latest_unread_id: number | null }>(
@@ -638,7 +657,7 @@ export default function Workspace({
                     <span>{s.destination}</span>
                   </div>
                   <small className="muted">
-                    {shipmentVehicleLabel(s)} · {number(s.weight)} تن
+                    {shipmentEquipmentLabel(s)} · {shipmentWeightLabel(s.weight)}
                     <small className="muted">
                       {" "}
                       ({number(Math.round(Number(s.weight) * 1000))} کیلوگرم)
@@ -647,6 +666,9 @@ export default function Workspace({
                 </td>
                 <td role="cell" data-label="بارگیری">
                   {date(s.pickup_date)}
+                  {s.pickup_window && (
+                    <small className="block muted">{formatPickupWindows(s.pickup_window)}</small>
+                  )}
                 </td>
                 <td role="cell" data-label="کرایه" className="nowrap">
                   {number(s.price)}
@@ -818,7 +840,13 @@ export default function Workspace({
         />
       );
     else if (!detailId && role === "driver" && section === "shipments")
-      content = <DriverDesk tab={driverTab} counts={dash?.driver} />;
+      content = (
+        <DriverDesk
+          tab={driverTab}
+          counts={dash?.driver}
+          accountNeedsAttention={user?.driver_market_enabled === false}
+        />
+      );
     else if (shipments)
       content = (
         <>
@@ -1076,18 +1104,18 @@ export default function Workspace({
               className="header-user"
               href={base + "/settings"}
               aria-label={
-                user?.name ? "حساب کاربری «" + user.name + "»" : "حساب کاربری"
+                accountName ? "حساب کاربری «" + accountName + "»" : "حساب کاربری"
               }
             >
               <span className="avatar" aria-hidden="true">
                 {user?.avatar_url ? (
                   <img src={user.avatar_url} alt="" />
                 ) : (
-                  user?.first_name?.[0] || "م"
+                  accountName[0] || "م"
                 )}
               </span>
               <span>
-                <b>{user?.name || "حساب کاربری"}</b>
+                <b>{accountName || "حساب کاربری"}</b>
                 <small>{roles[role]}</small>
               </span>
             </Link>
@@ -1191,11 +1219,11 @@ export default function Workspace({
               {
                 assign: "تخصیص راننده و متصدی",
                 offer: "پیشنهاد حمل",
-                cancel: "لغو درخواست حمل",
+                cancel: role === "owner" ? ownerShipmentActions.cancel : "لغو درخواست حمل",
                 inspect: "چک‌لیست بازرسی",
                 settle: "ثبت تسویه صورتحساب",
                 ticket: "درخواست پشتیبانی جدید",
-                edit: "ویرایش درخواست حمل",
+                edit: role === "owner" ? ownerShipmentActions.edit : "ویرایش درخواست حمل",
               } as Record<string, string>
             )[modal.kind]
           }
@@ -1225,7 +1253,7 @@ export default function Workspace({
                     .map((u) => ({
                       value: String(u.id),
                       label:
-                        u.name +
+                        fullName(u) +
                         " · " +
                         (u.vehicle
                           ? vehicles[u.vehicle.kind] +
@@ -1242,7 +1270,7 @@ export default function Workspace({
                   full: true,
                   options: team
                     .filter((u) => u.role === "inspector")
-                    .map((u) => ({ value: String(u.id), label: u.name })),
+                    .map((u) => ({ value: String(u.id), label: fullName(u) })),
                 },
               ]}
               onSubmit={(d) =>
@@ -1292,7 +1320,7 @@ export default function Workspace({
                   maxLength: 1000,
                 },
               ]}
-              submit="ثبت لغو درخواست"
+              submit={role === "owner" ? "ثبت " + ownerShipmentActions.cancel : "ثبت لغو درخواست"}
               onSubmit={async (d) => {
                 if (d.note.trim().length < 5)
                   throw new Error("دلیل لغو حداقل ۵ نویسه باشد.");

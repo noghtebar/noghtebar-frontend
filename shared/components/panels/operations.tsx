@@ -55,7 +55,7 @@ export default function Operations({ ops }: { ops: Ops }) {
                     <code>{a.action}</code>
                   </td>
                   <td role="cell" data-label="کاربر">
-                    {a.actor__first_name}
+                    {a.actor_name ?? a.actor__first_name}
                   </td>
                   <td role="cell" data-label="شناسه رکورد">
                     {a.object_id}
