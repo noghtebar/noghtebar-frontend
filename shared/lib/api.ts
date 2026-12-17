@@ -229,6 +229,10 @@ export function shipmentTrailerLabel(shipment: Pick<Shipment, "tractor_type" | "
   return options.filter(({ value }) => shipment.trailer_variants?.includes(value))
     .map(({ label }) => label).join("، ") || shipment.trailer_type || "";
 }
+export function shipmentEquipmentLabel(shipment: Pick<Shipment, "tractor_type" | "vehicle_type" | "trailer_variants" | "trailer_type">) {
+  return [shipmentVehicleLabel(shipment), shipmentTrailerLabel(shipment)].filter(Boolean).join("، ");
+}
+
 export const pickupWindows: Record<string, string> = {
   "08-12": "۸ تا ۱۲",
   "12-16": "۱۲ تا ۱۶",

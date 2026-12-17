@@ -4534,6 +4534,46 @@ textarea[name="body"] {
 .notifications-paper .MuiTypography-caption {
   color: var(--muted);
 }
+.driver-profile-guide {
+  display: block;
+}
+.driver-profile-guide strong {
+  text-decoration: underline;
+}
+.shipment-recipient {
+  padding: clamp(16px, 3vw, 28px);
+}
+.shipment-recipient .detail-grid {
+  padding: 0;
+}
+.wizard-review-edit {
+  display: grid;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.wizard-review-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.wizard-review-edit svg {
+  color: var(--teal);
+  flex-shrink: 0;
+}
+.wizard-review-edit:hover {
+  color: var(--teal);
+}
 .wizard-steps {
   display: flex;
   flex-wrap: wrap;

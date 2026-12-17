@@ -7,11 +7,9 @@ import {
   handlingMethods,
   money,
   number,
-  pickupWindows,
   statuses,
   urgencies,
-  shipmentTrailerLabel,
-  shipmentVehicleLabel,
+  shipmentEquipmentLabel,
   type Role,
   type Shipment,
   type User,
@@ -38,6 +36,7 @@ import { OfferExpiry } from "./driver-desk";
 import InspectorVisit from "./inspector-visit";
 import ShipmentChat from "./shipment-chat";
 import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
+import { formatPickupWindows } from "@/lib/pickup-window";
 export default function ShipmentDetail({
   shipment,
   user,
@@ -93,7 +92,7 @@ export default function ShipmentDetail({
     .map((part) => number(part || 0))
     .join(" × ");
   const facts: [string, string][] = [
-    ["نوع خودرو", shipmentVehicleLabel(shipment)],
+    ["خودرو", shipmentEquipmentLabel(shipment)],
     ["نوع کالا", shipment.cargo_type],
     ["بسته‌بندی", shipment.packaging],
     [
@@ -115,17 +114,9 @@ export default function ShipmentDetail({
       lastTripEvent ? date(lastTripEvent.created_at) : ""],
     ["آخرین به‌روزرسانی", driverHistory && !lastTripEvent && shipment.updated_at ? date(shipment.updated_at) : ""],
     ["فوریت", urgencies[shipment.urgency] || ""],
-    [
-      "بازه بارگیری",
-      (shipment.pickup_window || "")
-        .split(",")
-        .filter(Boolean)
-        .map((item) => pickupWindows[item] || item)
-        .join("، "),
-    ],
+    ["بازه بارگیری", formatPickupWindows(shipment.pickup_window)],
     ["محدوده مبدأ", driverView ? "" : shipment.origin_zone || ""],
     ["محدوده مقصد", driverView ? "" : shipment.destination_zone || ""],
-    ["نوع گاری", shipmentTrailerLabel(shipment)],
     [
       "بار حساس",
       shipment.requires_inspector ? "متصدی باید در بارگیری حاضر شود" : "",
@@ -157,7 +148,9 @@ export default function ShipmentDetail({
     ["نشانی مقصد", shipment.destination_locked
       ? "آدرس دقیق پس از صدور بارنامه نمایش داده می‌شود."
       : shipment.destination_address || "پس از تخصیص در دسترس است"],
-    ["گیرنده", shipment.recipient_name || (driverPreview ? "" : "—")],
+  ];
+  const recipientFacts: [string, string][] = [
+    ["نام و نام خانوادگی", shipment.recipient_name || (driverPreview ? "" : "—")],
     ["موبایل گیرنده", shipment.recipient_phone || (driverPreview ? "" : "—")],
     ["کد ملی گیرنده", shipment.recipient_national_id || ""],
     ["کد پستی گیرنده", shipment.recipient_postal_code || ""],
@@ -211,6 +204,19 @@ export default function ShipmentDetail({
       <div className={"detail-layout" + (driverPreview ? " driver-mission-preview" : "")}>
         <div>
           <section className="card shipment-detail">
+            {role === "owner" && (
+              <section className="shipment-recipient">
+                <h2><strong>گیرنده بار</strong></h2>
+                <dl className="detail-grid">
+                  {recipientFacts.filter(([, value]) => value).map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{toPersianDigits(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
             <div className="big-route">
               <div>
                 <MapPin size={22} />
@@ -231,7 +237,7 @@ export default function ShipmentDetail({
             </div>
             {driverView && <h2 className="driver-mission-facts-heading"><Package size={18} /> اطلاعات بار</h2>}
             <dl className="detail-grid">
-              {facts
+              {(role === "owner" ? facts : [...facts, ...recipientFacts])
                 .filter(([, value]) => value)
                 .map(([k, v]) => (
                   <div key={k}>
@@ -336,7 +342,7 @@ export default function ShipmentDetail({
                     className="secondary-btn"
                     onClick={() => setModal({ kind: "edit", data: shipment })}
                   >
-                    ویرایش درخواست
+                    {role === "owner" ? "درخواست ویرایش حمل" : "ویرایش درخواست"}
                   </button>
                 )}
               {driverView && shipment.status === "approved" && (
@@ -474,7 +480,7 @@ export default function ShipmentDetail({
                     className="danger-btn"
                     onClick={() => setModal({ kind: "cancel", data: shipment })}
                   >
-                    لغو درخواست
+                    {role === "owner" ? "درخواست لغو" : "لغو درخواست"}
                   </button>
                 )}
             </div>
@@ -824,7 +830,7 @@ export default function ShipmentDetail({
           </section>}
         </div>
         {!driverPreview && <aside className="card timeline-card">
-          <h2>داستان این مسیر</h2>
+          <h2>سابقهٔ محموله</h2>
           <ol className="timeline">
             {shipment.events?.map((e, i) => (
               <li

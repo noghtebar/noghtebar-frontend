@@ -1,7 +1,7 @@
 type NameParts = { first_name: string; last_name: string };
 
 export function fullName(person: NameParts) {
-  return [person.first_name, person.last_name].filter(Boolean).join(" ");
+  return [person.first_name, person.last_name].join(" ").trim().replace(/\s+/g, " ");
 }
 
 export function splitFullName(value: string, saved: NameParts): NameParts {
@@ -13,7 +13,7 @@ export function splitFullName(value: string, saved: NameParts): NameParts {
   if (
     saved.first_name &&
     saved.last_name &&
-    name === fullName(saved).trim().replace(/\s+/g, " ")
+    name === fullName(saved)
   ) {
     return { first_name: saved.first_name, last_name: saved.last_name };
   }

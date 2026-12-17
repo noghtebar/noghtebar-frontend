@@ -1,7 +1,9 @@
 "use client";
+import { formatPickupWindows } from "@/lib/pickup-window";
+import { usePortalRefresh } from "@/lib/realtime";
 import ShipmentSearchSelect, { type ShipmentOption } from "../shipment-search-select";
 import {
-  api, date, money, number, pickupWindows, shipmentVehicleLabel, statuses, urgencies,
+  api, date, money, number, shipmentEquipmentLabel, statuses, urgencies,
   type Page, type Shipment,
 } from "@/lib/api";
 import { toPersianDigits } from "@/lib/digits";
@@ -97,8 +99,10 @@ export function OfferExpiry({ expiresAt }: { expiresAt: string }) {
 }
 
 function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
-  const pickupWindow = (row.pickup_window || "").split(",").filter(Boolean)
-    .map((value) => pickupWindows[value] || toPersianDigits(value)).join("، ");
+  const pickupWindow = formatPickupWindows(row.pickup_window);
+  const dimensions = [row.length_m, row.width_m, row.height_m]
+    .filter(Boolean).map(part => number(part || 0)).join(" × ");
+  const equipment = shipmentEquipmentLabel(row);
   return (
     <Link href={driverShipmentHref(tab, row.id)} className="card driver-mission-card">
       <div className="driver-mission-head">
@@ -128,7 +132,8 @@ function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
       </div>
       <div className="driver-mission-meta">
         {(row.cargo_type || row.weight) && <span><Package size={16} />{[row.cargo_type, row.weight && number(row.weight) + " تن"].filter(Boolean).join(" · ")}</span>}
-        {row.vehicle_type && <span><Truck size={16} />{shipmentVehicleLabel(row)}</span>}
+        {equipment && <span><Truck size={16} />{equipment}</span>}
+        {dimensions && <span>{dimensions} متر</span>}
         {row.pickup_date && <span><CalendarDays size={16} />{date(row.pickup_date)}{pickupWindow && " · " + pickupWindow}</span>}
         {row.distance_km != null && <span><LocateFixed size={16} />{number(row.distance_km)} کیلومتر تا مبدأ</span>}
       </div>
@@ -143,9 +148,11 @@ function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
 export default function DriverDesk({
   tab,
   counts,
+  accountNeedsAttention = false,
 }: {
   tab: DriverShipmentTab;
   counts?: Partial<Record<DriverShipmentTab, number>> | null;
+  accountNeedsAttention?: boolean;
 }) {
   const [totals, setTotals] = useState<Partial<Record<DriverShipmentTab, number>>>({});
   return (
@@ -162,6 +169,12 @@ export default function DriverDesk({
           );
         })}
       </nav>
+      {tab === "offered" && accountNeedsAttention && (
+        <Link className="info-note driver-profile-guide" href="/driver/onboarding">
+          برای دسترسی به پیشنهادها، وضعیت پرونده و مدارک خود را بررسی کنید.{" "}
+          <strong>تکمیل اطلاعات پروفایل</strong>
+        </Link>
+      )}
       <MissionResults
         key={tab}
         tab={tab}
@@ -201,6 +214,22 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
   const [response, setResponse] = useState<{ endpoint: string; retry: number; data?: Results; error?: string }>();
   const current = response?.endpoint === endpoint && response.retry === retry ? response : undefined;
 
+  async function refreshResults(signal: AbortSignal) {
+    const result = await api<Results | Shipment[]>(endpoint, "GET", undefined, signal);
+    if (signal.aborted) return;
+    const data = Array.isArray(result)
+      ? { results: result, count: result.length, next: null, previous: null }
+      : result;
+    setResponse({ endpoint, retry, data });
+  }
+
+  usePortalRefresh(
+    Boolean(endpoint),
+    (event) => event.type === "notifications.changed" || event.type === "shipment.access.changed",
+    refreshResults,
+    endpoint + ":" + retry,
+  );
+
   useEffect(() => {
     if (tab !== "offered") return;
     const controller = new AbortController();
@@ -215,13 +244,7 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       try {
-        const result = await api<Results | Shipment[]>(endpoint, "GET", undefined, controller.signal);
-        if (!controller.signal.aborted) {
-          const data = Array.isArray(result)
-            ? { results: result, count: result.length, next: null, previous: null }
-            : result;
-          setResponse({ endpoint, retry, data });
-        }
+        await refreshResults(controller.signal);
       } catch (error) {
         if (!controller.signal.aborted)
           setResponse({ endpoint, retry, error: (error as Error).message });

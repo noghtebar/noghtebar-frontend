@@ -2,6 +2,7 @@
 import { inputRules } from "@/lib/input-validation";
 import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
+import { usePortalRefresh } from "@/lib/realtime";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, vehicles, number, type User } from "@/lib/api";
 import Link from "@/lib/navigation";
@@ -125,12 +126,7 @@ export default function Onboarding({
       loadVersion.current++;
     };
   }, [load]);
-  const status = data?.profile.status;
-  useEffect(() => {
-    if (review || status !== "submitted") return;
-    const timer = setInterval(() => void load(true), 15000);
-    return () => clearInterval(timer);
-  }, [review, status, load]);
+  usePortalRefresh(!review, (event) => event.type === "notifications.changed", () => load(true), path);
   function stage(kind: string, file: File) {
     if (pending?.url) URL.revokeObjectURL(pending.url);
     setPending({ kind, file, url: previewSource(file) });

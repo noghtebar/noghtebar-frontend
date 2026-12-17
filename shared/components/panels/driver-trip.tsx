@@ -8,8 +8,7 @@ import type { Mutate } from "@/lib/workspace-types";
 import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
 
 const STEPS = [
-  ["assigned", "قبول‌شده"],
-  ["en_route_pickup", "در حرکت به بارگیری"],
+  ["assigned", "در مسیر بارگیری"],
   ["arrived_pickup", "رسیده به بارگیری"],
   ["loading", "تأیید متصدی"],
   ["waybill", "بارنامه صادر شد"],
@@ -32,10 +31,11 @@ export default function DriverTrip({
   const [reason, setReason] = useState("");
   const [photos, setPhotos] = useState(shipment.pod?.photo_count || 0);
   const [deliveryPhotos, setDeliveryPhotos] = useState(shipment.pod?.photos || []);
-  const index = STEPS.findIndex((step) => step[0] === shipment.status);
+  const pickupStatus = shipment.status === "en_route_pickup" ? "assigned" : shipment.status;
+  const index = STEPS.findIndex((step) => step[0] === pickupStatus);
   const inspection = shipment.inspections?.find((item) => item.stage === "loading");
   const next: Record<string, [string, string]> = {
-    assigned: ["en_route_pickup", "شروع حرکت به بارگیری"],
+    assigned: ["arrived_pickup", "رسیدم به محل بارگیری"],
     en_route_pickup: ["arrived_pickup", "رسیدم به محل بارگیری"],
     in_transit: ["near_destination", "به مقصد رسیدم"],
   };
@@ -126,7 +126,7 @@ export default function DriverTrip({
       {move && (
         <button
           className="btn"
-          disabled={busy || (move[0] === "in_transit" && (!waybill?.photo_url || !waybill.code_verified))}
+          disabled={busy}
           onClick={() =>
             void mutate("shipments/" + shipment.id + "/transition/", { status: move[0] })
           }
