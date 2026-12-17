@@ -65,6 +65,8 @@ export function OwnerKycReview() {
         },
       );
       setRows((current) => current.map((row) => (row.id === id ? saved : row)));
+      const page = await api<Page<Identity>>("owner-identity/");
+      setRows(page.results);
     } catch (reason) {
       setError((reason as Error).message);
     }
