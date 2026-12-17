@@ -923,25 +923,18 @@ export default function Workspace({
   if (section === "operations" && ops) content = <Operations ops={ops} />;
 
   if (accountSection && user) {
-    const account = (
-      <Account
-        user={user}
-        role={role}
-        setUser={setUser}
-        setToast={setToast}
-        onLogout={() => setConfirmingLogout(true)}
-      />
-    );
-    content = role === "owner" ? (
-      <div className="owner-profile-layout">
-        {account}
-        <OwnerDocuments user={user} onChange={setUser} />
-      </div>
-    ) : (
-      <>
-        {account}
+    content = (
+      <div className="workspace-profile">
+        <Account
+          user={user}
+          role={role}
+          setUser={setUser}
+          setToast={setToast}
+          onLogout={() => setConfirmingLogout(true)}
+        />
+        {role === "owner" && <OwnerDocuments user={user} onChange={setUser} />}
         {role === "driver" && <Onboarding onUserChange={refreshDriverAccess} />}
-      </>
+      </div>
     );
   }
 
