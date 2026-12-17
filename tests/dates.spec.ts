@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { persianParts, persianToISO } from "../shared/components/persian-date";
+import { formatJalali, jalaliDateTime } from "../shared/lib/jalali-date";
 test("Persian calendar converts known dates and rejects impossible days", () => {
   expect(persianParts(new Date("2024-03-20T12:00:00Z"))).toEqual({
     year: 1403,
@@ -14,6 +15,11 @@ test("Persian calendar converts known dates and rejects impossible days", () => 
   expect(persianToISO(1405, 8, 18)).toBe("2026-11-09");
   expect(persianToISO(1405, 7, 31)).toBe("");
   expect(persianToISO(1403, 12, 30)).toBe("2025-03-20");
+});
+
+test("Jalali timestamps use Tehran time and keep date-only values stable", () => {
+  expect(jalaliDateTime("2024-03-19T21:00:00Z")).toBe("۱۴۰۳/۰۱/۰۱، ۰۰:۳۰");
+  expect(formatJalali("2024-03-19")).toBe("۱۴۰۲/۱۲/۲۹");
 });
 test("Persian calendar preserves date across leap-year and year boundaries", () => {
   for (const iso of [

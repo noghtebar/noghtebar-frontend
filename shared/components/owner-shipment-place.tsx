@@ -134,6 +134,7 @@ export default function OwnerShipmentPlace({
           />
         )}
       </div>
+      <p className="muted">نقطهٔ دقیق را روی نقشه مشخص کنید تا محل حمل با شهر انتخابی هماهنگ باشد.</p>
       <LocationPicker
         showCenterButton={false}
         lat={lat}
