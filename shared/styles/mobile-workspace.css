@@ -227,13 +227,10 @@
     overflow: auto;
   }
   .workspace .workspace-main {
-    padding: 16px var(--app-start)
-      calc(var(--app-tab-height) + 24px + env(safe-area-inset-bottom))
-      var(--app-end);
+    padding-block: 16px
+      calc(var(--app-tab-height) + 24px + env(safe-area-inset-bottom));
+    padding-inline: var(--app-start) var(--app-end);
     font-size: 14px;
-  }
-  .workspace .workspace-main > * {
-    min-width: 0;
   }
   .workspace .toast {
     inset: auto var(--app-start)

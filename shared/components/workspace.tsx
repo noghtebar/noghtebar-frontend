@@ -924,9 +924,9 @@ export default function Workspace({
 
   if (section === "operations" && ops) content = <Operations ops={ops} />;
 
-  if (accountSection && user)
+  if (accountSection && user) {
     content = (
-      <>
+      <div className="workspace-profile">
         <Account
           user={user}
           role={role}
@@ -936,8 +936,9 @@ export default function Workspace({
         />
         {role === "owner" && <OwnerDocuments user={user} onChange={setUser} />}
         {role === "driver" && <Onboarding onUserChange={refreshDriverAccess} />}
-      </>
+      </div>
     );
+  }
 
   if (section === "driver-review" && role === "operator" && detailId)
     content = <Onboarding driverId={detailId} />;

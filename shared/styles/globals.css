@@ -1404,6 +1404,8 @@ label .required {
   margin-top: 14px;
 }
 .workspace-body {
+  --workspace-width: 1640px;
+  --workspace-gutter: clamp(24px, 2.85vw, 55px);
   margin-right: 242px;
   min-width: 0;
   flex: 1;
@@ -1414,7 +1416,10 @@ label .required {
   height: 80px;
   background: #fffefa;
   border-bottom: 1px solid var(--line);
-  padding: 0 40px;
+  padding-inline: max(
+    var(--workspace-gutter),
+    calc((100% - var(--workspace-width)) / 2 + var(--workspace-gutter))
+  );
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1484,11 +1489,16 @@ label .required {
   color: #71816d;
 }
 .workspace-main {
-  width: 100%;
-  max-width: 1520px;
-  margin: 0 auto;
-  padding: 33px 40px 45px;
+  inline-size: 100%;
+  max-inline-size: var(--workspace-width);
+  min-inline-size: 0;
+  margin-inline: auto;
+  padding-block: 33px max(32px, env(safe-area-inset-bottom));
+  padding-inline: var(--workspace-gutter);
   flex: 1;
+}
+.workspace-main > * {
+  min-inline-size: 0;
 }
 .welcome {
   display: flex;
@@ -2503,10 +2513,7 @@ dd {
 }
 @media (min-width: 1600px) {
   .workspace-main {
-    padding: 43px 55px;
-  }
-  .workspace-header {
-    padding: 0 55px;
+    padding-block-start: 43px;
   }
   .welcome h1 {
     font-size: 32px;
@@ -2576,10 +2583,7 @@ dd {
     margin-right: 215px;
   }
   .workspace-main {
-    padding: 26px 24px;
-  }
-  .workspace-header {
-    padding: 0 24px;
+    padding-block-start: 26px;
   }
   .stat-card {
     padding: 18px 17px;
@@ -2961,9 +2965,6 @@ dd {
   .header-user > .avatar {
     width: 31px;
     height: 31px;
-  }
-  .workspace-main {
-    padding: 25px 17px 35px;
   }
   .welcome {
     align-items: start;
@@ -3486,9 +3487,6 @@ input[type="radio"] {
 label,
 .form-grid > label {
   font-size: 14px;
-}
-.workspace-main {
-  max-width: 1640px;
 }
 .workspace-main p {
   font-size: 13px;
@@ -4249,9 +4247,6 @@ textarea[name="body"] {
 .public-site select,
 .public-site textarea {
   font-size: 16px;
-}
-.workspace-main {
-  padding-bottom: max(32px, env(safe-area-inset-bottom));
 }
 .site-header {
   padding-top: max(20px, env(safe-area-inset-top));
@@ -5059,10 +5054,6 @@ img.avatar {
   }
 }
 
-.owner-documents {
-  max-inline-size: 720px;
-  margin-inline: auto;
-}
 .owner-documents .page-heading {
   margin-block-end: 20px;
 }
@@ -5527,10 +5518,6 @@ html[data-theme="dark"]:has(.workspace, .auth-layout) .suggestion-menu {
   white-space: nowrap;
 }
 
-.personal-account {
-  max-inline-size: 720px;
-  margin-inline: auto;
-}
 .personal-account-card {
   display: grid;
   gap: 22px;
@@ -5624,4 +5611,69 @@ html[data-theme="dark"]:has(.workspace, .auth-layout) .suggestion-menu {
 .personal-account-actions .account-photo-picker:focus-within {
   outline: 2px solid var(--teal);
   outline-offset: 2px;
+}
+
+.workspace-profile {
+  container: workspace-profile / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 24px);
+}
+
+.workspace-profile .personal-account-card,
+.workspace-profile .owner-documents-sections > .form-card {
+  padding: clamp(16px, 3vw, 28px);
+}
+
+.workspace-profile .personal-account-avatar {
+  inline-size: clamp(52px, 16cqi, 80px);
+  block-size: clamp(52px, 16cqi, 80px);
+  object-fit: cover;
+}
+
+.workspace-profile .personal-account-actions {
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--line);
+}
+
+@container workspace-profile (max-width: 24rem) {
+  .workspace-profile .personal-account-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-profile .account-photo-picker {
+    inline-size: 100%;
+    justify-content: center;
+  }
+
+  .workspace-profile .owner-documents-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .workspace-profile .owner-documents-heading .badge {
+    grid-column: 2;
+    justify-self: start;
+    white-space: normal;
+  }
+}
+
+@container workspace-profile (min-width: 48rem) {
+  .workspace-profile .personal-account-card {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: center;
+  }
+
+  .workspace-profile .personal-account-actions {
+    grid-column: 1 / -1;
+  }
+
+  .workspace-profile .personal-account-actions > .danger-btn {
+    margin-inline-start: auto;
+  }
+
+  .workspace-profile .owner-documents-sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
 }
