@@ -121,7 +121,6 @@ export default function Account({
           </dl>
           <div className="personal-account-actions">
             {avatarPicker}
-            {user.avatar_url && <a className="text-link" href={user.avatar_url} download>دانلود عکس پروفایل</a>}
             {role === "driver" && user.avatar_url && (
               <button
                 type="button"
@@ -167,7 +166,6 @@ export default function Account({
                 {user.verified ? "احراز شده" : "در انتظار احراز"}
               </p>
               {avatarPicker}
-              {user.avatar_url && <a className="text-link" href={user.avatar_url} download>دانلود عکس پروفایل</a>}
             </div>
           </div>
           <ActionForm

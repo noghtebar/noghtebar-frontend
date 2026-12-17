@@ -1,4 +1,6 @@
 "use client";
+
+import { TrailerOptions } from "../trailer-options";
 import { toPersianDigits } from "@/lib/digits";
 import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { inputRules, matchVehiclePlate } from "@/lib/input-validation";
@@ -7,7 +9,6 @@ import ReviewField from "../review-field";
 import { useEffect, useRef, useState } from "react";
 import IranPlate, { PlatePreview } from "./iran-plate";
 import {
-  TRAILER_TYPES,
   TRACTOR_TYPES,
   describeVehicle,
   getVehicleFields,
@@ -84,10 +85,6 @@ export default function VehicleWizard({
   const [busy, setBusy] = useState(false);
   const fields = getVehicleFields(tractor, trailer);
   const standard = standards[tractor as keyof typeof standards];
-  const trailers =
-    (TRAILER_TYPES as Record<string, { value: string; label: string }[]>)[
-      tractor
-    ] || [];
 
   useEffect(() => {
     const container = wizard.current;
@@ -246,20 +243,7 @@ export default function VehicleWizard({
       )}
       {step === 1 && (
         <div className="vehicle-options">
-          {trailers.map((item) => (
-            <button
-              type="button"
-              key={item.value}
-              className={trailer === item.value ? "btn" : "secondary-btn"}
-              aria-pressed={trailer === item.value}
-              data-vehicle-field={
-                trailer === item.value ? "trailer" : undefined
-              }
-              onClick={() => chooseTrailer(item.value)}
-            >
-              {item.label}
-            </button>
-          ))}
+          <TrailerOptions tractor={tractor} selected={[trailer]} onSelect={chooseTrailer} single />
         </div>
       )}
       {step === 2 && (
@@ -273,13 +257,21 @@ export default function VehicleWizard({
               <IranPlate value={plate} onChange={setPlate} />
             </fieldset>
             <label className="vehicle-smart-field">
-              شماره هوشمند
+              شمارهٔ هوشمند (۷ رقم)
               <LocalizedInput
                 value={smart}
-                rule="smartCard"
+                inputMode="numeric"
+                dir="ltr"
+                aria-describedby="vehicle-smart-help"
+                aria-invalid={Boolean(smart && !inputRules.smartCard.accepts(smart))}
                 data-vehicle-field="smart"
                 onValueChange={setSmart}
               />
+              <small id="vehicle-smart-help" className={smart && !inputRules.smartCard.accepts(smart) ? "error" : "muted"}>
+                {smart && !inputRules.smartCard.accepts(smart)
+                  ? inputRules.smartCard.message
+                  : "شمارهٔ هفت‌رقمی کارت هوشمند خودرو را وارد کنید."}
+              </small>
             </label>
           </div>
           {fields.length > 0 && (

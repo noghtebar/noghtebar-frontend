@@ -1,4 +1,5 @@
 "use client";
+import { jalaliDateTime } from "@/lib/jalali-date";
 import { LocalizedTextarea, LocalizedInput } from "@/components/input-normalizer";
 import { toPersianDigits } from "@/lib/digits";
 import {
@@ -34,9 +35,11 @@ import { Badge, Empty } from "../ui";
 import LiveLocation from "../live-location";
 import DriverTrip from "./driver-trip";
 import { OfferExpiry } from "./driver-desk";
-import InspectorVisit from "./inspector-visit";
+import InspectorVisit, { inspectionStage } from "./inspector-visit";
+import { inspectionStatus } from "@/lib/inspection-status";
 import ShipmentChat from "./shipment-chat";
-import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
+import { isImageName, PhotoActions, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
+import { routeDuration } from "@/lib/route-duration";
 import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { formatPickupWindows } from "@/lib/pickup-window";
 export default function ShipmentDetail({
@@ -68,7 +71,24 @@ export default function ShipmentDetail({
     return mutate("shipments/" + shipment.id + "/" + endpoint + "/", data);
   }
 
+  async function managePhoto(id: number, file?: File) {
+    if (!file && !window.confirm("این تصویر از محموله حذف شود؟")) return;
+    setBusy(true);
+    try {
+      const body = file ? new FormData() : undefined;
+      if (file) body?.set("file", file);
+      await api("documents/" + id + "/photo/", file ? "PATCH" : "DELETE", body);
+      await reload?.();
+      setToast(file ? "تصویر جایگزین شد." : "تصویر حذف شد.");
+    } catch (reason) {
+      setToast((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const driverView = role === "driver";
+  const stage = inspectionStage(shipment);
   const driverPreview = driverView && (!user || shipment.driver !== user.id);
   const driverHistory = driverView && ["delivered", "completed", "cancelled"].includes(shipment.status);
   const lastTripEvent = driverHistory
@@ -108,8 +128,10 @@ export default function ShipmentDetail({
     ],
     ["ابعاد بار", shipmentDimensionsLabel(shipment)],
     ["تاریخ بارگیری", date(shipment.pickup_date)],
-    ["فاصله تقریبی مبدأ تا مقصد", shipment.route_km != null ? number(shipment.route_km) + " کیلومتر" : ""],
-    ["زمان تقریبی مسیر", shipment.eta_hours != null ? number(shipment.eta_hours) + " ساعت" : ""],
+    [shipment.destination_locked ? "فاصلهٔ جاده‌ای بین شهرها" : "فاصلهٔ جاده‌ای مبدأ تا مقصد", driverView && shipment.route_km !== undefined
+      ? shipment.route_km != null ? number(shipment.route_km) + " کیلومتر" : "در دسترس نیست"
+      : ""],
+    ["زمان تقریبی رانندگی", driverView && shipment.eta_minutes != null ? routeDuration(shipment.eta_minutes) : ""],
     ["تاریخ " + (shipment.status === "cancelled" ? "لغو" : shipment.status === "delivered" ? "تحویل" : "تکمیل"),
       lastTripEvent ? date(lastTripEvent.created_at) : ""],
     ["آخرین به‌روزرسانی", driverHistory && !lastTripEvent && shipment.updated_at ? date(shipment.updated_at) : ""],
@@ -187,12 +209,15 @@ export default function ShipmentDetail({
             {date(shipment.created_at)}
           </p>
           {role === "owner" && (
+            <>
+            {shipment.updated_at && <p>آخرین به‌روزرسانی محموله · {jalaliDateTime(shipment.updated_at)}</p>}
             <Link
               className="text-link small"
               href={backHref + "/new?repeat=" + shipment.id}
             >
-              تکرار این بار
+              ثبت مجدد بار
             </Link>
+            </>
           )}
         </div>
         <div className="driver-mission-badges">
@@ -336,13 +361,18 @@ export default function ShipmentDetail({
                   تخصیص راننده و متصدی
                 </button>
               )}
-              {["owner", "operator"].includes(role) &&
+              {role === "owner" && shipment.status === "pending" && (
+                <Link className="secondary-btn" href={backHref + "/new?edit=" + shipment.id}>
+                  {ownerShipmentActions.edit}
+                </Link>
+              )}
+              {role === "operator" &&
                 shipment.status === "pending" && (
                   <button
                     className="secondary-btn"
                     onClick={() => setModal({ kind: "edit", data: shipment })}
                   >
-                    {role === "owner" ? ownerShipmentActions.edit : "ویرایش درخواست"}
+                    ویرایش درخواست
                   </button>
                 )}
               {driverView && shipment.status === "approved" && (
@@ -390,9 +420,9 @@ export default function ShipmentDetail({
               {role === "operator" &&
                 ["arrived_pickup", "loading", "waybill"].includes(shipment.status) && (
                   <>
-                    <button
+                    {!shipment.waybill?.code_verified && <button
                       className="secondary-btn"
-                      disabled={busy}
+                      disabled={busy || !loadingReady}
                       onClick={async () => {
                         const saved = (await mutate(
                           "shipments/" + shipment.id + "/waybill-issue/",
@@ -403,13 +433,18 @@ export default function ShipmentDetail({
                           setToast("کد بارنامه: " + saved.code);
                       }}
                     >
-                      صدور کد بارنامه
-                    </button>
-                    <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
+                      {shipment.waybill?.sms_sent ? "صدور دوبارهٔ کد بارنامه" : "صدور کد بارنامه"}
+                    </button>}
+                    {!loadingReady && <p className="info-note">ابتدا گزارش بازرسی بارگیری را تأیید کنید.</p>}
+                    {shipment.waybill?.sms_sent && !shipment.waybill.code_verified && <p className="info-note">در انتظار تأیید کد توسط راننده.</p>}
+                    {shipment.waybill?.code_verified && <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
                       onUpload={(file) => uploadDocument(file, "waybill-photo")}>
                       عکس بارنامه
-                    </PhotoUploadPicker>
-                    {shipment.waybill?.code && (
+                    </PhotoUploadPicker>}
+                    {shipment.waybill?.photo_url && (
+                      <SavedAttachment url={shipment.waybill.photo_url} name="بارنامه" />
+                    )}
+                    {shipment.waybill?.code && !shipment.waybill.code_verified && (
                       <p className="info-note">
                         کد بارنامه: <b dir="ltr">{toPersianDigits(shipment.waybill.code ?? "")}</b>
                       </p>
@@ -428,7 +463,7 @@ export default function ShipmentDetail({
                   >
                     <ShieldCheck size={17} />
                     ثبت بازرسی{" "}
-                    {shipment.status === "loading" ? "بارگیری" : "تحویل"}
+                    {stage === "loading" ? "بارگیری" : "تحویل"}
                   </button>
                 )}
               {["owner", "operator"].includes(role) &&
@@ -557,31 +592,6 @@ export default function ShipmentDetail({
               )}
               {role === "operator" && ["assigned", "loading"].includes(shipment.status) && (
                 <div className="shipment-actions">
-                  <button
-                    className="btn"
-                    disabled={busy}
-                    onClick={() =>
-                      void mutate(
-                        "shipments/" + shipment.id + "/waybill/",
-                        { action: "send" },
-                        "کد بارنامه برای راننده ارسال شد.",
-                      )
-                    }
-                  >
-                    ارسال کد بارنامه
-                  </button>
-                  {shipment.waybill_code && <p>کد پیامک‌شده: <b>{toPersianDigits(shipment.waybill_code ?? "")}</b></p>}
-                  {shipment.waybill_verified && (
-                    <PhotoUploadPicker accept="image/jpeg,image/png,image/webp" disabled={busy}
-                      onUpload={(file) => {
-                        const body = new FormData();
-                        body.set("action", "photo");
-                        body.set("photo", file);
-                        return mutate("shipments/" + shipment.id + "/waybill/", body, "عکس بارنامه ذخیره شد.");
-                      }}>
-                      بارگذاری عکس بارنامه
-                    </PhotoUploadPicker>
-                  )}
                   <form
                     className="rating-form"
                     onSubmit={(event) => {
@@ -706,24 +716,31 @@ export default function ShipmentDetail({
               {(role !== "driver" || shipment.driver === user?.id) && (
                 <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
                   onUpload={(file) => uploadDocument(file, "documents")}>
-                  <Paperclip size={16} /> افزودن سند
+                  <Paperclip size={16} /> {role === "owner" ? "افزودن سند یا تصویر" : "افزودن سند"}
                 </PhotoUploadPicker>
               )}
             </div>
-            <p className="muted small">
-              PDF، PNG یا JPG · حداکثر ۱۰ مگابایت · دریافت فقط برای افراد مرتبط
-              با محموله
-            </p>
             {shipment.documents?.length ? (
-              <div className="attachment-grid">
-                {shipment.documents.map((doc) => (
-                  <SavedAttachment key={doc.id} name={doc.name} url={doc.url} />
-                ))}
+              <div className="photo-gallery">
+                {shipment.documents.map((doc) => {
+                  const image = doc.is_image ?? isImageName(doc.name);
+                  const canManage = image && role === "owner" && user?.id === shipment.owner &&
+                    doc.uploaded_by === user.id;
+                  return (
+                    <div className="photo-gallery-item" key={doc.id}>
+                      <SavedAttachment name={doc.name} url={doc.url} image={image} />
+                      {canManage && (
+                        <PhotoActions name={doc.name} disabled={busy}
+                          onReplace={(file) => managePhoto(doc.id, file)}
+                          onRemove={() => void managePhoto(doc.id)} />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <Empty
                 title="هنوز سندی بارگذاری نشده"
-                text="رسید، بارنامه یا تصویر محموله را اینجا نگه دارید."
               />
             )}
           </section>}
@@ -739,18 +756,23 @@ export default function ShipmentDetail({
           {role !== "inspector" && !driverPreview && (
             <ShipmentChat shipmentId={shipment.id} role={role} />
           )}
-          {role === "inspector" && shipment.inspector === user?.id && (
-            <InspectorVisit
-              shipment={shipment}
-              onSaved={() => reload?.()}
-            />
-          )}
+          {role === "inspector" && shipment.inspector === user?.id &&
+            (stage ? (
+              <InspectorVisit
+                key={shipment.id + ":" + stage}
+                shipment={shipment}
+                stage={stage}
+                onSaved={() => reload?.()}
+              />
+            ) : ["assigned", "en_route_pickup"].includes(shipment.status) ? (
+              <p className="info-note">بازرسی بارگیری بعد از ثبت رسیدن راننده به محل بارگیری در دسترس است.</p>
+            ) : null)}
           {role === "operator" &&
-            shipment.inspections?.some((item) => item.decision === "pending") && (
+            shipment.inspections?.some((item) => item.review_status === "submitted") && (
               <section className="card detail-section">
                 <h2>تصمیم بازرسی</h2>
                 {shipment.inspections
-                  .filter((item) => item.decision === "pending")
+                  .filter((item) => item.review_status === "submitted")
                   .map((item) => (
                     <form
                       key={item.id}
@@ -780,7 +802,7 @@ export default function ShipmentDetail({
                         </select>
                       </label>
                       <label>
-                        یادداشت
+                        یادداشت الزامی (حداقل ۳ نویسه)
                         <LocalizedInput name="note" required minLength={3} placeholder="دلیل تصمیم" />
                       </label>
                       <button className="btn" disabled={busy}>
@@ -798,17 +820,19 @@ export default function ShipmentDetail({
                   <ShieldCheck size={24} />
                   <div>
                     <b>
-                      {i.stage === "loading" ? "بارگیری" : "تحویل"} ·{" "}
-                      {i.passed ? "تأیید سلامت" : "نیازمند اصلاح"}
+                      بازرسی {i.stage === "loading" ? "بارگیری" : "تحویل"} محمولهٔ {shipment.title} ·{" "}
+                      <bdi>{shipment.code}</bdi> ·{" "}
+                      {inspectionStatus(i).label}
                     </b>
                     <p>
                       پلمب: {i.seal_number} · {date(i.created_at)}
                     </p>
                     <p>{i.notes}</p>
+                    {inspectionStatus(i).next && <p>{inspectionStatus(i).next}</p>}
                     {Boolean(i.photos?.length) && (
                       <div className="attachment-grid">
                         {i.photos?.map((photo) => (
-                          <SavedAttachment key={photo.id} url={photo.url} name={photo.name || "عکس بازرسی"} image />
+                          <SavedAttachment key={photo.id} url={photo.preview_url || photo.url} name={photo.name || "عکس بازرسی"} image />
                         ))}
                       </div>
                     )}
@@ -831,6 +855,7 @@ export default function ShipmentDetail({
         </div>
         {!driverPreview && <aside className="card timeline-card">
           <h2>سابقهٔ محموله</h2>
+          {shipment.recipient_name && <p>گیرندهٔ بار {shipment.recipient_name}</p>}
           <ol className="timeline">
             {shipment.events?.map((e, i) => (
               <li

@@ -1,6 +1,6 @@
 "use client";
 import { LocalizedInput } from "./input-normalizer";
-import { tehranDate } from "@/lib/jalali-date";
+import { tehranDate } from "../lib/jalali-date";
 import moment from "moment-jalaali";
 import { useEffect, useId, useState } from "react";
 export function persianParts(date: Date) {
@@ -10,8 +10,11 @@ export function persianParts(date: Date) {
 }
 export function persianToISO(year: number, month: number, day: number) {
   if (!year || !month || !day) return "";
-  const value = moment.utc(year + "/" + month + "/" + day, "jYYYY/jM/jD", true);
-  return value.isValid() ? value.format("YYYY-MM-DD") : "";
+  const input = year + "/" + month + "/" + day;
+  const value = moment.utc(input, "jYYYY/jM/jD", true);
+  return value.isValid() && value.format("jYYYY/jM/jD") === input
+    ? value.format("YYYY-MM-DD")
+    : "";
 }
 const months = [
   "فروردین",

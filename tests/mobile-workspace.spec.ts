@@ -5,7 +5,7 @@ import { persianParts } from "../shared/components/persian-date";
 
 const roles = {
   owner: { role: "owner", main: "ثبت بار", count: 9, phone: "09120000001" },
-  driver: { role: "driver", main: "محموله‌ها", count: 7, phone: "09120000002" },
+  driver: { role: "driver", main: "پیشنهادها", count: 7, phone: "09120000002" },
   admin: { role: "operator", main: "اتاق کنترل", count: 12, phone: "" },
   inspector: {
     role: "inspector",
@@ -181,11 +181,11 @@ async function checkOwnerFlow(page: Page, project: string) {
 }
 
 async function checkDriverFlow(page: Page) {
-  await tabs(page).getByRole("link", { name: "محموله‌ها" }).tap();
+  await tabs(page).getByRole("link", { name: "پیشنهادها" }).tap();
   await page.locator(".driver-mission-card").first().tap();
   await expect(page).toHaveURL(/\/driver\/shipments\/\d+$/);
   await expect(
-    tabs(page).getByRole("link", { name: "محموله‌ها" }),
+    tabs(page).getByRole("link", { name: "پیشنهادها" }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("button", { name: "قبول مأموریت" })).toBeVisible();
   await fits(page);
@@ -200,7 +200,7 @@ async function checkDriverFlow(page: Page) {
 }
 
 async function checkLocationConsent(page: Page) {
-  await tabs(page).getByRole("link", { name: "محموله‌ها" }).tap();
+  await tabs(page).getByRole("link", { name: "پیشنهادها" }).tap();
   await page.getByRole("navigation", { name: "دسته‌های محموله" }).getByRole("link", { name: /^فعال/ }).tap();
   const detail = page.locator(".driver-mission-card").filter({ hasText: "AL-DEMO۰۰۰۰۱" });
   const path = (await detail.getAttribute("href"))!;
@@ -440,7 +440,7 @@ test("new driver can browse shipments and resume the dossier", async ({ page }, 
   const code = await page.locator(".demo-note code").textContent();
   await page.locator('input[name="code"]').fill(code || "");
 
-  const shipments = tabs(page).getByRole("link", { name: "محموله‌ها" });
+  const shipments = tabs(page).getByRole("link", { name: "پیشنهادها" });
   await expect(shipments).toBeVisible();
   await expect(page).toHaveURL(/\/driver\/app$/);
   await shipments.tap();

@@ -5,7 +5,7 @@ import { PanelError, usePanelRefresh } from "../panel-feedback";
 import { fullName } from "@/lib/personal-name";
 import { profileEvent, usePortalRefresh } from "@/lib/realtime";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, number, type User } from "@/lib/api";
+import { api, number, vehicles, type User } from "@/lib/api";
 import Link from "@/lib/navigation";
 import { formatJalali } from "@/lib/jalali-date";
 import { ActionForm, type Field } from "../forms";
@@ -14,7 +14,8 @@ import ReviewField from "../review-field";
 import { describeVehicle, tractorLabel, trailerLabel } from "@/lib/vehicle-config";
 import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { Loading } from "../ui";
-import { PhotoUploadPicker, SavedAttachment, UploadPreview, previewSource } from "../upload-preview";
+import { PhotoUploadPicker, SavedAttachment } from "../upload-preview";
+import { IdentityDetails } from "../identity-photo";
 type Credential = {
   id: number;
   kind: string;
@@ -53,6 +54,7 @@ type RecordData = {
   documents: Credential[];
   vehicle: Vehicle | null;
   required_documents: string[];
+  identity_options?: string[][];
   editable?: boolean;
   documents_expired?: boolean;
 };
@@ -96,11 +98,6 @@ export default function Onboarding({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
-    [pending, setPending] = useState<{
-      kind: string;
-      file: File;
-      url: string;
-    } | null>(null),
     [decisions, setDecisions] = useState<
       Record<number, { status: string; note: string }>
     >({});
@@ -143,28 +140,20 @@ export default function Onboarding({
     };
   }, [load]);
   usePortalRefresh(true, profileEvent, () => load(true), path);
-  function stage(kind: string, file: File) {
-    if (pending?.url) URL.revokeObjectURL(pending.url);
-    setPending({ kind, file, url: previewSource(file) });
-  }
-  function clearPending() {
-    if (pending?.url) URL.revokeObjectURL(pending.url);
-    setPending(null);
-  }
-  async function upload() {
-    if (!pending) return;
+  async function upload(kind: string, file: File) {
     setBusy(true);
     setMessage("");
     try {
       const body = new FormData();
-      body.set("kind", pending.kind);
-      body.set("file", pending.file);
-      await api("onboarding/documents/", "POST", body);
-      clearPending();
-      await load();
-      setMessage("مدرک ذخیره شد. پس از تکمیل، پرونده را ارسال کنید.");
-    } catch (e) {
-      setMessage((e as Error).message);
+      body.set("kind", kind);
+      body.set("file", file);
+      const saved = await api<Credential>("onboarding/documents/", "POST", body);
+      setStep(2);
+      setData((current) => current && ({
+        ...current,
+        documents: [...current.documents.filter((doc) => doc.kind !== kind), saved],
+      }));
+      await load(true);
     } finally {
       setBusy(false);
     }
@@ -249,9 +238,17 @@ export default function Onboarding({
     !licenseFlow || (data.vehicle.smart_card_number &&
       data.vehicle.license_number === p.license_number)
   ));
-  const visibleKinds = Object.entries(kinds).filter(([kind]) =>
-    licenseFlow ? data.required_documents.includes(kind) : kind !== "identity" && kind !== "license_selfie",
+  const uploadedKinds = new Set(data.documents.map((doc) => doc.kind));
+  const identityOptions = data.identity_options ?? [];
+  const completePairs = identityOptions.filter((pair) => pair.every((kind) => uploadedKinds.has(kind)));
+  const unavailableKinds = new Set(
+    completePairs.length ? identityOptions.filter((pair) => !completePairs.includes(pair)).flat() : [],
   );
+  const visibleKinds = Object.entries(kinds).filter(([kind]) => {
+    if (licenseFlow) return data.required_documents.includes(kind);
+    if (kind === "identity" || kind === "license_selfie") return false;
+    return review || !unavailableKinds.has(kind) || uploadedKinds.has(kind);
+  });
   const hasDoc = (kind: string) =>
     data.documents.some((doc) => doc.kind === kind && doc.status !== "rejected");
   const identityReady =
@@ -261,21 +258,37 @@ export default function Onboarding({
     ...data.required_documents.filter((kind) => !hasDoc(kind)),
     ...(licenseFlow || identityReady ? [] : ["identity"]),
   ];
-  const savedStep = !identityDone
-    ? 0
-    : !vehicleDone
-      ? 1
-      : missing.length
-        ? 2
-        : 3;
+  const savedStep = !identityDone ? 0 : !vehicleDone ? 1 : 2;
   const reviewState = p.status !== "draft";
   const editable = !review && (data.editable ?? !reviewState);
+  const resubmitting = !review && p.status === "rejected";
+  const hasRejectedDocument = !review && data.documents.some((doc) => doc.status === "rejected");
+  const canSubmit = editable || resubmitting;
   const defaultStep = reviewState && (!editable || !missingVehicleTypes) ? 3 : savedStep;
   const step = editable && needsLicense
     ? 0
     : !editable && selectedStep !== null && selectedStep < 2
       ? 3
       : selectedStep ?? defaultStep;
+  const vehicle = data.vehicle;
+  const vehicleDetails = vehicle?.tractor_type
+    ? describeVehicle(vehicle.tractor_type, vehicle.trailer_type || "", vehicle.specs || {})
+    : null;
+  const summaryFields = [
+    ...fields.map((field) => ({
+      label: field.label,
+      value: field.type === "date" && field.value ? formatJalali(String(field.value)) : String(field.value || "تکمیل نشده"),
+    })),
+    ...(vehicle ? [
+      { label: "نوع خودرو", value: vehicles[vehicle.kind] },
+      { label: "نوع کشنده", value: vehicleDetails?.tractor },
+      { label: "نوع گاری", value: vehicleDetails?.trailer },
+      { label: "پلاک", value: vehicle.plate },
+      { label: "ظرفیت", value: number(vehicle.capacity) + " تن" },
+      { label: "شماره هوشمند", value: vehicle.smart_card_number },
+      ...(vehicleDetails?.fields.map(({ title, value }) => ({ label: title, value })) ?? []),
+    ] : [{ label: "خودرو", value: "ثبت نشده" }]),
+  ];
   return (
     <>
       {review && (
@@ -299,8 +312,8 @@ export default function Onboarding({
               {!data.user.driver_market_enabled && !data.documents_expired && (
                 <span role="status">
                   {p.status === "approved"
-                    ? "برای فعال شدن بازار، وضعیت احراز و اعتبار مدارک را بررسی کنید."
-                    : "بازار بار پس از تأیید پرونده و اعتبار مدارک باز می‌شود."}
+                    ? "برای دسترسی به بخش پیشنهادها، وضعیت احراز و اعتبار مدارک را بررسی کنید."
+                    : "بخش پیشنهادها پس از تأیید پرونده و در صورت معتبر بودن مدارک در دسترس قرار می‌گیرد."}
                 </span>
               )}
             </div>
@@ -312,7 +325,11 @@ export default function Onboarding({
             {missingVehicleTypes && (
               <p className="info-note">نوع کشنده یا گاری در پرونده ثبت نشده است.</p>
             )}
-            {!editable && (
+            {resubmitting ? (
+              <p className="info-note">مدارک ردشده را در مرحلهٔ «مدارک» جایگزین و پرونده را دوباره ارسال کنید.</p>
+            ) : hasRejectedDocument ? (
+              <p className="info-note">مدرک ردشده را در مرحلهٔ «مدارک» جایگزین کنید.</p>
+            ) : !editable && (
               <p className="info-note">
                 {data.documents_expired ? "اعتبار مدارک تمام شده است. برای تمدید از " : "برای اصلاح پرونده از "}
                 <Link href="/driver/tickets">مرکز پشتیبانی</Link> پیام بفرستید.
@@ -374,7 +391,6 @@ export default function Onboarding({
                 }}>
                   انتخاب عکس پروفایل
                 </PhotoUploadPicker>
-                {data.user.avatar_url && <a className="text-link" href={data.user.avatar_url} download>دانلود عکس پروفایل</a>}
                 {data.user.avatar_url && (
                   <button
                     type="button"
@@ -426,15 +442,6 @@ export default function Onboarding({
               const doc = data.documents.find((d) => d.kind === kind);
               return (
                 <article className="credential" key={kind}>
-                  {pending?.kind === kind && (
-                    <UploadPreview
-                      file={pending.file}
-                      url={pending.url}
-                      busy={busy}
-                      onConfirm={() => void upload()}
-                      onCancel={clearPending}
-                    />
-                  )}
                   <div>
                     <h3>{label}</h3>
                     <small>
@@ -511,28 +518,23 @@ export default function Onboarding({
                       </label>
                     </>
                   ) : (
-                    editable && (
-                      <label className="secondary-btn upload-btn">
+                    !review && (doc?.status === "rejected" ||
+                      (editable && doc?.status !== "approved" && !unavailableKinds.has(kind))) && (
+                      <PhotoUploadPicker
+                        inputLabel={label}
+                        accept={licenseFlow ? ".png,.jpg,.jpeg,.webp" : ".pdf,.png,.jpg,.jpeg"}
+                        disabled={busy}
+                        onUpload={(file) => upload(kind, file)}
+                      >
                         {doc ? "جایگزینی مدرک" : "انتخاب و بارگذاری"}
-                        <input
-                          className="sr-only"
-                          type="file"
-                          accept={licenseFlow ? ".png,.jpg,.jpeg,.webp" : ".pdf,.png,.jpg,.jpeg"}
-                          disabled={busy}
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) stage(kind, f);
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
+                      </PhotoUploadPicker>
                     )
                   )}
                 </article>
               );
             })}
           </div>
-          {editable && (
+          {canSubmit && (
             <>
               {missing.length > 0 && (
                 <p className="info-note">
@@ -555,7 +557,7 @@ export default function Onboarding({
       {(review || step === 3) && (
         <section className="card form-card onboarding-summary">
           <h2>بازبینی پرونده</h2>
-          <div className="detail-grid">
+          {review ? <IdentityDetails fields={summaryFields} tableLabel="اطلاعات راننده و خودرو" /> : <div className="detail-grid">
             <div>
               <ReviewField label="نام و نام خانوادگی" value={fullName(data.user) || "تکمیل نشده"}
                 onEdit={editable && licenseFlow ? () => editField(0, "first_name") : undefined}
@@ -590,7 +592,7 @@ export default function Onboarding({
               <div><ReviewField label="ظرفیت استاندارد خودرو"
                 value={vehicleLimitLabel(vehicleStandard.capacityTons, vehicleStandard.trailers[data.vehicle?.trailer_type || ""])} /></div>
             )}
-          </div>
+          </div>}
           {review ? (
             p.status === "submitted" && (
               <ActionForm
@@ -631,13 +633,13 @@ export default function Onboarding({
             )
           ) : (
             <>
-              {editable && missing.length > 0 && (
+              {canSubmit && missing.length > 0 && (
                 <p className="info-note">
                   مدارک موردنیاز برای ارسال پرونده،{" "}
                   {missing.map((kind) => kinds[kind] || kind).join("، ")}
                 </p>
               )}
-              {editable && (
+              {canSubmit && (
                 <button
                   className="btn"
                   disabled={
@@ -645,7 +647,7 @@ export default function Onboarding({
                     !identityDone ||
                     !data.vehicle ||
                     missing.length > 0 ||
-                    reviewState
+                    (reviewState && !resubmitting)
                   }
                   onClick={async () => {
                     setBusy(true);

@@ -43,7 +43,8 @@ export type ControlData = {
     id: number;
     name: string;
     status: string;
-    submitted_at: string;
+    submitted_at: string | null;
+    case_at?: string;
   }[];
 };
 export default function ControlRoom() {
@@ -215,7 +216,7 @@ export default function ControlRoom() {
                     ? "در انتظار بررسی"
                     : "نیازمند اصلاح"}
                 </span>
-                <small>{date(p.submitted_at)}</small>
+                <small>{jalaliDateTime(p.case_at ?? p.submitted_at)}</small>
               </Link>
             ))
           ) : (

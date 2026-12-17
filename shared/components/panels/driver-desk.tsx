@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Loading } from "../ui";
-
 type City = { province: string; name: string; lat: number | null; lng: number | null };
 type Places = { provinces: string[]; cities: City[] };
 type RoutePlace = ShipmentOption & { region: string };
@@ -392,7 +391,7 @@ function MissionResults({ tab, accountNeedsAttention, onCount }: {
         </div>
       ) : <Empty title={emptyTitle} />)}
       {mode === "list" && current?.data && (current.data.previous || current.data.next) && (
-        <div className="driver-mission-filters" role="group" aria-label="صفحه‌های محموله‌ها">
+        <div className="driver-mission-filters" role="group" aria-label="صفحه‌های بخش پیشنهادها">
           <button className="secondary-btn" type="button" disabled={!current.data.previous} onClick={() => setPage(page - 1)}>
             <ChevronRight size={16} /> قبلی
           </button>
