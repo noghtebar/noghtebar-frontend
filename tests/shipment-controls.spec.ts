@@ -60,7 +60,7 @@ async function mockPanel(page: Page, role: "owner" | "driver" | "inspector") {
   });
 }
 
-test("inspector submits a loading inspection after the driver arrives at pickup", async ({ page }) => {
+test("inspector uploads and submits the report for the active inspection stage", async ({ page }) => {
   await mockPanel(page, "inspector");
   let status = "en_route_pickup";
   let holdResume = "";
@@ -70,31 +70,43 @@ test("inspector submits a loading inspection after the driver arrives at pickup"
     price: 10000000, pickup_date: "2027-01-01",
     events: [], offers: [], documents: [], inspections: [],
   } }));
-  await page.route("**/api/shipments/42/inspect/", (route) =>
-    route.fulfill({ status: 201, json: { id: 1, passed: true } }),
+  await page.route("**/api/shipments/42/inspection-photos/", (route) => route.fulfill({
+    status: 201,
+    json: { photos: [{ id: 1, kind: "cargo", name: "photo.png", url: "/photo.png" }] },
+  }));
+  await page.route("**/api/shipments/42/inspection-report/", (route) =>
+    route.fulfill({ status: 201, json: { id: 1 } }),
   );
   await page.goto(roleOrigin("inspector") + "/inspector/inspections/42");
   await expect(page.getByText("بازرسی بارگیری بعد از ثبت رسیدن راننده", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "ارسال به مرکز عملیات" })).toHaveCount(0);
 
-  status = "arrived_pickup";
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی بارگیری" })).toBeVisible();
-  await page.getByRole("button", { name: "ثبت بازرسی بارگیری", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel(/شماره پلمب/).fill("QA-42");
-  for (const field of ["packaging_ok", "weight_ok", "vehicle_ok"]) {
-    await dialog.locator(`[name="${field}"]`).selectOption("true");
+  const photo = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  for (const [shipmentStatus, resume, stage, label] of [
+    ["arrived_pickup", "", "loading", "بارگیری"],
+    ["on_hold", "near_destination", "delivery", "تحویل"],
+  ]) {
+    status = shipmentStatus;
+    holdResume = resume;
+    await page.reload();
+    const heading = page.getByRole("heading", { name: new RegExp("بازرسی " + label) });
+    await expect(heading).toBeVisible();
+    if (stage === "delivery")
+      await expect(page.getByRole("heading", { name: /بازرسی بارگیری/ })).toHaveCount(0);
+    const form = page.locator("section").filter({ has: heading }).last();
+    await form.getByLabel("شماره پلمب").fill("QA-42");
+    await form.locator("label.upload-btn").filter({ hasText: "عکس کالا" })
+      .locator('input[type="file"]').setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
+    const uploaded = page.waitForResponse(response => response.url().endsWith("/inspection-photos/"));
+    await form.getByRole("button", { name: "تأیید و ارسال", exact: true }).click();
+    expect((await uploaded).status()).toBe(201);
+    const saved = page.waitForRequest("**/api/shipments/42/inspection-report/");
+    await form.getByRole("button", { name: "ارسال به مرکز عملیات", exact: true }).click();
+    expect((await saved).postDataJSON()).toMatchObject({ stage, finalize: true, seal_number: "QA-42" });
   }
-  const saved = page.waitForRequest("**/api/shipments/42/inspect/");
-  await dialog.getByRole("button", { name: "ثبت گزارش بازرسی" }).click();
-  expect((await saved).postDataJSON().stage).toBe("loading");
-
-  status = "on_hold";
-  holdResume = "near_destination";
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی تحویل" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "چک‌لیست بازرسی بارگیری" })).toHaveCount(0);
 });
 
 test("owner selects route cities with keyboard and validates the pin and origin address", async ({
