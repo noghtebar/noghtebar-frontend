@@ -1,10 +1,10 @@
 "use client";
 import { formatPickupWindows } from "@/lib/pickup-window";
-import { usePortalRefresh } from "@/lib/realtime";
+import { shipmentEvent, usePortalRefresh } from "@/lib/realtime";
 import ShipmentSearchSelect, { type ShipmentOption } from "../shipment-search-select";
 import {
   api, date, money, number, shipmentEquipmentLabel, statuses, urgencies,
-  type Page, type Shipment,
+  shipmentDimensionsLabel, shipmentWeightLabel, type Page, type Shipment,
 } from "@/lib/api";
 import { toPersianDigits } from "@/lib/digits";
 import { driverShipmentHref, type DriverShipmentTab } from "@/lib/driver-shipments";
@@ -100,8 +100,7 @@ export function OfferExpiry({ expiresAt }: { expiresAt: string }) {
 
 function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
   const pickupWindow = formatPickupWindows(row.pickup_window);
-  const dimensions = [row.length_m, row.width_m, row.height_m]
-    .filter(Boolean).map(part => number(part || 0)).join(" × ");
+  const dimensions = shipmentDimensionsLabel(row);
   const equipment = shipmentEquipmentLabel(row);
   return (
     <Link href={driverShipmentHref(tab, row.id)} className="card driver-mission-card">
@@ -131,9 +130,9 @@ function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
         </div>
       </div>
       <div className="driver-mission-meta">
-        {(row.cargo_type || row.weight) && <span><Package size={16} />{[row.cargo_type, row.weight && number(row.weight) + " تن"].filter(Boolean).join(" · ")}</span>}
+        {(row.cargo_type || row.weight) && <span><Package size={16} />{[row.cargo_type, row.weight && shipmentWeightLabel(row.weight)].filter(Boolean).join(" · ")}</span>}
         {equipment && <span><Truck size={16} />{equipment}</span>}
-        {dimensions && <span>{dimensions} متر</span>}
+        {dimensions && <span>{dimensions}</span>}
         {row.pickup_date && <span><CalendarDays size={16} />{date(row.pickup_date)}{pickupWindow && " · " + pickupWindow}</span>}
         {row.distance_km != null && <span><LocateFixed size={16} />{number(row.distance_km)} کیلومتر تا مبدأ</span>}
       </div>
@@ -169,22 +168,21 @@ export default function DriverDesk({
           );
         })}
       </nav>
-      {tab === "offered" && accountNeedsAttention && (
-        <Link className="info-note driver-profile-guide" href="/driver/onboarding">
-          برای دسترسی به پیشنهادها، وضعیت پرونده و مدارک خود را بررسی کنید.{" "}
-          <strong>تکمیل اطلاعات پروفایل</strong>
-        </Link>
-      )}
       <MissionResults
         key={tab}
         tab={tab}
+        accountNeedsAttention={accountNeedsAttention}
         onCount={(count) => setTotals((current) => current[tab] === count ? current : { ...current, [tab]: count })}
       />
     </section>
   );
 }
 
-function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (count: number) => void }) {
+function MissionResults({ tab, accountNeedsAttention, onCount }: {
+  tab: DriverShipmentTab;
+  accountNeedsAttention: boolean;
+  onCount: (count: number) => void;
+}) {
   const [mode, setMode] = useState<Mode>("list");
   const [page, setPage] = useState(1);
   const [origin, setOrigin] = useState<RoutePlace | null>(null);
@@ -225,7 +223,7 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
 
   usePortalRefresh(
     Boolean(endpoint),
-    (event) => event.type === "notifications.changed" || event.type === "shipment.access.changed",
+    shipmentEvent,
     refreshResults,
     endpoint + ":" + retry,
   );
@@ -371,6 +369,14 @@ function MissionResults({ tab, onCount }: { tab: DriverShipmentTab; onCount: (co
           </div>
           {geoError && <p className="error" role="alert">{geoError}</p>}
         </div>
+      )}
+      {tab === "offered" && accountNeedsAttention && (
+        <Link className="info-note driver-profile-guide" href="/driver/onboarding">
+          <span>
+            برای فعال شدن پیشنهادها، اطلاعات پرونده و مدارک راننده را بررسی و موارد ناقص را تکمیل کنید.
+          </span>
+          <span className="btn">تکمیل پروفایل <ChevronLeft size={18} aria-hidden="true" /></span>
+        </Link>
       )}
       {endpoint && !current && <Loading />}
       {current?.error && (

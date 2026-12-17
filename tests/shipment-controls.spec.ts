@@ -422,7 +422,7 @@ test("driver offer list updates after a notification and links to incomplete pro
   });
 
   await page.goto(roleOrigin("driver") + "/driver/shipments?tab=offered");
-  const guide = page.getByRole("link", { name: /تکمیل اطلاعات پروفایل/ });
+  const guide = page.getByRole("link", { name: /تکمیل پروفایل/ });
   await expect(guide).toHaveAttribute("href", "/driver/onboarding");
   await expect.poll(() => Boolean(socket)).toBe(true);
   approved = true;
@@ -433,5 +433,84 @@ test("driver offer list updates after a notification and links to incomplete pro
   await page.goto(roleOrigin("driver") + "/driver/onboarding");
   await expect(page.getByText("ظرفیت استاندارد خودرو")).toBeVisible();
   await expect(page.getByText(/تا ۲۷ تن/)).toBeVisible();
-  await expect(page.getByText(/ظرفیت ثبت‌شده ۲۲ تن/)).toBeVisible();
+  await expect(page.locator(".wizard-review-value")
+    .filter({ hasText: "ظرفیت ثبت‌شده" })).toContainText("۲۲ تن");
+});
+
+test("owner shipment details show recipient first and use the review labels and formatting", async ({ page }) => {
+  await mockPanel(page, "owner");
+  await page.route("**/api/shipments/42/", route => route.fulfill({ json: {
+    id: 42, code: "QA-42", title: "بار آزمایشی", status: "pending",
+    origin: "آبادان", destination: "آزادشهر", vehicle_type: "trailer",
+    tractor_type: "trailer", trailer_variants: ["transit_tent"],
+    pickup_date: "2027-01-01", pickup_window: "۰۸ تا ۱۲، ۱۲ تا ۱۶، ۲۰ تا ۲۴",
+    weight: "2", price: 10000000, cargo_value: 25000000,
+    recipient_name: "گیرنده آزمایشی", recipient_phone: "09120000000",
+    events: [], offers: [], documents: [], inspections: [],
+  } }));
+  await page.goto(roleOrigin("owner") + "/owner/shipments/42");
+  const recipient = page.getByRole("region", { name: "گیرنده بار" });
+  await expect(recipient.getByRole("heading", { name: "گیرنده بار" })).toBeVisible();
+  await expect(recipient).toContainText("گیرنده آزمایشی");
+  await expect(page.getByText("۸ تا ۱۶، ۲۰ تا ۲۴", { exact: true })).toBeVisible();
+  await expect(page.getByText(/تریلی، ترانزیت/)).toBeVisible();
+  expect((await recipient.boundingBox())!.y).toBeLessThan((await page.locator(".big-route").boundingBox())!.y);
+  await expect(page.getByRole("heading", { name: "داستان این مسیر" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "درخواست ویرایش حمل", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "درخواست لغو", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("درخواست لغو");
+});
+
+test("owner and driver see the same cargo facts and live shipment updates", async ({ page }) => {
+  const cargo = {
+    id: 42, code: "QA-42", title: "بار مشترک", status: "assigned", driver: 12,
+    origin: "آبادان", destination: "آزادشهر", vehicle_type: "trailer",
+    tractor_type: "trailer", trailer_variants: ["transit_tent"],
+    pickup_date: "2027-01-01", pickup_window: "16-20,08-12,12-16",
+    weight: "2.5", length_m: "3.5", height_m: "1.5", cargo_type: "کالا",
+    price: 10000000, cargo_value: 25000000, recipient_name: "گیرنده آزمایشی",
+    origin_address: "نشانی مبدأ آزمون", destination_address: "نشانی مقصد آزمون",
+    events: [], offers: [], documents: [], inspections: [],
+  };
+  await mockPanel(page, "driver");
+  await page.route("**/api/shipments/42/", route => route.fulfill({
+    json: { ...cargo, destination_address: "", destination_locked: true },
+  }));
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket("**/ws/v1/events/**", connection => {
+    socket = connection;
+    connection.send(JSON.stringify({ v: 1, type: "ready" }));
+  });
+  await page.route("**/api/shipments/42/transition/", async route => {
+    expect(route.request().postDataJSON()).toEqual({ status: "arrived_pickup" });
+    cargo.status = "arrived_pickup";
+    await route.fulfill({ json: cargo });
+  });
+
+  await page.goto(roleOrigin("driver") + "/driver/shipments/42?tab=active");
+  const sharedFacts = [
+    "تریلی، ترانزیت چادری", "۸ تا ۲۰", "۲٫۵ تن (۲٬۵۰۰ کیلوگرم)",
+    "طول ۳٫۵ متر، ارتفاع ۱٫۵ متر",
+  ];
+  for (const value of sharedFacts) await expect(page.getByText(value, { exact: true })).toBeVisible();
+  await expect(page.getByText("نشانی مقصد آزمون", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /شروع به حرکت/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "رسیدم به محل بارگیری" }).click();
+  await expect(page.getByText("در انتظار تأیید متصدی...")).toBeVisible();
+
+  await page.unroute("**/api/shipments/42/");
+  await mockPanel(page, "owner");
+  await page.route("**/api/shipments/42/", route => route.fulfill({ json: cargo }));
+  await page.routeWebSocket("**/ws/v1/events/**", connection => {
+    socket = connection;
+    connection.send(JSON.stringify({ v: 1, type: "ready" }));
+  });
+  socket = undefined;
+  await page.goto(roleOrigin("owner") + "/owner/shipments/42");
+  for (const value of sharedFacts) await expect(page.getByText(value, { exact: true })).toBeVisible();
+  await expect(page.getByText("نشانی مقصد آزمون", { exact: true })).toBeVisible();
+  await expect.poll(() => Boolean(socket)).toBe(true);
+  cargo.cargo_type = "مشخصات به‌روزشده کالا";
+  socket!.send(JSON.stringify({ v: 1, type: "shipment.changed", event_id: 2 }));
+  await expect(page.getByText(cargo.cargo_type, { exact: true })).toBeVisible();
 });

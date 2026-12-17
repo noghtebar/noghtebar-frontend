@@ -1,4 +1,5 @@
 "use client";
+import ReviewField from "./review-field";
 
 import { toPersianDigits } from "@/lib/digits";
 import { ImagePlus } from "lucide-react";
@@ -124,22 +125,16 @@ export function IdentityPhoto({
 export function IdentityDetails({
   fields,
 }: {
-  fields: { label: string; value?: ReactNode }[];
+  fields: { label: string; value?: ReactNode; correctionHref?: string }[];
 }) {
   return (
-    <dl className="detail-grid">
-      {fields.map(({ label, value }) => (
+    <div className="detail-grid">
+      {fields.map(({ label, value, correctionHref }) => (
         <div key={label}>
-          <dt>{label}</dt>
-          <dd>
-            {typeof value === "string" && value ? (
-              <bdi>{toPersianDigits(value)}</bdi>
-            ) : (
-              value || "—"
-            )}
-          </dd>
+          <ReviewField label={label} href={correctionHref}
+            value={typeof value === "string" && value ? <bdi>{toPersianDigits(value)}</bdi> : value || "—"} />
         </div>
       ))}
-    </dl>
+    </div>
   );
 }

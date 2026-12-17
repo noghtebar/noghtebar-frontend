@@ -4535,18 +4535,25 @@ textarea[name="body"] {
   color: var(--muted);
 }
 .driver-profile-guide {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
 }
-.driver-profile-guide strong {
-  text-decoration: underline;
+.driver-profile-guide:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }
 .shipment-recipient {
+  margin-block-end: 20px;
   padding: clamp(16px, 3vw, 28px);
 }
 .shipment-recipient .detail-grid {
   padding: 0;
 }
-.wizard-review-edit {
+.wizard-review-edit,
+.wizard-review-value {
   display: grid;
   gap: 8px;
   inline-size: 100%;
@@ -4557,6 +4564,7 @@ textarea[name="body"] {
   color: inherit;
   font: inherit;
   text-align: start;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
 .wizard-review-label {
@@ -5371,9 +5379,9 @@ img.avatar {
 }
 .vehicle-review-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: 2px 12px;
+  gap: 6px;
   min-height: 68px;
   padding: 10px 14px;
   border: 1px solid var(--line);
@@ -5385,18 +5393,6 @@ img.avatar {
 .vehicle-review-field:hover {
   border-color: var(--teal);
   background: color-mix(in srgb, var(--teal) 8%, transparent);
-}
-.vehicle-review-field > span {
-  grid-column: 1;
-}
-.vehicle-review-field > .muted {
-  font-size: 12px;
-}
-.vehicle-review-field > svg {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: center;
-  color: var(--teal);
 }
 .vehicle-specifications {
   padding-block-start: 12px;

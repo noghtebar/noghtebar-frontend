@@ -1,6 +1,7 @@
 "use client";
 import { SavedAttachment } from "./upload-preview";
-import { fullName, splitFullName } from "@/lib/personal-name";
+import { profileEvent, usePortalRefresh } from "@/lib/realtime";
+import { fullName } from "@/lib/personal-name";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { ActionForm, type Field } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
@@ -133,28 +134,17 @@ export function OwnerDocuments({
   const [message, setMessage] = useState("");
   const userKycStatus = user.kyc_status;
 
-  const waiting = identity?.status === "pending";
-  useEffect(() => {
-    const controller = new AbortController();
-    const refresh = () => api<Page<Identity>>(
-      "owner-identity/",
-      "GET",
-      undefined,
-      controller.signal,
-    )
-      .then((page) => {
-        if (!controller.signal.aborted) setIdentity(page.results[0] ?? null);
-      })
-      .catch((reason: Error) => {
-        if (!controller.signal.aborted) setError(reason.message);
-      });
-    void refresh();
-    const timer = waiting ? setInterval(() => void refresh(), 15000) : undefined;
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [userKycStatus, waiting]);
+  usePortalRefresh(true, profileEvent, async (signal) => {
+    try {
+      const page = await api<Page<Identity>>("owner-identity/", "GET", undefined, signal);
+      if (!signal.aborted) {
+        setIdentity(page.results[0] ?? null);
+        setError("");
+      }
+    } catch (reason) {
+      if (!signal.aborted) setError((reason as Error).message);
+    }
+  }, String(user.id));
 
   const approved =
     userKycStatus === "approved" || identity?.status === "approved";
@@ -177,13 +167,8 @@ export function OwnerDocuments({
   );
 
   const fields: Field[] = [
-    {
-      name: "full_name",
-      label: "نام و نام خانوادگی",
-      value: fullName(user),
-      required: true,
-      maxLength: 301,
-    },
+    { name: "first_name", label: "نام", value: user.first_name, required: true, maxLength: 150 },
+    { name: "last_name", label: "نام خانوادگی", value: user.last_name, required: true, maxLength: 150 },
     {
       name: "national_id",
       label: "کد ملی",
@@ -203,16 +188,8 @@ export function OwnerDocuments({
     user.first_name && user.last_name && user.national_id && user.postal_code,
   );
 
-  async function saveProfile({
-    full_name,
-    ...details
-  }: Record<string, string>) {
-    onChange(
-      await api<User>("auth/me/", "PATCH", {
-        ...details,
-        ...splitFullName(full_name, user),
-      }),
-    );
+  async function saveProfile(details: Record<string, string>) {
+    onChange(await api<User>("auth/me/", "PATCH", details));
     setMessage("اطلاعات هویتی ذخیره شد.");
   }
 
@@ -276,9 +253,11 @@ export function OwnerDocuments({
           ) : locked ? (
             <IdentityDetails
               fields={[
-                ...fields.map((field) => ({
+                { label: "نام و نام خانوادگی", value: fullName(user), correctionHref: "/owner/tickets" },
+                ...fields.slice(2).map((field) => ({
                   label: field.label,
                   value: String(field.value || ""),
+                  correctionHref: "/owner/tickets",
                 })),
                 { label: "موبایل", value: user.phone },
               ]}

@@ -23,8 +23,9 @@ import { formatJalali, tehranDate } from "@/lib/jalali-date";
 import { formatPickupWindows, pickupWindowExpired } from "@/lib/pickup-window";
 import { TRACTOR_TYPES, TRAILER_TYPES } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
-import { ArrowLeft, ArrowRight, Minus, Pencil, Plus } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import ReviewField from "./review-field";
 
 const windows = Object.keys(pickupWindows);
 const otherCargo = { id: "سایر", name: "سایر" };
@@ -252,7 +253,8 @@ export default function OwnerShipmentWizard({
   const [step, setStep] = useState(0);
   const [editingFromReview, setEditingFromReview] = useState(false);
   const activeStepButton = useRef<HTMLButtonElement>(null);
-  const reviewId = useId();
+  const scheduleFields = useRef<HTMLFieldSetElement>(null);
+  const focusWindows = useRef(false);
   const focusStep = useRef(false);
   const [clock, setClock] = useState(() => new Date());
   const [ready, setReady] = useState(false);
@@ -324,7 +326,9 @@ export default function OwnerShipmentWizard({
   useEffect(() => {
     if (!focusStep.current) return;
     focusStep.current = false;
-    activeStepButton.current?.focus();
+    const target = focusWindows.current ? scheduleFields.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") : null;
+    focusWindows.current = false;
+    (target ?? activeStepButton.current)?.focus();
   }, [step]);
 
   useEffect(() => {
@@ -444,7 +448,8 @@ export default function OwnerShipmentWizard({
     if (next === steps.length - 1) setEditingFromReview(false);
   }
 
-  function editReviewStep(index: number) {
+  function editReviewStep(index: number, label: string) {
+    focusWindows.current = label === "بازه بارگیری";
     focusStep.current = true;
     setEditingFromReview(true);
     go(index);
@@ -721,7 +726,7 @@ export default function OwnerShipmentWizard({
               pickup_windows: draft.pickup_windows.filter(window => !pickupWindowExpired(value, window, new Date())),
             })}
           />
-          <fieldset className="shipment-schedule-options">
+          <fieldset className="shipment-schedule-options" ref={scheduleFields}>
             <legend>بازه‌های بارگیری</legend>
             <div>
               {windows.map((item) => (
@@ -904,27 +909,12 @@ export default function OwnerShipmentWizard({
             ["ارزش کالا", number(draft.cargo_value_rial.replace(/[,٬\s]/g, "")) + " ریال", 6],
             ["تصویر کالا", photos.length ? number(photos.length) + " فایل" : "", 7],
             ["توضیحات حمل", draft.notes, 7],
-          ] as const).map(([label, value, targetStep], index) => {
-            const valueId = reviewId + "-" + index;
-            return (
-              <div key={label}>
-                <button
-                  type="button"
-                  className="wizard-review-edit"
-                  aria-label={"ویرایش " + label}
-                  aria-describedby={valueId}
-                  disabled={busy}
-                  onClick={() => editReviewStep(targetStep)}
-                >
-                  <span className="wizard-review-label">
-                    {label}
-                    <Pencil size={16} aria-hidden="true" />
-                  </span>
-                  <span id={valueId}>{value || "—"}</span>
-                </button>
-              </div>
-            );
-          })}
+          ] as const).map(([label, value, targetStep]) => (
+            <div key={label}>
+              <ReviewField label={label} value={value || "—"} disabled={busy}
+                onEdit={() => editReviewStep(targetStep, label)} />
+            </div>
+          ))}
         </div>
       )}
       {error && step !== 1 && step !== 2 && (

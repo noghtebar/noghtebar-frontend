@@ -28,15 +28,17 @@ export default function InspectorAdmin() {
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     setError("");
     try {
       await api("inspectors/", "POST", {
-        full_name: String(data.get("full_name") || ""),
+        first_name: String(data.get("first_name") || ""),
+        last_name: String(data.get("last_name") || ""),
         phone: String(data.get("phone") || ""),
         notes: String(data.get("notes") || ""),
       });
-      event.currentTarget.reset();
+      form.reset();
       setToast("متصدی جدید تعریف شد. ورود از مسیر پنل متصدی با همین موبایل است.");
       await load();
     } catch (reason) {
@@ -62,8 +64,12 @@ export default function InspectorAdmin() {
       <h2>بازرسی و کیفیت</h2>
       <form className="form-grid" onSubmit={(event) => void create(event)}>
         <label>
-          نام متصدی
-          <LocalizedInput name="full_name" required placeholder="تعریف متصدی جدید" />
+          نام
+          <LocalizedInput name="first_name" required maxLength={150} autoComplete="given-name" />
+        </label>
+        <label>
+          نام خانوادگی
+          <LocalizedInput name="last_name" required maxLength={150} autoComplete="family-name" />
         </label>
         <label>
           موبایل

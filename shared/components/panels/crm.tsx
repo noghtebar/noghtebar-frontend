@@ -1,4 +1,5 @@
 "use client";
+import { fullName } from "@/lib/personal-name";
 import { jalaliDateTime } from "@/lib/jalali-date";
 import { LocalizedInput } from "@/components/input-normalizer";
 import { toPersianDigits } from "@/lib/digits";
@@ -82,7 +83,7 @@ export default function CRM() {
   }, [stage, page, taskPage]);
   const options = staff.map((s) => ({
     value: String(s.id),
-    label: s.first_name + " " + s.last_name,
+    label: fullName(s),
   }));
   if (!leads)
     return error ? (

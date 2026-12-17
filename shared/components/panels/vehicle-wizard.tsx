@@ -3,7 +3,7 @@ import { toPersianDigits } from "@/lib/digits";
 import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { inputRules, matchVehiclePlate } from "@/lib/input-validation";
 import { LocalizedInput } from "@/components/input-normalizer";
-import { Pencil } from "lucide-react";
+import ReviewField from "../review-field";
 import { useEffect, useRef, useState } from "react";
 import IranPlate, { PlatePreview } from "./iran-plate";
 import {
@@ -38,8 +38,10 @@ export default function VehicleWizard({
   initial,
   onSubmit,
   identityLicense,
+  initialEditField,
 }: {
   identityLicense?: string;
+  initialEditField?: string;
   initial?: {
     capacity?: number | string;
     tractor_type?: string;
@@ -61,7 +63,8 @@ export default function VehicleWizard({
     specs: Record<string, string>;
   }) => Promise<void>;
 }) {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialEditField === "trailer" ? 1 : initialEditField && initialEditField !== "tractor" ? 2 : 0);
+  const initialFocus = useRef(initialEditField);
   const standards = useVehicleStandards();
   const [tractor, setTractor] = useState(initial?.tractor_type || "");
   const [trailer, setTrailer] = useState(initial?.trailer_type || "");
@@ -89,7 +92,7 @@ export default function VehicleWizard({
   useEffect(() => {
     const container = wizard.current;
     if (!container) return;
-    const fieldName = step === 3 ? returnFocus.current : edit?.field;
+    const fieldName = step === 3 ? returnFocus.current : edit?.field ?? initialFocus.current;
     const attribute = step === 3 ? "data-review-field" : "data-vehicle-field";
     const field = fieldName
       ? container.querySelector<HTMLElement>(
@@ -98,6 +101,7 @@ export default function VehicleWizard({
       : null;
     if (step === 3) returnFocus.current = null;
     if (!field) return;
+    initialFocus.current = undefined;
     const target = field.matches("button, input, select")
       ? field
       : field.querySelector<HTMLElement>("input, select, button");
@@ -338,19 +342,8 @@ export default function VehicleWizard({
               value: field.value,
             })),
           ].map(({ key, label, value }) => (
-            <button
-              key={key}
-              type="button"
-              className="vehicle-review-field"
-              aria-label={"ویرایش " + label}
-              data-review-field={key}
-              disabled={busy}
-              onClick={() => startEdit(key)}
-            >
-              <span className="muted">{label}</span>
-              <span>{value}</span>
-              <Pencil size={15} aria-hidden="true" />
-            </button>
+            <ReviewField key={key} field={key} label={label} value={value}
+              disabled={busy} onEdit={() => startEdit(key)} />
           ))}
         </div>
       )}

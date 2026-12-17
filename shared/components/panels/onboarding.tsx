@@ -2,14 +2,16 @@
 import { inputRules } from "@/lib/input-validation";
 import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
-import { usePortalRefresh } from "@/lib/realtime";
+import { fullName } from "@/lib/personal-name";
+import { profileEvent, usePortalRefresh } from "@/lib/realtime";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, vehicles, number, type User } from "@/lib/api";
+import { api, number, type User } from "@/lib/api";
 import Link from "@/lib/navigation";
 import { formatJalali } from "@/lib/jalali-date";
 import { ActionForm, type Field } from "../forms";
 import VehicleWizard from "./vehicle-wizard";
-import { describeVehicle } from "@/lib/vehicle-config";
+import ReviewField from "../review-field";
+import { describeVehicle, tractorLabel, trailerLabel } from "@/lib/vehicle-config";
 import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { Loading } from "../ui";
 import { PhotoUploadPicker, SavedAttachment, UploadPreview, previewSource } from "../upload-preview";
@@ -105,6 +107,18 @@ export default function Onboarding({
   const standards = useVehicleStandards();
   const path = review ? "drivers/" + driverId + "/profile/" : "onboarding/";
   const loadVersion = useRef(0);
+  const identityForm = useRef<HTMLElement>(null);
+  const [reviewEdit, setReviewEdit] = useState<{ section: number; field: string } | null>(null);
+  useEffect(() => {
+    if (reviewEdit?.section !== 0) return;
+    identityForm.current?.querySelector<HTMLElement>(
+      '[name="' + CSS.escape(reviewEdit.field) + '"]',
+    )?.focus();
+  }, [reviewEdit]);
+  function editField(section: number, field: string) {
+    setReviewEdit({ section, field });
+    setStep(section);
+  }
   const load = useCallback(
     async (silent = false) => {
       const version = ++loadVersion.current;
@@ -128,7 +142,7 @@ export default function Onboarding({
       loadVersion.current++;
     };
   }, [load]);
-  usePortalRefresh(!review, (event) => event.type === "notifications.changed", () => load(true), path);
+  usePortalRefresh(true, profileEvent, () => load(true), path);
   function stage(kind: string, file: File) {
     if (pending?.url) URL.revokeObjectURL(pending.url);
     setPending({ kind, file, url: previewSource(file) });
@@ -180,8 +194,8 @@ export default function Onboarding({
     required: true,
   };
   const fields: Field[] = licenseFlow ? [
-    { name: "first_name", label: "نام", value: data.user.first_name || "", required: true },
-    { name: "last_name", label: "نام خانوادگی", value: data.user.last_name || "", required: true },
+    { name: "first_name", label: "نام", value: data.user.first_name || "", required: true, maxLength: 150 },
+    { name: "last_name", label: "نام خانوادگی", value: data.user.last_name || "", required: true, maxLength: 150 },
     nationalId,
     {
       name: "license_number",
@@ -266,7 +280,7 @@ export default function Onboarding({
     <>
       {review && (
         <div className="page-heading">
-          <h1>بررسی مدارک {data.user.name}</h1>
+          <h1>بررسی مدارک {fullName(data.user)}</h1>
           <span className="badge">{labels[p.status]}</span>
         </div>
       )}
@@ -342,14 +356,14 @@ export default function Onboarding({
         </>
       )}
       {editable && step === 0 && (
-        <section className="card form-card">
+        <section className="card form-card" ref={identityForm}>
           <h2>اطلاعات هویتی و اعتبار مدارک</h2>
           {!review && (
             <div className="profile-summary">
               {data.user.avatar_url ? (
                 <img className="avatar large" src={data.user.avatar_url} alt="" />
               ) : (
-                <span className="avatar large">{data.user.first_name?.[0] || "ر"}</span>
+                <span className="avatar large">{fullName(data.user)[0] || "ر"}</span>
               )}
               <div>
                 <PhotoUploadPicker accept=".jpg,.jpeg,.png" onUpload={async (file) => {
@@ -378,11 +392,12 @@ export default function Onboarding({
           )}
           <ActionForm
             fields={fields}
-            submit="ذخیره و ادامه"
+            submit={reviewEdit ? "ذخیره و بازگشت به بازبینی" : "ذخیره و ادامه"}
             onSubmit={async (d) => {
               const saved = await api<RecordData>("onboarding/", "PATCH", d);
               await load();
-              setStep(vehicleDone && saved.profile.license_number === p.license_number ? 2 : 1);
+              setStep(vehicleDone && saved.profile.license_number === p.license_number ? (reviewEdit ? 3 : 2) : 1);
+              setReviewEdit(null);
             }}
           />
         </section>
@@ -393,10 +408,12 @@ export default function Onboarding({
           <VehicleWizard
             initial={data.vehicle || undefined}
             identityLicense={p.license_number}
+            initialEditField={reviewEdit?.section === 1 ? reviewEdit.field : undefined}
             onSubmit={async (payload) => {
               await api("vehicle/", "PUT", payload);
               await load();
-              setStep(2);
+              setStep(reviewEdit ? 3 : 2);
+              setReviewEdit(null);
             }}
           />
         </section>
@@ -538,46 +555,42 @@ export default function Onboarding({
       {(review || step === 3) && (
         <section className="card form-card onboarding-summary">
           <h2>بازبینی پرونده</h2>
-          <dl className="detail-grid">
-            {fields.map((f) => (
-              <div key={f.name}>
-                <dt>{f.label}</dt>
-                <dd>
-                  {f.type === "date" && f.value
-                    ? formatJalali(String(f.value))
-                    : String(f.value || "تکمیل نشده")}
-                </dd>
+          <div className="detail-grid">
+            <div>
+              <ReviewField label="نام و نام خانوادگی" value={fullName(data.user) || "تکمیل نشده"}
+                onEdit={editable && licenseFlow ? () => editField(0, "first_name") : undefined}
+                href={!review && (!editable || !licenseFlow) ? "/driver/tickets" : undefined} />
+            </div>
+            {fields.filter((field) => !["first_name", "last_name"].includes(field.name)).map((field) => (
+              <div key={field.name}>
+                <ReviewField label={field.label}
+                  value={field.type === "date" && field.value ? formatJalali(String(field.value)) : String(field.value || "تکمیل نشده")}
+                  onEdit={editable ? () => editField(0, field.name) : undefined}
+                  href={!editable && !review ? "/driver/tickets" : undefined} />
               </div>
             ))}
-            <div>
-              <dt>خودرو</dt>
-              <dd>
-                {data.vehicle
-                  ? (data.vehicle.tractor_type
-                      ? describeVehicle(
-                          data.vehicle.tractor_type,
-                          data.vehicle.trailer_type || "",
-                          data.vehicle.specs || {},
-                        ).summary
-                      : vehicles[data.vehicle.kind]) +
-                    " · " +
-                    data.vehicle.plate +
-                    " · ظرفیت ثبت‌شده " +
-                    number(data.vehicle.capacity) +
-                    " تن" +
-                    (data.vehicle.smart_card_number
-                      ? " · هوشمند " + data.vehicle.smart_card_number
-                      : "")
-                  : "ثبت نشده"}
-              </dd>
-            </div>
-            {vehicleStandard && (
-              <div>
-                <dt>ظرفیت استاندارد خودرو</dt>
-                <dd>{vehicleLimitLabel(vehicleStandard.capacityTons, vehicleStandard.trailers[data.vehicle?.trailer_type || ""])}</dd>
+            {([
+              ["نوع کشنده", data.vehicle?.tractor_type ? tractorLabel(data.vehicle.tractor_type) : "ثبت نشده", "tractor"],
+              ["نوع گاری", data.vehicle?.trailer_type ? trailerLabel(data.vehicle.tractor_type || "", data.vehicle.trailer_type) : "ثبت نشده", "trailer"],
+              ["پلاک", data.vehicle?.plate || "ثبت نشده", "plate"],
+              ["شماره هوشمند", data.vehicle?.smart_card_number || "ثبت نشده", "smart"],
+              ...(data.vehicle?.tractor_type ? describeVehicle(data.vehicle.tractor_type, data.vehicle.trailer_type || "", data.vehicle.specs || {}).fields
+                .map(field => [field.title, field.value, field.key] as const) : []),
+            ] as const).map(([label, value, field]) => (
+              <div key={field}>
+                <ReviewField label={label} value={value}
+                  onEdit={editable ? () => editField(1, field) : undefined}
+                  href={!editable && !review ? "/driver/tickets" : undefined} />
               </div>
+            ))}
+            {data.vehicle && (
+              <div><ReviewField label="ظرفیت ثبت‌شده" value={number(data.vehicle.capacity) + " تن"} /></div>
             )}
-          </dl>
+            {vehicleStandard && (
+              <div><ReviewField label="ظرفیت استاندارد خودرو"
+                value={vehicleLimitLabel(vehicleStandard.capacityTons, vehicleStandard.trailers[data.vehicle?.trailer_type || ""])} /></div>
+            )}
+          </div>
           {review ? (
             p.status === "submitted" && (
               <ActionForm
