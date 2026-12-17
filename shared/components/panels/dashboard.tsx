@@ -250,7 +250,7 @@ export default function Overview({
             {role === "owner"
               ? "ثبت درخواست حمل"
               : role === "driver"
-                ? "مشاهده محموله‌ها"
+                ? "مشاهده پیشنهادها"
                 : canDispatch
                   ? "بررسی محموله‌ها"
                   : "ورود به بخش کاری"}

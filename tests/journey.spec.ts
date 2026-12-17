@@ -41,17 +41,27 @@ async function mutate(
     },
   });
 }
-async function enterWithPhone(role: "owner" | "driver", suffix: number) {
+async function phoneSession(role: string, phone: string) {
   const c = await context(role);
-  const phone =
-    "0912" +
-    String((Number(unique.slice(-7)) + suffix) % 10000000).padStart(7, "0");
   const started = await mutate(c, "auth/otp/request/", { phone, role });
   expect(started.status(), await started.text()).toBe(200);
   const { demo_code: code } = await started.json();
   expect(code).toMatch(/^\d{4}$/);
   const verified = await mutate(c, "auth/otp/verify/", { phone, role, code });
   expect(verified.status(), await verified.text()).toBe(200);
+  expect((await verified.json()).role).toBe(role);
+  return c;
+}
+
+function nationalIdFor(suffix: number) {
+  const base = String((Number(unique.slice(-9)) + suffix) % 1000000000).padStart(9, "0");
+  const remainder = [...base].reduce((n, c, i) => n + Number(c) * (10 - i), 0) % 11;
+  return base + String(remainder < 2 ? remainder : 11 - remainder);
+}
+
+async function enterWithPhone(role: "owner" | "driver", suffix: number) {
+  const phone = "0912" + String((Number(unique.slice(-7)) + suffix) % 10000000).padStart(7, "0");
+  const c = await phoneSession(role, phone);
   const profile = await mutate(
     c,
     "auth/me/",
@@ -61,24 +71,35 @@ async function enterWithPhone(role: "owner" | "driver", suffix: number) {
   expect(profile.status(), await profile.text()).toBe(200);
   return c;
 }
-async function login(role: string) {
-  const c = await context(role);
-  const r = await mutate(c, "auth/login/", {
-    username: role + ".demo",
-    password: "AlamutDemo!2026",
-    role,
+
+async function uploadImage(c: APIRequestContext, path: string, fields: Record<string, string> = {}) {
+  const csrf = await (await c.get("/api/auth/csrf/")).json();
+  const response = await c.post("/api/" + path, {
+    headers: { "X-CSRFToken": csrf.csrfToken, Origin: originByContext.get(c)! },
+    multipart: {
+      ...fields,
+      file: {
+        name: "test.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      },
+    },
   });
-  expect(r.status(), await r.text()).toBe(200);
-  return c;
+  expect(response.status(), await response.text()).toBe(200);
+  return response.json();
 }
+
 test.describe
   .serial("React portals → Django → MySQL freight journey (HTTP, no browser)", () => {
   test.beforeAll(async () => {
     owner = await enterWithPhone("owner", 1);
     driver = await enterWithPhone("driver", 2);
     outsider = await enterWithPhone("owner", 3);
-    operator = await login("operator");
-    inspector = await login("inspector");
+    operator = await phoneSession("operator", "09120000003");
+    inspector = await phoneSession("inspector", "09120000004");
     driverId = (await (await driver.get("/api/auth/me/")).json()).id;
     inspectorId = (await (await inspector.get("/api/auth/me/")).json()).id;
   });
@@ -99,11 +120,11 @@ test.describe
       ).status(),
     ).toBe(403);
   });
-  test("owner request, search and ownership privacy", async () => {
+  function shipmentPayload() {
     const pickup = new Date(Date.now() + 7 * 86400000)
       .toISOString()
       .slice(0, 10);
-    const r = await mutate(owner, "shipments/", {
+    return {
       title: "آزمایش یکپارچه " + unique,
       origin: "قزوین",
       destination: "رشت",
@@ -117,7 +138,41 @@ test.describe
       price: 7000000,
       pickup_date: pickup,
       notes: "E2E record; fictional data",
+    };
+  }
+  test("owner identity, individual rejection, replacement and operator approval", async () => {
+    const blocked = await mutate(owner, "shipments/", shipmentPayload());
+    expect(blocked.status()).toBe(400);
+    expect((await blocked.json()).code).toBe("owner_documents_required");
+    const profile = await mutate(owner, "auth/me/", {
+      national_id: nationalIdFor(1), postal_code: "1419733111",
+    }, "PATCH");
+    expect(profile.status(), await profile.text()).toBe(200);
+    const identity = await mutate(owner, "owner-identity/", { id_type: "national_card" });
+    expect(identity.ok(), await identity.text()).toBeTruthy();
+    const path = "owner-identity/" + (await identity.json()).id + "/";
+    await uploadImage(owner, path + "files/", { slot: "document" });
+    const first = await uploadImage(owner, path + "files/", { slot: "selfie" });
+    expect(first.status).toBe("pending");
+    const reject = await mutate(operator, path + "review/", {
+      status: "rejected", submission: first.updated_at, note: "تصویر خوانا نیست",
+      files: { document: { status: "approved" }, selfie: { status: "rejected", note: "تصویر خوانا نیست" } },
     });
+    expect(reject.status(), await reject.text()).toBe(200);
+    expect((await mutate(owner, path + "submit/", {})).status()).toBe(400);
+    await uploadImage(owner, path + "files/", { slot: "selfie" });
+    const resubmit = await mutate(owner, path + "submit/", {});
+    expect(resubmit.status(), await resubmit.text()).toBe(200);
+    const stale = await mutate(operator, path + "review/", { status: "approved", submission: first.updated_at });
+    expect(stale.status()).toBe(400);
+    const approve = await mutate(operator, path + "review/", {
+      status: "approved", submission: (await resubmit.json()).updated_at,
+    });
+    expect(approve.status(), await approve.text()).toBe(200);
+    expect((await (await owner.get("/api/auth/me/")).json()).owner_shipment_block).toBe("");
+  });
+  test("owner request, search and ownership privacy", async () => {
+    const r = await mutate(owner, "shipments/", shipmentPayload());
     expect(r.status(), await r.text()).toBe(201);
     const s = await r.json();
     shipmentId = s.id;
@@ -162,7 +217,10 @@ test.describe
             kind: "truck",
             plate: "E2E-" + unique,
             capacity: "12",
-            license_number: "E2E-LICENSE-" + unique,
+            license_number: unique.slice(-10),
+            tractor_type: "single_truck",
+            trailer_type: "open",
+            smart_card_number: unique.slice(-7),
             available: true,
           },
           "PUT",
@@ -176,11 +234,7 @@ test.describe
         })
       ).status(),
     ).toBe(403);
-    const nationalBase = unique.slice(-9).padStart(9, "0");
-    const remainder =
-      [...nationalBase].reduce((n, c, i) => n + Number(c) * (10 - i), 0) % 11;
-    const nationalId =
-      nationalBase + String(remainder < 2 ? remainder : 11 - remainder);
+    const nationalId = nationalIdFor(2);
     expect(
       (
         await mutate(
@@ -188,6 +242,7 @@ test.describe
           "onboarding/",
           {
             national_id: nationalId,
+            license_number: unique.slice(-10),
             birth_date: "1990-01-01",
             license_expiry: new Date(Date.now() + 365 * 86400000)
               .toISOString()
@@ -204,22 +259,16 @@ test.describe
       ).status(),
     ).toBe(200);
     for (const kind of [
-      "national_card",
       "license",
-      "vehicle_card",
-      "insurance",
+      "license_selfie",
     ]) {
       const atSizeLimit = kind === "license";
-      const file = atSizeLimit
-        ? Buffer.alloc(10 * 1024 * 1024, " ")
-        : Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==",
-            "base64",
-          );
-      if (atSizeLimit) {
-        file.write("%PDF-1.4\n%");
-        file.write("\n%%EOF\n", file.length - 7);
-      }
+      const sample = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==",
+        "base64",
+      );
+      const file = atSizeLimit ? Buffer.alloc(10 * 1024 * 1024) : sample;
+      if (atSizeLimit) sample.copy(file);
       const csrf = await (await driver.get("/api/auth/csrf/")).json();
       const upload = await driver.post("/api/onboarding/documents/", {
         headers: {
@@ -229,8 +278,8 @@ test.describe
         multipart: {
           kind,
           file: {
-            name: atSizeLimit ? "e2e-max-size.pdf" : "e2e-sample.png",
-            mimeType: atSizeLimit ? "application/pdf" : "image/png",
+            name: atSizeLimit ? "e2e-max-size.png" : "e2e-sample.png",
+            mimeType: "image/png",
             buffer: file,
           },
         },
@@ -244,8 +293,15 @@ test.describe
         expect((await outsider.get(url)).status()).toBe(403);
       }
     }
-    expect((await mutate(driver, "onboarding/submit/", {})).status()).toBe(200);
-    expect((await driver.get(shipmentPath)).status()).toBe(404);
+    const submitted = await mutate(driver, "onboarding/submit/", {});
+    expect(submitted.status(), await submitted.text()).toBe(200);
+    const preview = await driver.get(shipmentPath);
+    expect(preview.status()).toBe(200);
+    const limited = await preview.json();
+    expect(limited.destination_locked).toBe(true);
+    expect(limited).not.toHaveProperty("recipient_phone");
+    expect(limited).not.toHaveProperty("destination_address");
+    expect((await mutate(driver, "shipments/" + shipmentId + "/accept/", {})).status()).toBe(403);
     const dossier = await (
       await operator.get("/api/drivers/" + driverId + "/profile/")
     ).json();
@@ -303,21 +359,32 @@ test.describe
         await mutate(driver, path + "transition/", { status: "in_transit" })
       ).status(),
     ).toBe(400);
-    const inspection = {
-      stage: "loading",
-      seal_number: "E2E-SEAL",
-      packaging_ok: true,
-      weight_ok: true,
-      vehicle_ok: true,
-    };
-    expect(
-      (await mutate(inspector, path + "inspect/", inspection)).status(),
-    ).toBe(201);
-    expect(
-      (
-        await mutate(driver, path + "transition/", { status: "in_transit" })
-      ).status(),
-    ).toBe(200);
+    async function inspect(stage: "loading" | "delivery") {
+      await uploadImage(inspector, path + "inspection-photos/", { kind: "cargo" });
+      const report = await mutate(inspector, path + "inspection-report/", {
+        stage, seal_number: "E2E-SEAL", finalize: true,
+        checklist: [{ key: "vehicle_present", checked: true }],
+      });
+      expect(report.status(), await report.text()).toBe(200);
+      const submitted = await report.json();
+      expect(submitted.review_status).toBe("submitted");
+      const decision = await mutate(operator, "inspections/" + submitted.id + "/decision/", {
+        decision: "approved", note: "گزارش بررسی شد",
+      });
+      expect(decision.status(), await decision.text()).toBe(200);
+    }
+    await inspect("loading");
+    const issue = await mutate(operator, path + "waybill-issue/", {});
+    expect(issue.status(), await issue.text()).toBe(200);
+    const { code } = await issue.json();
+    expect(code).toMatch(/^\d{4}$/);
+    const verify = await mutate(driver, path + "waybill-verify/", { code });
+    expect(verify.status(), await verify.text()).toBe(200);
+    const depart = () => mutate(driver, path + "transition/", { status: "in_transit" });
+    expect((await depart()).status()).toBe(400);
+    await uploadImage(operator, path + "waybill-photo/");
+    const started = await depart();
+    expect(started.status(), await started.text()).toBe(200);
     expect(
       (
         await mutate(driver, path + "location/", {
@@ -347,14 +414,7 @@ test.describe
         await mutate(owner, path + "transition/", { status: "completed" })
       ).status(),
     ).toBe(400);
-    expect(
-      (
-        await mutate(inspector, path + "inspect/", {
-          ...inspection,
-          stage: "delivery",
-        })
-      ).status(),
-    ).toBe(201);
+    await inspect("delivery");
     expect(
       (
         await mutate(owner, path + "transition/", { status: "completed" })

@@ -166,12 +166,12 @@ test("phone-only driver sees shipments and gets the documents message when accep
   const menu = await setup(page, "driver");
   await expect(menu.getByRole("link", { name: "گزارش‌ها" })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "بازار بار", exact: true })).toHaveCount(0);
-  await menu.getByRole("link", { name: "محموله‌ها", exact: true }).click();
+  await menu.getByRole("link", { name: "پیشنهادها", exact: true }).click();
   await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments");
   await page.getByRole("link", { name: new RegExp(offer.title) }).click();
   await expect(page).toHaveURL(roleOrigin("driver") + "/driver/shipments/25");
   await expect(page.getByRole("heading", { name: offer.title })).toBeVisible();
-  await expect(page.getByText("آدرس دقیق پس از صدور بارنامه نمایش داده می‌شود.")).toBeVisible();
+  await expect(page.getByText("نشانی دقیق پس از تخصیص و صدور بارنامه نمایش داده می‌شود.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "اسناد و پیوست‌ها" })).toHaveCount(0);
   await page.getByRole("button", { name: "قبول مأموریت", exact: true }).click();
   const notice = page.getByRole("alert").filter({ hasText: driverMessage });

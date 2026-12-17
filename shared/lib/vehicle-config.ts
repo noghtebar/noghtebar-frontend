@@ -44,7 +44,7 @@ export const TRAILER_TYPES = {
     { value: 'flatbed', label: 'کفی' },
     { value: 'half_edge', label: 'نیم‌لبه' },
     { value: 'edged', label: 'لبه‌دار' },
-    { value: 'transit_tent', label: 'ترانزیت چادری' },
+    { value: 'transit_tent', label: 'ترانزیت (چادری)' },
     { value: 'dump', label: 'کمپرسی' },
     { value: 'blade_container', label: 'تیغه (کانتینربر)' },
     { value: 'container', label: 'کانتینر' },
@@ -53,6 +53,15 @@ export const TRAILER_TYPES = {
     { value: 'bogie', label: 'بوژی' },
   ],
 };
+
+const discontinuedTrailers = new Set(["refrigerated", "bogie", "lowboy"]);
+
+export function selectableTrailers(tractor: string) {
+  const options = Object.hasOwn(TRAILER_TYPES, tractor)
+    ? TRAILER_TYPES[tractor as keyof typeof TRAILER_TYPES]
+    : [];
+  return options.filter(({ value }) => !discontinuedTrailers.has(value));
+}
 
 // ------------------------------ گزینه‌ها ------------------------------
 const WEIGHT_OPTIONS = [

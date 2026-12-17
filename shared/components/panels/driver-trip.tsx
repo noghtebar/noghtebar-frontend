@@ -1,5 +1,6 @@
 "use client";
 import { inputRules } from "@/lib/input-validation";
+import { inspectionStatus } from "@/lib/inspection-status";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { api, type Shipment } from "@/lib/api";
 import { CheckCircle2 } from "lucide-react";
@@ -11,7 +12,7 @@ const STEPS = [
   ["assigned", "در مسیر بارگیری"],
   ["arrived_pickup", "رسیده به بارگیری"],
   ["loading", "تأیید متصدی"],
-  ["waybill", "بارنامه صادر شد"],
+  ["waybill", "بارنامه"],
   ["in_transit", "در مسیر"],
   ["near_destination", "نزدیک مقصد"],
   ["delivered", "تحویل بار"],
@@ -42,16 +43,18 @@ export default function DriverTrip({
   const move = next[shipment.status];
   const waybill = shipment.waybill;
 
-  async function uploadPhoto(file: File) {
+  async function uploadPhoto(file: File, id?: number) {
     const body = new FormData();
     body.set("file", file);
+    if (id !== undefined) body.set("photo_id", String(id));
     const saved = await api<{ count: number; id: number; name: string; url: string }>(
       "shipments/" + shipment.id + "/delivery-photos/",
       "POST",
       body,
     );
     setPhotos(saved.count);
-    setDeliveryPhotos((items) => [...items, saved]);
+    setDeliveryPhotos((items) => id === undefined ? [...items, saved] :
+      items.map((photo) => photo.id === id ? saved : photo));
   }
 
   return (
@@ -66,19 +69,23 @@ export default function DriverTrip({
       <ol className="trip-steps">
         {STEPS.map(([key, label], step) => (
           <li key={key} className={step < index ? "done" : step === index ? "current" : ""}>
-            {label}
+            {key === "waybill" && waybill?.sms_sent ? "بارنامه صادر شد" : label}
             {step === index && key !== "completed" ? <small>در حال انجام...</small> : null}
           </li>
         ))}
       </ol>
       {inspection && (
         <p className="info-note">
-          بازرسی: {inspection.passed ? "تأیید شد" : "نیازمند اصلاح"}
+          بازرسی: {inspectionStatus(inspection).label}
+          {inspectionStatus(inspection).next ? " · " + inspectionStatus(inspection).next : ""}
           {inspection.notes ? " — " + inspection.notes : ""}
         </p>
       )}
-      {shipment.status === "arrived_pickup" && !inspection?.passed && (
-        <p className="muted">در انتظار تأیید متصدی...</p>
+      {shipment.status === "arrived_pickup" && !inspection && (
+        <p className="muted">در انتظار ثبت بازرسی توسط متصدی.</p>
+      )}
+      {shipment.status === "arrived_pickup" && inspection?.passed && (
+        <p className="muted">اپراتور باید کد بارنامه را صادر کند.</p>
       )}
       {((["loading", "waybill"].includes(shipment.status) || waybill) &&
         ["loading", "waybill", "in_transit", "near_destination", "delivered", "completed"].includes(
@@ -149,12 +156,20 @@ export default function DriverTrip({
         <div className="pod-box">
           <h3>تحویل بار</h3>
           <p>حداقل ۳ عکس از پلمب و بار، سپس کد تحویل گیرنده.</p>
-          <PhotoUploadPicker accept="image/*" capture="environment" disabled={busy} onUpload={uploadPhoto}>
+          <PhotoUploadPicker accept="image/jpeg,image/png" capture="environment" disabled={busy || photos >= 5} onUpload={uploadPhoto}>
             افزودن عکس ({photos} از ۳)
           </PhotoUploadPicker>
           {deliveryPhotos.length > 0 && (
             <div className="attachment-grid">
-              {deliveryPhotos.map((photo) => <SavedAttachment key={photo.id} {...photo} />)}
+              {deliveryPhotos.map((photo, index) => (
+                <div key={photo.id}>
+                  <SavedAttachment {...photo} />
+                  <PhotoUploadPicker accept="image/jpeg,image/png" capture="environment" disabled={busy}
+                    inputLabel={`جایگزینی عکس تحویل ${index + 1}`} onUpload={(file) => uploadPhoto(file, photo.id)}>
+                    جایگزینی عکس
+                  </PhotoUploadPicker>
+                </div>
+              ))}
             </div>
           )}
           <button
@@ -211,12 +226,6 @@ export default function DriverTrip({
           {shipment.pod?.photo_count
             ? " · " + shipment.pod.photo_count + " عکس ثبت شد"
             : ""}
-        </p>
-      )}
-      {(shipment.route_km || shipment.eta_hours) && (
-        <p className="muted">
-          {shipment.route_km ? shipment.route_km + " کیلومتر" : ""}
-          {shipment.eta_hours ? " · حدود " + shipment.eta_hours + " ساعت" : ""}
         </p>
       )}
     </section>

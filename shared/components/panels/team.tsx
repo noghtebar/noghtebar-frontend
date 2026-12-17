@@ -6,6 +6,20 @@ import type { Mutate } from "@/lib/workspace-types";
 import Link from "@/lib/navigation";
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
+
+function verificationLabel(user: User) {
+  const status = user.role === "owner" ? user.kyc_status : user.driver_onboarding_status;
+  const approved = user.role === "owner"
+    ? status === "approved"
+    : user.verified && (user.role !== "driver" || status === "approved");
+  if (approved) {
+    return <span className="verified"><ShieldCheck size={16} />احراز شده</span>;
+  }
+  const label = status === "rejected" ? "نیازمند اصلاح"
+    : status === "draft" || status === "missing" ? "پرونده ارسال نشده" : "در انتظار بررسی";
+  return <span className="muted">{label}</span>;
+}
+
 export default function Team({
   team,
   busy,
@@ -108,14 +122,7 @@ export default function Team({
                     )}
                   </td>
                   <td role="cell" data-label="احراز حساب">
-                    {u.verified ? (
-                      <span className="verified">
-                        <ShieldCheck size={16} />
-                        احراز شده
-                      </span>
-                    ) : (
-                      <span className="muted">در انتظار بررسی</span>
-                    )}
+                    {verificationLabel(u)}
                   </td>
                   <td role="cell" data-actions="true">
                     {!canVerify ? (

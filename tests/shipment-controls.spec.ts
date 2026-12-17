@@ -8,7 +8,7 @@ test.use({
   serviceWorkers: "block",
 });
 
-async function mockPanel(page: Page, role: "owner" | "driver") {
+async function mockPanel(page: Page, role: "owner" | "driver" | "inspector") {
   const user = {
     id: 12,
     role,
@@ -30,6 +30,9 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
       ...shipmentCsrf,
       "/api/notifications/summary/": { unread: 0, latest_unread_id: null },
       "/api/shipments/": { count: 0, results: [] },
+      "/api/shipments/recent-places/": {
+        origin: [], destination: [{ name: "تهران" }, { name: "تهران", province: "تهران" }],
+      },
       "/api/onboarding/": {
         user,
         profile: {
@@ -60,6 +63,54 @@ async function mockPanel(page: Page, role: "owner" | "driver") {
   });
 }
 
+test("inspector uploads and submits the report for the active inspection stage", async ({ page }) => {
+  await mockPanel(page, "inspector");
+  let status = "en_route_pickup";
+  let holdResume = "";
+  await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
+    id: 42, code: "QA-42", title: "بار آزمایشی", status, hold_resume: holdResume, inspector: 12, driver: 13,
+    origin: "تهران", destination: "مشهد", weight: "8", vehicle_type: "truck",
+    price: 10000000, pickup_date: "2027-01-01",
+    events: [], offers: [], documents: [], inspections: [],
+  } }));
+  await page.route("**/api/shipments/42/inspection-photos/", (route) => route.fulfill({
+    status: 200,
+    json: { photos: [{ id: 1, kind: "cargo", name: "photo.png", url: "/photo.png" }] },
+  }));
+  await page.route("**/api/shipments/42/inspection-report/", (route) =>
+    route.fulfill({ status: 200, json: { id: 1 } }),
+  );
+  await page.goto(roleOrigin("inspector") + "/inspector/inspections/42");
+  await expect(page.getByText("بازرسی بارگیری بعد از ثبت رسیدن راننده", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "ارسال به مرکز عملیات" })).toHaveCount(0);
+
+  const photo = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  for (const [shipmentStatus, resume, stage, label] of [
+    ["arrived_pickup", "", "loading", "بارگیری"],
+    ["on_hold", "near_destination", "delivery", "تحویل"],
+  ]) {
+    status = shipmentStatus;
+    holdResume = resume;
+    await page.reload();
+    const heading = page.getByRole("heading", { name: new RegExp("بازرسی " + label) });
+    await expect(heading).toBeVisible();
+    if (stage === "delivery")
+      await expect(page.getByRole("heading", { name: /بازرسی بارگیری/ })).toHaveCount(0);
+    const form = page.locator("section").filter({ has: heading }).last();
+    await form.getByLabel("شماره پلمب").fill("QA-42");
+    const uploaded = page.waitForResponse(response => response.url().endsWith("/inspection-photos/"));
+    await form.locator("label.upload-btn").filter({ hasText: "عکس کالا" })
+      .locator('input[type="file"]').setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
+    expect((await uploaded).status()).toBe(200);
+    const saved = page.waitForRequest("**/api/shipments/42/inspection-report/");
+    await form.getByRole("button", { name: "ارسال به مرکز عملیات", exact: true }).click();
+    expect((await saved).postDataJSON()).toMatchObject({ stage, finalize: true, seal_number: "QA-42" });
+  }
+});
+
 test("owner selects route cities with keyboard and validates the pin and origin address", async ({
   page,
 }) => {
@@ -67,12 +118,12 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   page.on("pageerror", (error) => browserErrors.push(error.message));
   await mockPanel(page, "owner");
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "owner-shipment-draft",
-      JSON.stringify({ title: "بار تست", weight: "11" }),
-    ),
-  );
+  await page.addInitScript(() => {
+    const key = "owner-shipment-draft:12:new";
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, JSON.stringify({ draft: { title: "بار تست", weight: "11" }, step: 0 }));
+    }
+  });
   await page.route("https://*.tile.openstreetmap.org/**", (route) =>
     route.abort(),
   );
@@ -139,6 +190,8 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await expect(recipientNameBeforeChoice).toHaveCount(0);
   await next.click();
   await expect(page.getByRole("group", { name: "تاریخ بارگیری" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("group", { name: "تاریخ بارگیری" })).toBeVisible();
   await page.getByRole("button", { name: "گیرنده", exact: true }).click();
   await page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" }).click();
   const recipientName = page.getByLabel(/نام و نام خانوادگی گیرنده/);
@@ -153,7 +206,7 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await page.getByLabel(/کد پستی گیرنده/).fill("۱۳۴۷۶۹۸۲۱۴");
   await next.click();
   await expect(recipientName).toHaveCount(0);
-  await expect(page.getByLabel("روش بارگیری")).toBeVisible();
+  await expect(page.getByLabel("روش بارگیری")).toHaveCount(0);
   await expect(page.getByLabel("روش تخلیه")).toHaveCount(0);
   await page.clock.setFixedTime(new Date("2026-12-17T10:30:00Z"));
   await page.getByRole("button", { name: "انتخاب تاریخ" }).click();
@@ -177,7 +230,35 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await fare.fill("۱۰۰۰۰۰۰۰");
   await expect(fare).toHaveValue("10,000,000");
   await page.getByLabel(/ارزش کالا/).fill("100,000,000");
+  await expect(page.locator('output[for="shipment-cargo-value"]'))
+    .toHaveText("معادل ارزش کالا ده میلیون تومان");
   await next.click();
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  const photo = (name: string) => ({ name, buffer: png, mimeType: "image/png" });
+  const uploaded: string[] = [];
+  let nextPhoto = 1;
+  await page.route("**/api/draft-photos/shipment/**", (route) => {
+    const request = route.request();
+    if (request.method() === "DELETE") return route.fulfill({ status: 204 });
+    uploaded.push(request.postDataBuffer()?.toString().match(/filename="([^"]+)"/)?.[1] ?? "");
+    const currentId = new URL(request.url()).pathname.match(/shipment\/(\d+)\/$/)?.[1];
+    return route.fulfill({ json: { id: currentId ?? String(nextPhoto++) } });
+  });
+  const picker = page.getByLabel(/تصاویر کالا/);
+  await picker.setInputFiles(photo("first.png"));
+  await expect(page.getByText("first.png", { exact: true })).toBeVisible();
+  await picker.setInputFiles([photo("second.png"), photo("third.png")]);
+  const photos = page.locator(".photo-gallery");
+  await expect(photos.getByRole("img")).toHaveCount(3);
+  await page.getByLabel("جایگزینی تصویر 2").setInputFiles(photo("second-new.png"));
+  await page.getByRole("button", { name: "حذف تصویر 3" }).click();
+  await expect(photos.getByRole("img")).toHaveCount(2);
+  await expect(photos.getByText("first.png")).toBeVisible();
+  await expect(photos.getByText("second-new.png")).toBeVisible();
+  expect(uploaded).toEqual(["first.png", "second.png", "third.png", "second-new.png"]);
   await next.click();
   await page.getByText("سایر (بار مخصوص تست)", { exact: true }).click();
   await expect(page.getByRole("button", { name: "کالا", exact: true })).toHaveAttribute("aria-current", "step");
@@ -210,7 +291,146 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   const payload = (await submit).postDataJSON();
   expect(payload).toMatchObject({ price: 10000000, cargo_value: 10000000, recipient_is_self: false });
   expect(payload).not.toHaveProperty("unloading_method");
+  expect(payload.photo_tokens).toEqual(["1", "2"]);
   expect(browserErrors).toEqual([]);
+});
+
+test("owner can replace and delete one saved cargo photo without changing the others", async ({ page }) => {
+  await mockPanel(page, "owner");
+  let documents = ["first", "second"].map((name, index) => ({
+    id: index + 1, name: name + ".png", url: "/api/cargo-photo/" + name + ".png", uploaded_by: 12, is_image: true,
+  }));
+  await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
+    id: 42, owner: 12, code: "QA-42", status: "pending", title: "بار آزمایشی",
+    origin: "تهران", destination: "مشهد", weight: "2", vehicle_type: "truck",
+    price: 10000000, pickup_date: "2099-01-01", events: [], offers: [], inspections: [], documents,
+  } }));
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.route("**/api/cargo-photo/**", (route) =>
+    route.fulfill({ body: png, contentType: "image/png" }));
+  await page.route("**/api/documents/1/photo/", (route) => {
+    if (route.request().method() === "DELETE") {
+      documents = documents.filter((doc) => doc.id !== 1);
+      return route.fulfill({ status: 204 });
+    }
+    expect(route.request().method()).toBe("PATCH");
+    documents = documents.map((doc) => doc.id === 1
+      ? { ...doc, name: "replacement.png", url: "/api/cargo-photo/replacement.png" }
+      : doc);
+    return route.fulfill({ json: documents[0] });
+  });
+  await page.goto(roleOrigin("owner") + "/owner/shipments/42");
+  await expect(page.getByRole("img", { name: "first.png" })).toBeVisible();
+  await page.getByLabel("جایگزینی first.png").setInputFiles({
+    name: "replacement.png", mimeType: "image/png", buffer: png,
+  });
+  await expect(page.getByRole("img", { name: "replacement.png" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "first.png" })).toHaveCount(0);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "حذف replacement.png" }).click();
+  await expect(page.getByRole("img", { name: "replacement.png" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "second.png" })).toBeVisible();
+});
+
+test("owner can replace and delete complaint photos before submission and while pending", async ({ page }) => {
+  await mockPanel(page, "owner");
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  const file = (name: string) => ({ name, buffer: png, mimeType: "image/png" });
+  const complaint = {
+    id: 8, type: "other", description: "شرح آزمایشی برای ثبت شکایت", created_at: "2026-01-01",
+    status: "pending", photos: [] as { id: number; url: string }[], messages: [],
+  };
+  const uploaded: string[] = [];
+  let nextPhoto = 1;
+  await page.route("**/api/draft-photos/complaint/**", (route) => {
+    const request = route.request();
+    if (request.method() === "DELETE") return route.fulfill({ status: 204 });
+    uploaded.push(request.postDataBuffer()?.toString().match(/filename="([^"]+)"/)?.[1] ?? "");
+    const currentId = new URL(request.url()).pathname.match(/complaint\/(\d+)\/$/)?.[1];
+    return route.fulfill({ json: { id: currentId ?? String(nextPhoto++) } });
+  });
+  await page.route("**/api/complaints/", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON().photo_tokens).toEqual(["1"]);
+      complaint.photos = [{ id: 1, url: "/api/complaint-test/photo.png?v=1" }];
+      return route.fulfill({ json: complaint });
+    }
+    return route.fulfill({ json: { results: [complaint] } });
+  });
+  await page.route("**/api/complaints/8/", (route) => route.fulfill({ json: complaint }));
+  await page.route("**/api/complaint-test/**", (route) => route.fulfill({ body: png, contentType: "image/png" }));
+  await page.route("**/api/complaint-photos/1/", (route) => {
+    if (route.request().method() === "DELETE") {
+      complaint.photos = [];
+      return route.fulfill({ status: 204 });
+    }
+    expect(route.request().method()).toBe("PATCH");
+    const photo = { id: 1, url: "/api/complaint-test/photo.png?v=2" };
+    complaint.photos = [photo];
+    return route.fulfill({ json: photo });
+  });
+  await page.goto(roleOrigin("owner") + "/owner/complaints");
+  await page.getByLabel("انتخاب تصاویر").setInputFiles([file("first.png"), file("second.png")]);
+  await expect(page.getByRole("img", { name: "پیش‌نمایش second.png" })).toBeVisible();
+  await page.getByLabel("جایگزینی تصویر 1", { exact: true }).setInputFiles(file("new.png"));
+  await expect(page.getByRole("img", { name: "پیش‌نمایش new.png" })).toBeVisible();
+  await page.getByRole("button", { name: "حذف تصویر 2", exact: true }).click();
+  await expect(page.getByRole("img", { name: "پیش‌نمایش new.png" })).toBeVisible();
+  await expect(page.getByRole("img", { name: /پیش‌نمایش (first|second)/ })).toHaveCount(0);
+  await page.getByLabel("موضوع").selectOption("other");
+  await page.getByLabel("شرح شکایت").fill(complaint.description);
+  await page.getByRole("button", { name: "ثبت شکایت", exact: true }).click();
+  expect(uploaded).toEqual(["first.png", "second.png", "new.png"]);
+  const preview = page.getByRole("img", { name: "تصویر ۱", exact: true });
+  await expect(preview).toHaveAttribute("src", /v=1&preview=1$/);
+  await page.getByLabel("جایگزینی تصویر ثبت‌شده 1").setInputFiles(file("saved.png"));
+  await expect(preview).toHaveAttribute("src", /v=2&preview=1$/);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "حذف تصویر ثبت‌شده 1" }).click();
+  await expect(preview).toHaveCount(0);
+});
+
+test("choosing a saved destination fills its saved recipient", async ({ page }) => {
+  await mockPanel(page, "owner");
+  await page.addInitScript(() => sessionStorage.setItem("owner-shipment-draft:12:new", JSON.stringify({
+    draft: { title: "بار تست", weight: "2", cargo_type: "کاغذ تحریر" }, step: 2,
+  })));
+  await page.route("**/api/addresses/**", (route) => route.fulfill({ json: {
+    next: null, results: [{ id: 21, city: "قم", label: "انبار مشتری", address: "قم، انبار مشتری",
+      recipient_name: "گیرنده آزمایشی", phone: "09123456780" }],
+  } }));
+  await page.goto(roleOrigin("owner") + "/owner/shipments/new");
+  await page.getByRole("combobox", { name: /شهر مقصد/ }).click();
+  await page.getByRole("option", { name: /انبار مشتری/ }).click();
+  await expect(page.getByLabel(/نشانی دقیق مقصد/)).toHaveValue("قم، انبار مشتری");
+  await page.getByRole("button", { name: "مرحله بعد" }).click();
+  await expect(page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel(/نام و نام خانوادگی گیرنده/)).toHaveValue("گیرنده آزمایشی");
+});
+
+test("owner edits the existing shipment from the registration wizard", async ({ page }) => {
+  await mockPanel(page, "owner");
+  await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
+    id: 42, code: "QA-42", status: "pending", title: "بار قبلی", cargo_type: "کاغذ تحریر", weight: "2.00",
+    origin: "قزوین", origin_province: "قزوین", origin_address: "انبار قدیمی قزوین",
+    origin_lat: "36.27", origin_lng: "50.00", destination: "ساری", destination_province: "مازندران",
+    recipient_is_self: true, pickup_date: "2099-01-01",
+    tractor_type: "trailer", trailer_variants: ["flatbed"], price: 10000000, cargo_value: 10000000,
+  } }));
+  await page.goto(roleOrigin("owner") + "/owner/shipments/new?edit=42");
+  await page.getByLabel(/عنوان محموله/).fill("بار ویرایش‌شده");
+  await page.getByRole("button", { name: "بازبینی", exact: true }).click();
+  const saved = page.waitForRequest((request) =>
+    new URL(request.url()).pathname === "/api/shipments/42/" && request.method() === "PATCH",
+  );
+  await page.getByRole("button", { name: "ذخیرهٔ تغییرات" }).click();
+  expect((await saved).postDataJSON().title).toBe("بار ویرایش‌شده");
 });
 
 for (const knownRecipient of [true, false]) {
@@ -222,16 +442,26 @@ for (const knownRecipient of [true, false]) {
       recipient_national_id: "",
       recipient_postal_code: "1347698214",
     };
-    await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: {
+    const shipment = {
       id: 42, title: "بار قبلی", cargo_type: "کاغذ تحریر", weight: "2.00",
+      code: "QA-42", status: "completed",
       origin: "قزوین", origin_province: "قزوین", origin_address: "انبار قدیمی قزوین",
       origin_lat: "36.27", origin_lng: "50.00",
       destination: "ساری", destination_province: "مازندران",
       ...recipient,
       pickup_date: "2020-01-01", pickup_window: "08-12",
       tractor_type: "trailer", trailer_variants: ["flatbed"], price: 10000000, cargo_value: 10000000,
-    } }));
-    await page.goto(roleOrigin("owner") + "/owner/shipments/new?repeat=42");
+    };
+    await page.route("**/api/shipments/42/", (route) => route.fulfill({ json: shipment }));
+    await page.route(
+      (url) => url.pathname === "/api/shipments/" && url.searchParams.has("page"),
+      (route) => route.fulfill({ json: { count: 1, results: [shipment] } }),
+    );
+    await page.goto(roleOrigin("owner") + "/owner/shipments");
+    const actions = page.locator("[data-actions]");
+    await expect(actions.getByRole("link", { name: "جزئیات QA-42" })).toBeVisible();
+    await expect(actions.locator("svg")).toHaveCount(0);
+    await actions.getByRole("link", { name: "ثبت مجدد بار", exact: true }).click();
     await page.getByRole("button", { name: "گیرنده", exact: true }).click();
     const other = page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" });
     const self = page.getByRole("button", { name: "بله، بار برای خودم است" });
@@ -289,6 +519,7 @@ test("driver steps reflect saved progress and cards distinguish rejected and mis
   await mockPanel(page, "driver");
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(roleOrigin("driver") + "/driver/onboarding");
+  await expect(page.getByText("بخش پیشنهادها پس از تأیید پرونده و در صورت معتبر بودن مدارک در دسترس قرار می‌گیرد.")).toBeVisible();
   await expect(page.getByRole("tab", { name: /مدارک/ })).toHaveAttribute(
     "aria-current",
     "step",
@@ -349,7 +580,7 @@ test("first vehicle uses the license saved in the identity step", async ({ page 
   await page.getByLabel("دو رقم پلاک").fill("12");
   await page.getByLabel("سه رقم پلاک").fill("345");
   await page.getByLabel("کد ایران").fill("67");
-  await page.getByLabel("شماره هوشمند").fill("1234567");
+  await page.getByLabel(/شمارهٔ هوشمند/).fill("1234567");
   await page.getByRole("button", { name: "بازبینی", exact: true }).click();
   const saved = page.waitForRequest((request) =>
     new URL(request.url()).pathname === "/api/vehicle/" && request.method() === "PUT",
@@ -376,7 +607,7 @@ test("editing a saved truck plate and smart card keeps the registered capacity",
   await page.getByRole("tab", { name: "خودرو", exact: true }).click();
   await page.getByRole("button", { name: "تریلی", exact: true }).click();
   await page.getByRole("button", { name: /تیغه/ }).click();
-  await page.getByLabel("شماره هوشمند").fill("7654321");
+  await page.getByLabel(/شمارهٔ هوشمند/).fill("7654321");
   await page.getByLabel("سه رقم پلاک").fill("543");
   await page.getByRole("button", { name: "بازبینی", exact: true }).click();
   const saved = page.waitForRequest((request) =>
@@ -456,7 +687,7 @@ test("owner shipment details show recipient first and use the review labels and 
   await expect(page.getByText(/تریلی، ترانزیت/)).toBeVisible();
   expect((await recipient.boundingBox())!.y).toBeLessThan((await page.locator(".big-route").boundingBox())!.y);
   await expect(page.getByRole("heading", { name: "داستان این مسیر" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "درخواست ویرایش حمل", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "درخواست ویرایش حمل", exact: true })).toHaveAttribute("href", /\/owner\/shipments\/new\?edit=42$/);
   await page.getByRole("button", { name: "درخواست لغو", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("درخواست لغو");
 });
@@ -489,14 +720,14 @@ test("owner and driver see the same cargo facts and live shipment updates", asyn
 
   await page.goto(roleOrigin("driver") + "/driver/shipments/42?tab=active");
   const sharedFacts = [
-    "تریلی، ترانزیت چادری", "۸ تا ۲۰", "۲٫۵ تن (۲٬۵۰۰ کیلوگرم)",
+    "تریلی، ترانزیت (چادری)", "۸ تا ۲۰", "۲٫۵ تن (۲٬۵۰۰ کیلوگرم)",
     "طول ۳٫۵ متر، ارتفاع ۱٫۵ متر",
   ];
   for (const value of sharedFacts) await expect(page.getByText(value, { exact: true })).toBeVisible();
   await expect(page.getByText("نشانی مقصد آزمون", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /شروع به حرکت/ })).toHaveCount(0);
   await page.getByRole("button", { name: "رسیدم به محل بارگیری" }).click();
-  await expect(page.getByText("در انتظار تأیید متصدی...")).toBeVisible();
+  await expect(page.getByText("در انتظار ثبت بازرسی توسط متصدی.")).toBeVisible();
 
   await page.unroute("**/api/shipments/42/");
   await mockPanel(page, "owner");

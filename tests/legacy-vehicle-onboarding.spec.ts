@@ -54,7 +54,7 @@ for (const [caseName, previousLicense] of [
     await page.getByLabel("دو رقم پلاک").fill("12");
     await page.getByLabel("سه رقم پلاک").fill("345");
     await page.getByLabel("کد ایران").fill("67");
-    await page.getByLabel("شماره هوشمند").fill("1234567");
+    await page.getByLabel(/شمارهٔ هوشمند/).fill("1234567");
     await page.getByRole("button", { name: "بازبینی", exact: true }).click();
     const saved = page.waitForRequest((request) =>
       new URL(request.url()).pathname === "/api/vehicle/" && request.method() === "PUT",

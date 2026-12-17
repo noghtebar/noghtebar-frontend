@@ -1,5 +1,5 @@
 "use client";
-import { SavedAttachment, SelectedUploadPreviews } from "../upload-preview";
+import { DraftPhotoGallery, type DraftPhoto, PhotoActions, SavedAttachment } from "../upload-preview";
 import { usePortalRefresh } from "@/lib/realtime";
 import { LocalizedTextarea } from "@/components/input-normalizer";
 import { toPersianDigits } from "@/lib/digits";
@@ -12,7 +12,7 @@ import {
   type Role,
   type Shipment,
 } from "@/lib/api";
-import { ClipboardList, FilePlus, Images, Send } from "lucide-react";
+import { ClipboardList, FilePlus, Send } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Badge, Empty } from "../ui";
 
@@ -36,10 +36,9 @@ export default function Complaints({ role }: { role: Role }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("");
-  const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
-  const photoCount = selectedPhotos.length;
+  const [selectedPhotos, setSelectedPhotos] = useState<DraftPhoto[]>([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const isOwner = role === "owner";
-  const photoLimit = 10;
 
   async function load(keep?: number) {
     const page = await api<Page<Complaint>>("complaints/");
@@ -72,10 +71,7 @@ export default function Complaints({ role }: { role: Role }) {
     const form = event.currentTarget;
     const data = new FormData(form);
     const shipment = String(data.get("shipment") || "");
-    const files = data
-      .getAll("photos")
-      .filter((file): file is File => file instanceof File && file.size > 0)
-      .slice(0, photoLimit);
+    if (uploadingPhotos) return;
     setBusy(true);
     setError("");
     try {
@@ -83,12 +79,8 @@ export default function Complaints({ role }: { role: Role }) {
         type: String(data.get("type") || ""),
         shipment: shipment ? Number(shipment) : null,
         description: String(data.get("description") || ""),
+        photo_tokens: selectedPhotos.map(({ id }) => id),
       });
-      for (const file of files) {
-        const body = new FormData();
-        body.append("file", file);
-        await api("complaints/" + created.id + "/photos/", "POST", body);
-      }
       form.reset();
       setSelectedPhotos([]);
       await load(created.id);
@@ -126,6 +118,36 @@ export default function Complaints({ role }: { role: Role }) {
       await load(selected.id);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function managePhoto(id: number, file?: File) {
+    if (!selected || (!file && !window.confirm("این تصویر از شکایت حذف شود؟"))) return;
+    const complaintId = selected.id;
+    setBusy(true);
+    setError("");
+    try {
+      const path = "complaint-photos/" + id + "/";
+      let replacement: Complaint["photos"][number] | undefined;
+      if (file) {
+        const body = new FormData();
+        body.set("file", file);
+        replacement = await api<Complaint["photos"][number]>(path, "PATCH", body);
+      } else {
+        await api(path, "DELETE");
+      }
+      const update = (complaint: Complaint) => complaint.id !== complaintId ? complaint : {
+        ...complaint,
+        photos: replacement
+          ? complaint.photos.map((photo) => photo.id === id ? replacement : photo)
+          : complaint.photos.filter((photo) => photo.id !== id),
+      };
+      setSelected((current) => current && update(current));
+      setItems((current) => current && { ...current, results: current.results.map(update) });
+    } catch (reason) {
+      setError((reason as Error).message);
     } finally {
       setBusy(false);
     }
@@ -190,9 +212,16 @@ export default function Complaints({ role }: { role: Role }) {
         {selected.description}
       </p>
       {selected.photos.length > 0 && (
-        <div className="attachment-grid">
+        <div className="photo-gallery">
           {selected.photos.map((photo, index) => (
-            <SavedAttachment key={photo.id} url={photo.url} name={"تصویر " + toPersianDigits(index + 1)} image />
+            <div className="photo-gallery-item" key={photo.id}>
+              <SavedAttachment url={photo.url} name={"تصویر " + toPersianDigits(index + 1)} image />
+              {isOwner && selected.status === "pending" && (
+                <PhotoActions name={`تصویر ثبت‌شده ${index + 1}`} disabled={busy}
+                  onReplace={(file) => managePhoto(photo.id, file)}
+                  onRemove={() => void managePhoto(photo.id)} />
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -293,35 +322,10 @@ export default function Complaints({ role }: { role: Role }) {
                   rows={4}
                 />
               </label>
-              <label className="full">
-                <span>
-                  تصاویر <small>(اختیاری)</small>
-                </span>
-                <span className="owner-complaints-picker">
-                  <Images size={20} aria-hidden="true" />
-                  <span>
-                    <strong>انتخاب تصاویر</strong>
-                    <small>
-                      {photoCount
-                        ? `${toPersianDigits(photoCount)} تصویر انتخاب شده`
-                        : `JPG یا PNG · حداکثر ${toPersianDigits(photoLimit)} تصویر`}
-                    </small>
-                  </span>
-                  <input
-                    aria-label="انتخاب تصاویر"
-                    name="photos"
-                    type="file"
-                    accept="image/jpeg,image/png"
-                    multiple
-                    onChange={(event) =>
-                      setSelectedPhotos(Array.from(event.target.files ?? []).slice(0, photoLimit))
-                    }
-                  />
-                </span>
-              </label>
-              <SelectedUploadPreviews files={selectedPhotos} />
+              <DraftPhotoGallery purpose="complaint" photos={selectedPhotos} disabled={busy}
+                label="انتخاب تصاویر" onChange={setSelectedPhotos} onBusy={setUploadingPhotos} />
               <div className="full owner-complaints-submit">
-                <button className="btn" disabled={busy}>
+                <button className="btn" disabled={busy || uploadingPhotos}>
                   <Send size={16} aria-hidden="true" />
                   {busy ? "در حال ثبت…" : "ثبت شکایت"}
                 </button>

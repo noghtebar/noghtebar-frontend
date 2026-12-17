@@ -13,6 +13,9 @@ type City = {
   lat: number | null;
   lng: number | null;
 };
+export type SavedShipmentAddress = { id: number; label: string; city: string; address: string; recipient_name: string; phone: string };
+export type PreviousShipmentCity = { name: string; province?: string };
+type PlaceOption = City & { savedAddress?: SavedShipmentAddress };
 type Place = {
   city: string;
   cityId: number | null;
@@ -31,6 +34,7 @@ export const tehranZones = [
   "جنوب و جنوب شرق",
 ];
 const zones = tehranZones.map((name) => ({ id: name, name }));
+const cityKey = (name: string) => name.replace(/[\s\u200c]+/g, "").replaceAll("ي", "ی").replaceAll("ك", "ک");
 
 export function findCity(
   name: string,
@@ -39,7 +43,7 @@ export function findCity(
 ) {
   if (cityId) return cityRows.find((city) => city.id === cityId);
   return cityRows.find(
-    (city) => city.name === name && (!province || city.province === province),
+    (city) => cityKey(city.name) === cityKey(name) && (!province || city.province === province),
   );
 }
 
@@ -78,27 +82,59 @@ export default function OwnerShipmentPlace({
   addressRequired,
   issue,
   onChange,
+  addresses = [],
+  recentCities = [],
+  onSavedAddress,
 }: {
   place: Place;
   label: string;
   addressRequired?: boolean;
   issue?: { field: string; message: string };
   onChange: (place: Partial<Place>) => void;
+  addresses?: SavedShipmentAddress[];
+  recentCities?: PreviousShipmentCity[];
+  onSavedAddress?: (address: SavedShipmentAddress) => void;
 }) {
   const [pinError, setPinError] = useState("");
   const { city, cityId, province, zone, address, lat, lng } = place;
   const addressEdited = useRef(Boolean(address));
   const selected = findCity(city, province, cityId);
   const isTehran = selected?.name === "تهران";
+  // Historical records may omit the province for a city used more recently.
+  const recentIds = new Set<number>();
+  const recent = recentCities.flatMap(({ name, province }) => {
+    const match = findCity(name, province);
+    if (!match || recentIds.has(match.id)) return [];
+    recentIds.add(match.id);
+    return [match];
+  });
+  const addressOptions: PlaceOption[] = addresses.map((item) => {
+    const matches = cityRows.filter((city) => cityKey(city.name) === cityKey(item.city));
+    const city = matches.length === 1 ? matches[0] : null;
+    return {
+      id: -item.id, name: item.label, province: city?.province || "",
+      lat: city?.lat ?? null, lng: city?.lng ?? null, savedAddress: item,
+    };
+  });
 
-  function chooseCity(next: City | null) {
+  function chooseCity(next: PlaceOption | null) {
     setPinError("");
+    if (next?.savedAddress) {
+      const { savedAddress } = next;
+      const city = next.province ? findCity(savedAddress.city, next.province) : undefined;
+      addressEdited.current = true;
+      onChange({ city: city?.name || "", cityId: city?.id ?? null, province: city?.province || "",
+        zone: "", address: savedAddress.address, lat: "", lng: "" });
+      if (!city) setPinError("شهر این نشانی را از فهرست مشخص کنید.");
+      onSavedAddress?.(savedAddress);
+      return;
+    }
     if (next?.id === selected?.id) return;
     const keepPin =
       next && lat && lng && pinWithinCity(Number(lat), Number(lng), next);
     if (!keepPin && lat && lng && next)
       setPinError("نقطهٔ قبلی خارج از شهر انتخاب‌شده بود و پاک شد.");
-    const clearAddress = !keepPin && Boolean(lat && lng);
+    const clearAddress = !keepPin && Boolean(selected);
     if (clearAddress) addressEdited.current = false;
     onChange({
       city: next?.name || "",
@@ -114,7 +150,8 @@ export default function OwnerShipmentPlace({
     <div className="owner-place">
       <div className="owner-place-fields">
         <ShipmentSearchSelect
-          options={cityRows}
+          options={[...addressOptions, ...recent, ...cityRows.filter(({ id }) => !recentIds.has(id))]}
+          openOnFocus
           value={selected || null}
           onChange={chooseCity}
           label={"شهر " + label}
@@ -169,7 +206,7 @@ export default function OwnerShipmentPlace({
           let newAddress: string | undefined;
           if (found) {
             if (!addressEdited.current) newAddress = found;
-          } else if (moved) {
+          } else if (moved && !addressEdited.current) {
             addressEdited.current = false;
             newAddress = "";
           }
