@@ -32,9 +32,13 @@ function coarseKind(tractor: string, trailer: string) {
 function capacityOf(tractor: string, specs: Record<string, string>) {
   const weight: Record<string, number> = { "2-3": 3, "3-5": 5, "5+": 8 };
   if (specs.weight && weight[specs.weight]) return weight[specs.weight];
-  if (tractor === "trailer") return 22;
-  if (tractor === "khavar") return 6;
-  return 12;
+  const standardCapacity: Record<string, number> = {
+    khavar: 6,
+    single_truck: 10,
+    tandem_truck: 15,
+    trailer: 27,
+  };
+  return standardCapacity[tractor] ?? 12;
 }
 
 export default function VehicleWizard({
@@ -44,6 +48,7 @@ export default function VehicleWizard({
 }: {
   identityLicense?: string;
   initial?: {
+    capacity?: number | string;
     tractor_type?: string;
     trailer_type?: string;
     plate?: string;
@@ -172,13 +177,19 @@ export default function VehicleWizard({
       setError(problem || inputRules.licenseNumber.message);
       return;
     }
+    const savedCapacity = Number(initial?.capacity);
+    const capacityInputsUnchanged = initial?.tractor_type === tractor &&
+      (initial.specs?.weight || "") === (specs.weight || "");
+    const capacity = capacityInputsUnchanged && Number.isFinite(savedCapacity) && savedCapacity > 0
+      ? savedCapacity
+      : capacityOf(tractor, specs);
     setBusy(true);
     setError("");
     try {
       await onSubmit({
         kind: coarseKind(tractor, trailer),
         plate,
-        capacity: capacityOf(tractor, specs),
+        capacity,
         license_number: license,
         available: true,
         tractor_type: tractor,

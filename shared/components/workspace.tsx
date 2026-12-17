@@ -46,6 +46,7 @@ import {
   Route,
   Search,
   ShieldAlert,
+  CircleUserRound,
   ShieldCheck,
   Users,
   Wallet,
@@ -173,7 +174,7 @@ const nav = [
 ];
 const appTabOrder: Record<Role, string[]> = {
   owner: ["shipments", "new", "invoices"],
-  driver: ["shipments", "onboarding", "notifications"],
+  driver: ["shipments", "settings", "notifications"],
   operator: [
     "shipments",
     "control",
@@ -193,8 +194,6 @@ const appPrimary: Record<Role, string> = {
 };
 const appTabLabels: Record<string, string> = {
   dashboard: "خانه",
-  onboarding: "مدارک",
-  documents: "مدارک",
   invoices: "مالی",
   control: "اتاق کنترل",
   crm: "پیگیری‌ها",
@@ -265,7 +264,7 @@ export default function Workspace({
     (section === "documents" && role === "owner") ||
     (section === "onboarding" && role === "driver");
   const title =
-    (isNew ? (searchParams.has("edit") ? "ویرایش درخواست حمل" : "ثبت درخواست حمل") : currentNav && navLabel(currentNav)) ||
+    (isNew ? (searchParams.has("edit") ? "ویرایش درخواست حمل" : "ثبت درخواست حمل") : accountSection ? "حساب کاربری" : currentNav && navLabel(currentNav)) ||
     (section === "notifications"
       ? "اعلان‌ها"
       : accountSection
@@ -744,6 +743,13 @@ export default function Workspace({
     primary: true,
   };
   if (role === "owner") links.push(newRequest);
+  if (role === "driver") links.push({
+    key: "settings",
+    label: "پروفایل",
+    icon: CircleUserRound,
+    href: base + "/settings",
+    active: accountSection,
+  });
   const tabs = ["dashboard", ...appTabOrder[role]]
     .flatMap((key) => links.filter((link) => link.key === key))
     .slice(0, 4);
