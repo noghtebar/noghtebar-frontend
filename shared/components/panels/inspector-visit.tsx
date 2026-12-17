@@ -25,11 +25,9 @@ const KINDS = [
 type Item = { key: string; label: string; checked: boolean; note: string };
 
 export function inspectionStage(shipment: Pick<Shipment, "status" | "hold_resume">) {
-  const status = shipment.status === "on_hold" && shipment.hold_resume
-    ? shipment.hold_resume
-    : shipment.status;
-  if (["near_destination", "delivered"].includes(status)) return "delivery";
-  if (["arrived_pickup", "loading", "waybill", "on_hold"].includes(status)) return "loading";
+  const status = shipment.status === "on_hold" ? shipment.hold_resume : shipment.status;
+  if (status === "near_destination" || status === "delivered") return "delivery";
+  if (status === "arrived_pickup" || status === "loading" || status === "waybill") return "loading";
   return null;
 }
 
