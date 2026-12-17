@@ -411,6 +411,11 @@ test("driver offer list updates after a notification and links to incomplete pro
       "/api/dashboard/": { notifications: 0 },
       "/api/places/": { provinces: [], cities: [] },
       "/api/shipments/": { count: approved ? 1 : 0, results: approved ? [offer] : [] },
+      "/api/onboarding/": {
+        user, profile: { status: "approved", national_id: "" }, editable: false,
+        vehicle: { kind: "trailer", tractor_type: "trailer", trailer_type: "flatbed", capacity: 22 },
+        documents: [], required_documents: [],
+      },
       "/api/notifications/summary/": { unread: 0, latest_unread_id: null },
     };
     return route.fulfill({ json: responses[path] || {} });
@@ -425,4 +430,8 @@ test("driver offer list updates after a notification and links to incomplete pro
   await expect(page.getByRole("heading", { name: "پیشنهاد تازه" })).toBeVisible();
   await expect(page.getByText(/۱۶ تا ۲۴/)).toBeVisible();
   await expect(guide).toHaveCount(0);
+  await page.goto(roleOrigin("driver") + "/driver/onboarding");
+  await expect(page.getByText("ظرفیت استاندارد خودرو")).toBeVisible();
+  await expect(page.getByText(/تا ۲۷ تن/)).toBeVisible();
+  await expect(page.getByText(/ظرفیت ثبت‌شده ۲۲ تن/)).toBeVisible();
 });

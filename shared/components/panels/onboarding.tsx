@@ -10,6 +10,7 @@ import { formatJalali } from "@/lib/jalali-date";
 import { ActionForm, type Field } from "../forms";
 import VehicleWizard from "./vehicle-wizard";
 import { describeVehicle } from "@/lib/vehicle-config";
+import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { Loading } from "../ui";
 import { PhotoUploadPicker, SavedAttachment, UploadPreview, previewSource } from "../upload-preview";
 type Credential = {
@@ -101,6 +102,7 @@ export default function Onboarding({
     [decisions, setDecisions] = useState<
       Record<number, { status: string; note: string }>
     >({});
+  const standards = useVehicleStandards();
   const path = review ? "drivers/" + driverId + "/profile/" : "onboarding/";
   const loadVersion = useRef(0);
   const load = useCallback(
@@ -156,6 +158,9 @@ export default function Onboarding({
   if (error) return <PanelError error={error} retry={() => void load()} />;
   if (!data) return <Loading />;
   const p = data.profile;
+  const vehicleStandard = data.vehicle?.tractor_type
+    ? standards[data.vehicle.tractor_type as keyof typeof standards]
+    : undefined;
   const missingVehicleTypes = Boolean(data.vehicle &&
     (!data.vehicle.tractor_type || !data.vehicle.trailer_type));
   const licenseFlow = Boolean(p.license_number || !data.vehicle || missingVehicleTypes);
@@ -557,7 +562,7 @@ export default function Onboarding({
                       : vehicles[data.vehicle.kind]) +
                     " · " +
                     data.vehicle.plate +
-                    " · " +
+                    " · ظرفیت ثبت‌شده " +
                     number(data.vehicle.capacity) +
                     " تن" +
                     (data.vehicle.smart_card_number
@@ -566,6 +571,12 @@ export default function Onboarding({
                   : "ثبت نشده"}
               </dd>
             </div>
+            {vehicleStandard && (
+              <div>
+                <dt>ظرفیت استاندارد خودرو</dt>
+                <dd>{vehicleLimitLabel(vehicleStandard.capacityTons, vehicleStandard.trailers[data.vehicle?.trailer_type || ""])}</dd>
+              </div>
+            )}
           </dl>
           {review ? (
             p.status === "submitted" && (
