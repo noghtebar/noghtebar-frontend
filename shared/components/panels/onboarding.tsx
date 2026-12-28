@@ -2,17 +2,18 @@
 import { inputRules } from "@/lib/input-validation";
 import { Chip, Step, StepButton, StepLabel, Stepper } from "@mui/material";
 import { PanelError, usePanelRefresh } from "../panel-feedback";
-import { fullName } from "@/lib/personal-name";
+import { fullName, withNameParts } from "@/lib/personal-name";
 import { profileEvent, usePortalRefresh } from "@/lib/realtime";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { IdCard, ShieldCheck, SlidersHorizontal, Truck } from "lucide-react";
 import { api, number, vehicles, type User } from "@/lib/api";
 import Link from "@/lib/navigation";
 import { formatJalali } from "@/lib/jalali-date";
-import { ActionForm, type Field } from "../forms";
+import { ActionForm, personalNameField, type Field } from "../forms";
 import VehicleWizard from "./vehicle-wizard";
-import ReviewField from "../review-field";
+import ReviewField, { ReviewGroup } from "../review-field";
 import { describeVehicle, tractorLabel, trailerLabel } from "@/lib/vehicle-config";
-import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
+import { capacityTenths, useVehicleCatalog, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { Loading } from "../ui";
 import { PhotoUploadPicker, SavedAttachment } from "../upload-preview";
 import { IdentityDetails } from "../identity-photo";
@@ -101,7 +102,7 @@ export default function Onboarding({
     [decisions, setDecisions] = useState<
       Record<number, { status: string; note: string }>
     >({});
-  const standards = useVehicleStandards();
+  const { standards, registration } = useVehicleCatalog();
   const path = review ? "drivers/" + driverId + "/profile/" : "onboarding/";
   const loadVersion = useRef(0);
   const identityForm = useRef<HTMLElement>(null);
@@ -183,8 +184,7 @@ export default function Onboarding({
     required: true,
   };
   const fields: Field[] = licenseFlow ? [
-    { name: "first_name", label: "نام", value: data.user.first_name || "", required: true, maxLength: 150 },
-    { name: "last_name", label: "نام خانوادگی", value: data.user.last_name || "", required: true, maxLength: 150 },
+    personalNameField(data.user),
     nationalId,
     {
       name: "license_number",
@@ -195,6 +195,7 @@ export default function Onboarding({
     },
     ...(p.license_expiry ? [licenseExpiry] : []),
   ] : [
+    personalNameField(data.user),
     nationalId,
     {
       name: "birth_date",
@@ -233,7 +234,9 @@ export default function Onboarding({
       required: true,
     },
   ];
-  const identityDone = !needsLicense && fields.every((field) => !field.required || field.value);
+  const identityDone = !needsLicense &&
+    (!licenseFlow || Boolean(data.user.first_name && data.user.last_name)) &&
+    fields.every((field) => field.name === "full_name" || !field.required || field.value);
   const vehicleDone = Boolean(data.vehicle && !missingVehicleTypes && (
     !licenseFlow || (data.vehicle.smart_card_number &&
       data.vehicle.license_number === p.license_number)
@@ -272,8 +275,24 @@ export default function Onboarding({
       : selectedStep ?? defaultStep;
   const vehicle = data.vehicle;
   const vehicleDetails = vehicle?.tractor_type
-    ? describeVehicle(vehicle.tractor_type, vehicle.trailer_type || "", vehicle.specs || {})
+    ? describeVehicle(vehicle.tractor_type, vehicle.trailer_type || "", vehicle.specs || {}, registration)
     : null;
+  const identityFields = fields.filter(({ name }) => ["national_id", "birth_date", "emergency_name", "emergency_phone", "address"].includes(name));
+  const licenseFields = fields.filter(({ name }) => ["license_number", "license_expiry", "insurance_expiry"].includes(name));
+  const correctionHref = editable ? undefined : "/driver/tickets";
+  function profileReviewField(field: Field) {
+    const value = field.type === "date" && field.value ? formatJalali(String(field.value)) : field.value;
+    return (
+      <ReviewField key={field.name} label={field.label} value={value || "تکمیل نشده"}
+        onEdit={editable ? () => editField(0, field.name) : undefined} href={correctionHref} />
+    );
+  }
+  function vehicleReviewField(label: string, value: string, field: string) {
+    return (
+      <ReviewField key={field} label={label} value={value || "ثبت نشده"}
+        onEdit={editable ? () => editField(1, field) : undefined} href={correctionHref} />
+    );
+  }
   const summaryFields = [
     ...fields.map((field) => ({
       label: field.label,
@@ -284,7 +303,7 @@ export default function Onboarding({
       { label: "نوع کشنده", value: vehicleDetails?.tractor },
       { label: "نوع گاری", value: vehicleDetails?.trailer },
       { label: "پلاک", value: vehicle.plate },
-      { label: "ظرفیت", value: number(vehicle.capacity) + " تن" },
+      { label: "ظرفیت", value: number(capacityTenths(vehicle.capacity)) + " تن" },
       { label: "شماره هوشمند", value: vehicle.smart_card_number },
       ...(vehicleDetails?.fields.map(({ title, value }) => ({ label: title, value })) ?? []),
     ] : [{ label: "خودرو", value: "ثبت نشده" }]),
@@ -410,7 +429,7 @@ export default function Onboarding({
             fields={fields}
             submit={reviewEdit ? "ذخیره و بازگشت به بازبینی" : "ذخیره و ادامه"}
             onSubmit={async (d) => {
-              const saved = await api<RecordData>("onboarding/", "PATCH", d);
+              const saved = await api<RecordData>("onboarding/", "PATCH", withNameParts(d, data.user));
               await load();
               setStep(vehicleDone && saved.profile.license_number === p.license_number ? (reviewEdit ? 3 : 2) : 1);
               setReviewEdit(null);
@@ -557,42 +576,49 @@ export default function Onboarding({
       {(review || step === 3) && (
         <section className="card form-card onboarding-summary">
           <h2>بازبینی پرونده</h2>
-          {review ? <IdentityDetails fields={summaryFields} tableLabel="اطلاعات راننده و خودرو" /> : <div className="detail-grid">
-            <div>
-              <ReviewField label="نام و نام خانوادگی" value={fullName(data.user) || "تکمیل نشده"}
-                onEdit={editable && licenseFlow ? () => editField(0, "first_name") : undefined}
-                href={!review && (!editable || !licenseFlow) ? "/driver/tickets" : undefined} />
+          {review ? (
+            <IdentityDetails fields={summaryFields} tableLabel="اطلاعات راننده و خودرو" />
+          ) : (
+            <div className="review-summary">
+              <div className="review-groups">
+                <div className="review-column">
+                  <ReviewGroup title="هویت و تماس" icon={IdCard}>
+                    <ReviewField label="نام و نام خانوادگی" value={fullName(data.user) || "تکمیل نشده"}
+                      onEdit={editable ? () => editField(0, "full_name") : undefined}
+                      href={correctionHref} />
+                    {identityFields.map(profileReviewField)}
+                  </ReviewGroup>
+                  <ReviewGroup title="گواهینامه و اعتبار مدارک" icon={ShieldCheck}>
+                    {licenseFields.map(profileReviewField)}
+                  </ReviewGroup>
+                </div>
+                <div className="review-column">
+                  <ReviewGroup title="خودرو و پلاک" icon={Truck}>
+                    {vehicleReviewField("نوع کشنده", vehicle?.tractor_type ? tractorLabel(vehicle.tractor_type) : "", "tractor")}
+                    {vehicleReviewField("نوع گاری", vehicle?.trailer_type ? trailerLabel(vehicle.tractor_type || "", vehicle.trailer_type) : "", "trailer")}
+                    {vehicleReviewField("پلاک", vehicle?.plate || "", "plate")}
+                    {vehicleReviewField("شماره هوشمند", vehicle?.smart_card_number || "", "smart")}
+                    {vehicle && <ReviewField
+                      label="ظرفیت ثبت‌شده"
+                      value={number(capacityTenths(vehicle.capacity)) + " تن"}
+                      onEdit={editable ? () => editField(1, "capacity") : undefined}
+                    />}
+                    {vehicleStandard && (
+                      <ReviewField label="ظرفیت استاندارد خودرو"
+                        value={vehicleLimitLabel(vehicleStandard.capacityTons, vehicleStandard.trailers[vehicle?.trailer_type || ""])} />
+                    )}
+                  </ReviewGroup>
+                  {vehicleDetails && vehicleDetails.fields.length > 0 && (
+                    <ReviewGroup title="مشخصات فنی خودرو" icon={SlidersHorizontal}>
+                      {vehicleDetails.fields.map(({ title, value, key }) => key === "groundHeight"
+                        ? <ReviewField key={key} label={title} value={value} />
+                        : vehicleReviewField(title, value, key))}
+                    </ReviewGroup>
+                  )}
+                </div>
+              </div>
             </div>
-            {fields.filter((field) => !["first_name", "last_name"].includes(field.name)).map((field) => (
-              <div key={field.name}>
-                <ReviewField label={field.label}
-                  value={field.type === "date" && field.value ? formatJalali(String(field.value)) : String(field.value || "تکمیل نشده")}
-                  onEdit={editable ? () => editField(0, field.name) : undefined}
-                  href={!editable && !review ? "/driver/tickets" : undefined} />
-              </div>
-            ))}
-            {([
-              ["نوع کشنده", data.vehicle?.tractor_type ? tractorLabel(data.vehicle.tractor_type) : "ثبت نشده", "tractor"],
-              ["نوع گاری", data.vehicle?.trailer_type ? trailerLabel(data.vehicle.tractor_type || "", data.vehicle.trailer_type) : "ثبت نشده", "trailer"],
-              ["پلاک", data.vehicle?.plate || "ثبت نشده", "plate"],
-              ["شماره هوشمند", data.vehicle?.smart_card_number || "ثبت نشده", "smart"],
-              ...(data.vehicle?.tractor_type ? describeVehicle(data.vehicle.tractor_type, data.vehicle.trailer_type || "", data.vehicle.specs || {}).fields
-                .map(field => [field.title, field.value, field.key] as const) : []),
-            ] as const).map(([label, value, field]) => (
-              <div key={field}>
-                <ReviewField label={label} value={value}
-                  onEdit={editable ? () => editField(1, field) : undefined}
-                  href={!editable && !review ? "/driver/tickets" : undefined} />
-              </div>
-            ))}
-            {data.vehicle && (
-              <div><ReviewField label="ظرفیت ثبت‌شده" value={number(data.vehicle.capacity) + " تن"} /></div>
-            )}
-            {vehicleStandard && (
-              <div><ReviewField label="ظرفیت استاندارد خودرو"
-                value={vehicleLimitLabel(vehicleStandard.capacityTons, vehicleStandard.trailers[data.vehicle?.trailer_type || ""])} /></div>
-            )}
-          </div>}
+          )}
           {review ? (
             p.status === "submitted" && (
               <ActionForm

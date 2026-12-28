@@ -1,8 +1,9 @@
 "use client";
 
 import { TrailerOptions } from "../trailer-options";
-import { toPersianDigits } from "@/lib/digits";
-import { useVehicleStandards, vehicleLimitLabel } from "@/lib/vehicle-standards";
+import { toAsciiDecimal, toPersianDigits } from "@/lib/digits";
+import { number } from "@/lib/api";
+import { capacityTenths, useVehicleCatalog, vehicleLimitLabel } from "@/lib/vehicle-standards";
 import { inputRules, matchVehiclePlate } from "@/lib/input-validation";
 import { LocalizedInput } from "@/components/input-normalizer";
 import ReviewField from "../review-field";
@@ -12,8 +13,6 @@ import {
   TRACTOR_TYPES,
   describeVehicle,
   getVehicleFields,
-  tractorLabel,
-  trailerLabel,
 } from "@/lib/vehicle-config";
 
 type VehicleDraft = {
@@ -21,6 +20,7 @@ type VehicleDraft = {
   trailer: string;
   plate: string;
   smart: string;
+  capacityInput: string | null;
   specs: Record<string, string>;
 };
 
@@ -50,6 +50,7 @@ export default function VehicleWizard({
     plate?: string;
     smart_card_number?: string;
     license_number?: string;
+    available?: boolean;
     specs?: Record<string, string>;
   };
   onSubmit: (data: {
@@ -66,11 +67,12 @@ export default function VehicleWizard({
 }) {
   const [step, setStep] = useState(initialEditField === "trailer" ? 1 : initialEditField && initialEditField !== "tractor" ? 2 : 0);
   const initialFocus = useRef(initialEditField);
-  const standards = useVehicleStandards();
+  const { standards, registration } = useVehicleCatalog();
   const [tractor, setTractor] = useState(initial?.tractor_type || "");
   const [trailer, setTrailer] = useState(initial?.trailer_type || "");
   const [plate, setPlate] = useState(initial?.plate || "");
   const [smart, setSmart] = useState(initial?.smart_card_number || "");
+  const [capacityInput, setCapacityInput] = useState<string | null>(null);
   const license = identityLicense || initial?.license_number || "";
   const [specs, setSpecs] = useState<Record<string, string>>(
     initial?.specs || {},
@@ -83,8 +85,22 @@ export default function VehicleWizard({
   const returnFocus = useRef<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const fields = getVehicleFields(tractor, trailer);
+  const vehicleFields = getVehicleFields(tractor, trailer, registration);
+  // The driver form temporarily hides the ground-height control.
+  const fields = vehicleFields.filter(({ key }) => key !== "groundHeight");
   const standard = standards[tractor as keyof typeof standards];
+  const limit = capacityOf(standard?.capacityTons ?? 12, tractor === "khavar" ? specs : {});
+  const savedCapacity = Number(initial?.capacity);
+  const keepsCapacity = initial?.tractor_type === tractor &&
+    (initial?.specs?.weight || "") === (specs.weight || "") &&
+    Number.isFinite(savedCapacity) && savedCapacity > 0;
+  const capacityText = capacityInput ?? String(keepsCapacity ? capacityTenths(savedCapacity) : limit);
+  const capacityProblem = !/^\d+(?:\.\d)?$/.test(capacityText) || Number(capacityText) < 0.1
+    ? "ظرفیت را به تن و با حداکثر یک رقم اعشار وارد کنید."
+    : capacityInput !== null && Number(capacityText) > limit
+      ? "ظرفیت این ترکیب حداکثر " + number(limit) + " تن است."
+      : "";
+  const description = describeVehicle(tractor, trailer, specs, registration);
 
   useEffect(() => {
     const container = wizard.current;
@@ -107,7 +123,7 @@ export default function VehicleWizard({
   }, [edit, step]);
 
   function startEdit(field: string) {
-    setEdit({ field, original: { tractor, trailer, plate, smart, specs } });
+    setEdit({ field, original: { tractor, trailer, plate, smart, capacityInput, specs } });
     setError("");
     setStep(field === "tractor" ? 0 : field === "trailer" ? 1 : 2);
   }
@@ -126,6 +142,7 @@ export default function VehicleWizard({
     setTrailer(original.trailer);
     setPlate(original.plate);
     setSmart(original.smart);
+    setCapacityInput(original.capacityInput);
     setSpecs(original.specs);
     returnToReview();
   }
@@ -139,12 +156,18 @@ export default function VehicleWizard({
       setTractor(value);
       setTrailer("");
       setSpecs({});
+      setCapacityInput(null);
     }
     setStep(1);
   }
 
   function chooseTrailer(value: string) {
-    const nextFields = getVehicleFields(tractor, value);
+    if (value === trailer) {
+      if (edit && fields.every((field) => specs[field.key])) returnToReview();
+      else setStep(2);
+      return;
+    }
+    const nextFields = getVehicleFields(tractor, value, registration);
     const nextSpecs = Object.fromEntries(
       nextFields
         .filter((field) =>
@@ -154,7 +177,7 @@ export default function VehicleWizard({
     );
     setTrailer(value);
     setSpecs(nextSpecs);
-    if (edit && nextFields.every((field) => nextSpecs[field.key])) {
+    if (edit && nextFields.every((field) => field.key === "groundHeight" || nextSpecs[field.key])) {
       returnToReview();
       return;
     }
@@ -168,7 +191,7 @@ export default function VehicleWizard({
     if (!inputRules.smartCard.accepts(smart)) return inputRules.smartCard.message;
     if (fields.some((field) => !specs[field.key]))
       return "همه مشخصات نمایش‌داده‌شده را انتخاب کنید.";
-    return "";
+    return capacityProblem;
   }
 
   async function save() {
@@ -177,12 +200,7 @@ export default function VehicleWizard({
       setError(problem || inputRules.licenseNumber.message);
       return;
     }
-    const savedCapacity = Number(initial?.capacity);
-    const capacityInputsUnchanged = initial?.tractor_type === tractor &&
-      (initial.specs?.weight || "") === (specs.weight || "");
-    const capacity = capacityInputsUnchanged && Number.isFinite(savedCapacity) && savedCapacity > 0
-      ? savedCapacity
-      : capacityOf(standard?.capacityTons ?? 12, tractor === "khavar" ? specs : {});
+    const capacity = capacityInput === null && keepsCapacity ? savedCapacity : Number(capacityText);
     setBusy(true);
     setError("");
     try {
@@ -191,7 +209,7 @@ export default function VehicleWizard({
         plate,
         capacity,
         license_number: license,
-        available: true,
+        available: initial?.available ?? true,
         tractor_type: tractor,
         trailer_type: trailer,
         smart_card_number: smart,
@@ -225,7 +243,7 @@ export default function VehicleWizard({
       </div>
       {step === 0 && (
         <div className="vehicle-options">
-          {TRACTOR_TYPES.map((item) => (
+          {(registration?.tractors ?? TRACTOR_TYPES).map((item) => (
             <button
               type="button"
               key={item.value}
@@ -243,7 +261,7 @@ export default function VehicleWizard({
       )}
       {step === 1 && (
         <div className="vehicle-options">
-          <TrailerOptions tractor={tractor} selected={[trailer]} onSelect={chooseTrailer} single />
+          <TrailerOptions tractor={tractor} selected={[trailer]} onSelect={chooseTrailer} registration={registration} single />
         </div>
       )}
       {step === 2 && (
@@ -274,12 +292,30 @@ export default function VehicleWizard({
               </small>
             </label>
           </div>
+          <fieldset className="vehicle-specifications">
+            <legend>ظرفیت بارگیری</legend>
+            {standard && <p className="info-note">حد استاندارد این ترکیب {vehicleLimitLabel(standard.capacityTons, standard.trailers[trailer])}</p>}
+            <div className="form-grid">
+              <label>
+                ظرفیت ثبت‌شده (تن)
+                <LocalizedInput
+                  inputMode="decimal"
+                  dir="ltr"
+                  data-vehicle-field="capacity"
+                  value={capacityText}
+                  aria-invalid={Boolean(capacityProblem)}
+                  aria-describedby="vehicle-capacity-help"
+                  onValueChange={(value) => setCapacityInput(toAsciiDecimal(value))}
+                />
+                <small id="vehicle-capacity-help" className={capacityProblem ? "error" : "muted"}>
+                  {capacityProblem || "حداکثر یک رقم اعشار"}
+                </small>
+              </label>
+            </div>
+          </fieldset>
           {fields.length > 0 && (
             <fieldset className="vehicle-specifications">
               <legend>مشخصات اتاق و بارگیر</legend>
-              {standard && (
-                <p className="info-note">ظرفیت استاندارد این ترکیب {vehicleLimitLabel(standard.capacityTons, standard.trailers[trailer])}</p>
-              )}
               <div className="form-grid">
                 {fields.map((field) => (
                   <label key={field.key}>
@@ -287,11 +323,15 @@ export default function VehicleWizard({
                     <select
                       data-vehicle-field={field.key}
                       value={specs[field.key] || ""}
-                      onChange={(event) =>
-                        setSpecs({ ...specs, [field.key]: event.target.value })
-                      }
+                      onChange={(event) => {
+                        setSpecs({ ...specs, [field.key]: event.target.value });
+                        if (field.key === "weight") setCapacityInput(null);
+                      }}
                     >
-                      <option value="">یک گزینه را انتخاب کنید</option>
+                      <option value="" hidden disabled>یک گزینه را انتخاب کنید</option>
+                      {specs[field.key] && !field.options.some(({ value }) => value === specs[field.key]) && (
+                        <option value={specs[field.key]}>{toPersianDigits(specs[field.key])}</option>
+                      )}
                       {field.options.map((option) => (
                         <option key={option.value} value={option.value}>
                           {option.label}
@@ -311,12 +351,12 @@ export default function VehicleWizard({
             {
               key: "tractor",
               label: "نوع کشنده",
-              value: tractorLabel(tractor),
+              value: description.tractor,
             },
             {
               key: "trailer",
               label: "نوع گاری",
-              value: trailerLabel(tractor, trailer),
+              value: description.trailer,
             },
             {
               key: "plate",
@@ -328,14 +368,16 @@ export default function VehicleWizard({
               label: "شماره هوشمند",
               value: <bdi dir="ltr">{toPersianDigits(smart)}</bdi>,
             },
-            ...describeVehicle(tractor, trailer, specs).fields.map((field) => ({
+            { key: "capacity", label: "ظرفیت ثبت‌شده", value: number(capacityText) + " تن" },
+            { key: "license", label: "شماره گواهینامه", value: license || "—" },
+            ...description.fields.map((field) => ({
               key: field.key,
               label: field.title,
               value: field.value,
             })),
           ].map(({ key, label, value }) => (
             <ReviewField key={key} field={key} label={label} value={value}
-              disabled={busy} onEdit={() => startEdit(key)} />
+              disabled={busy} onEdit={["groundHeight", "license"].includes(key) ? undefined : () => startEdit(key)} />
           ))}
         </div>
       )}

@@ -1,12 +1,4 @@
-// frontend/src/driver/vehicleConfig.js
-//
-// تعریف کامل و دقیق فیلدهای پویای «اطلاعات خودرو» (مرحله‌ی دوم فرم ثبت‌نام).
-// این فایل باید با فایل مشابه در بک‌اند
-// (backend/src/services/vehicleConfig.js) هماهنگ بماند تا اعتبارسنجی
-// Frontend و Backend یکسان باشد.
-//
-// قاعده‌ی اصلی: هیچ فیلد یا گزینه‌ای براساس حدس اضافه نشده است. برای
-// «تیغه (کانتینربر)» و «بوژی» هیچ فیلد اختصاصی تعریف نمی‌شود.
+// گزینه‌های آفلاین فرم خودرو. هنگام اتصال، کاتالوگ از vehicle-standards دریافت می‌شود.
 
 // ---------------------------- نوع کشنده ----------------------------
 export const TRACTOR_TYPES = [
@@ -56,7 +48,10 @@ export const TRAILER_TYPES = {
 
 const discontinuedTrailers = new Set(["refrigerated", "bogie", "lowboy"]);
 
-export function selectableTrailers(tractor: string) {
+export function selectableTrailers(tractor: string, registration?: VehicleRegistration) {
+  if (registration) {
+    return (registration.trailers[tractor] ?? []).filter(({ value }) => !registration.discontinuedTrailers.includes(value));
+  }
   const options = Object.hasOwn(TRAILER_TYPES, tractor)
     ? TRAILER_TYPES[tractor as keyof typeof TRAILER_TYPES]
     : [];
@@ -236,7 +231,15 @@ const TRAILER_GROUND_OPTIONS = [
 // ----------------------------------------------------------------------
 export type Choice = { value: string; label: string };
 export type VehicleField = { key: string; title: string; options: Choice[] };
-export function getVehicleFields(tractorType: string, trailerType: string): VehicleField[] {
+export type VehicleRegistration = {
+  tractors: Choice[];
+  trailers: Record<string, Choice[]>;
+  discontinuedTrailers: string[];
+  configurations: Record<string, Record<string, VehicleField[]>>;
+};
+
+export function getVehicleFields(tractorType: string, trailerType: string, registration?: VehicleRegistration): VehicleField[] {
+  if (registration) return registration.configurations[tractorType]?.[trailerType] ?? [];
   if (!tractorType || !trailerType) return [];
 
   // شاخه A: خاور/۹۱۱
@@ -367,10 +370,10 @@ export function trailerLabel(tractorType: string, trailerType: string) {
     || '';
 }
 
-export function describeVehicle(tractorType: string, trailerType: string, specs: Record<string, string> = {}) {
-  const tractor = tractorLabel(tractorType);
-  const trailer = trailerLabel(tractorType, trailerType);
-  const fields = getVehicleFields(tractorType, trailerType).map((field) => {
+export function describeVehicle(tractorType: string, trailerType: string, specs: Record<string, string> = {}, registration?: VehicleRegistration) {
+  const tractor = registration?.tractors.find(({ value }) => value === tractorType)?.label ?? tractorLabel(tractorType);
+  const trailer = registration?.trailers[tractorType]?.find(({ value }) => value === trailerType)?.label ?? trailerLabel(tractorType, trailerType);
+  const fields = getVehicleFields(tractorType, trailerType, registration).map((field) => {
     const option = (field.options || []).find((item) => item.value === specs?.[field.key]);
     return {
       key: field.key,

@@ -419,6 +419,7 @@ export default function Home({
                     نام و نام خانوادگی
                     <LocalizedInput
                       name="name"
+                      characters="letters"
                       required
                       maxLength={100}
                       autoComplete="name"

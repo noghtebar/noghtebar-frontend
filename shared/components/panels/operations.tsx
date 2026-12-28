@@ -58,7 +58,7 @@ export default function Operations({ ops }: { ops: Ops }) {
                     {a.actor_name ?? a.actor__first_name}
                   </td>
                   <td role="cell" data-label="شناسه رکورد">
-                    {a.object_id}
+                    {toPersianDigits(a.object_id)}
                   </td>
                   <td role="cell" data-label="تاریخ">
                     {date(a.created_at)}

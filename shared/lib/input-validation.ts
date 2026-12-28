@@ -1,4 +1,18 @@
-import { toAsciiDigits } from "./digits";
+import { toAsciiDecimal, toAsciiDigits } from "./digits";
+
+export type CharacterMode = "text" | "letters" | "digits" | "decimal" | "time";
+
+export function filterInputCharacters(value: string, mode: CharacterMode, signed = false) {
+  if (mode === "text") return value;
+  if (mode === "letters") return value.replace(/[^\p{L}\p{M} \u200c\u200d'’\-]/gu, "");
+  const raw = toAsciiDecimal(value);
+  if (!signed && raw.trimStart().startsWith("-")) return "";
+  const sign = signed && raw.startsWith("-") ? "-" : "";
+  if (mode === "digits") return sign + raw.replace(/\D/g, "");
+  const separator = mode === "time" ? ":" : ".";
+  const [whole, ...fraction] = (mode === "time" ? raw.replace(/[^\d:]/g, "") : raw.replace(/[^\d.]/g, "")).split(separator);
+  return sign + whole + (fraction.length ? separator + fraction.join("") : "");
+}
 
 const localizedDigit = "[0-9۰-۹٠-٩]";
 

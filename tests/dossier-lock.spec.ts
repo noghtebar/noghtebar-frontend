@@ -99,11 +99,11 @@ for (const role of ["owner", "driver"] as const) {
     const path = role === "owner" ? "/owner/documents" : "/driver/onboarding";
     await page.goto(roleOrigin(role) + path);
     if (role === "owner") {
-      await expect(page.getByRole("textbox", { name: /^نام\s*\*?$/ })).toHaveValue("کاربر");
-      await expect(page.getByRole("textbox", { name: /نام خانوادگی/ })).toHaveValue("آزمون");
+      await expect(page.getByRole("textbox", { name: /نام و نام خانوادگی/ })).toHaveValue("کاربر آزمون");
     } else {
       await expect(page.getByRole("tab", { name: /هویت و تماس/ })).toBeEnabled();
       await page.getByRole("tab", { name: /هویت و تماس/ }).click();
+      await expect(page.getByRole("textbox", { name: /نام و نام خانوادگی/ })).toHaveValue("کاربر آزمون");
       await expect(page.getByLabel("کد ملی")).toBeVisible();
       await expect(page.getByText("کد ملی (۱۰ رقم)", { exact: true })).toHaveCount(0);
       await page.getByRole("tab", { name: "خودرو", exact: true }).click();
@@ -116,7 +116,7 @@ for (const role of ["owner", "driver"] as const) {
     const support = page.getByRole("main").getByRole("link", { name: "مرکز پشتیبانی" });
     await expect(support).toHaveAttribute("href", `/${role}/tickets`);
     if (role === "owner") {
-      await expect(page.getByRole("textbox", { name: /نام خانوادگی/ })).toHaveCount(0);
+      await expect(page.getByRole("textbox", { name: /نام و نام خانوادگی/ })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "درخواست اصلاح نام و نام خانوادگی" })).toContainText("کاربر آزمون");
     } else {
       const identity = page.getByRole("tab", { name: /هویت و تماس/ });

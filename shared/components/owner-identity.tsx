@@ -1,9 +1,9 @@
 "use client";
 import { SavedAttachment } from "./upload-preview";
 import { profileEvent, usePortalRefresh } from "@/lib/realtime";
-import { fullName } from "@/lib/personal-name";
+import { fullName, withNameParts } from "@/lib/personal-name";
 import { LocalizedInput } from "@/components/input-normalizer";
-import { ActionForm, type Field } from "./forms";
+import { ActionForm, personalNameField, type Field } from "./forms";
 import { api, type Page, type User } from "@/lib/api";
 import Link from "@/lib/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -115,7 +115,7 @@ export function OwnerKycReview() {
                       <label>نتیجهٔ بررسی {label}
                         <select value={decision.status} onChange={(event) =>
                           setImages({ ...images, [file.id]: { ...decision, status: event.target.value } })}>
-                          <option value="">انتخاب کنید</option>
+                          <option value="" hidden disabled>انتخاب کنید</option>
                           <option value="approved">تأیید تصویر</option>
                           <option value="rejected">رد تصویر</option>
                         </select>
@@ -209,8 +209,7 @@ export function OwnerDocuments({
   );
 
   const fields: Field[] = [
-    { name: "first_name", label: "نام", value: user.first_name, required: true, maxLength: 150 },
-    { name: "last_name", label: "نام خانوادگی", value: user.last_name, required: true, maxLength: 150 },
+    personalNameField(user),
     {
       name: "national_id",
       label: "کد ملی",
@@ -231,7 +230,7 @@ export function OwnerDocuments({
   );
 
   async function saveProfile(details: Record<string, string>) {
-    onChange(await api<User>("auth/me/", "PATCH", details));
+    onChange(await api<User>("auth/me/", "PATCH", withNameParts(details, user)));
     setMessage("اطلاعات هویتی ذخیره شد.");
   }
 

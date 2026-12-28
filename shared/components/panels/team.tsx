@@ -2,6 +2,7 @@
 import { LocalizedInput } from "@/components/input-normalizer";
 import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import { number, roles, vehicles, type User } from "@/lib/api";
+import { capacityTenths } from "@/lib/vehicle-standards";
 import type { Mutate } from "@/lib/workspace-types";
 import Link from "@/lib/navigation";
 import { ShieldCheck } from "lucide-react";
@@ -113,7 +114,7 @@ export default function Team({
                         <b>{toPersianDigits(u.vehicle.plate ?? "")}</b>
                         <small className="block muted">
                           {vehicles[u.vehicle.kind]} ·{" "}
-                          {number(u.vehicle.capacity)} تن ·{" "}
+                          {number(capacityTenths(u.vehicle.capacity))} تن ·{" "}
                           {u.vehicle.available ? "آماده حمل" : "خارج از دسترس"}
                         </small>
                       </>

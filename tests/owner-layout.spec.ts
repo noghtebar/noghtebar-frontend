@@ -33,10 +33,11 @@ test("owner navigation keeps the same workspace shell", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(roleOrigin("owner") + "/owner/app");
   const overview = page.locator("main").getByRole("heading", {
-    name: "وضعیت محموله‌ها",
+    name: "آخرین محموله‌ها",
     exact: true,
   });
   await expect(overview).toBeVisible();
+  await expect(page.locator(".dashboard-middle")).toHaveCount(0);
   const shell = page.locator(".workspace");
   const sidebar = page.getByRole("navigation", { name: "منوی پنل" });
   const sidebarNode = await sidebar.elementHandle();
@@ -176,6 +177,11 @@ for (const [role, accountPath, accountParts] of [
               Math.abs(right - bounds.right - parseFloat(style.paddingRight)),
             );
           })).toBeLessThan(2);
+        }
+        if (section === "dashboard") {
+          const dashboardCards = page.locator(".dashboard-middle");
+          if (role === "driver") await expect(dashboardCards).toHaveCount(0);
+          else await expect(dashboardCards).toBeVisible();
         }
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       }

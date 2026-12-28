@@ -13,6 +13,14 @@ import {
 import Link from "@/lib/navigation";
 import type { ReactNode } from "react";
 import type { WorkspaceLink } from "../mobile-navigation";
+
+const dashboardMiddleRoles: readonly Role[] = [
+  "operator",
+  "inspector",
+  // "driver",
+  // "owner",
+];
+
 function dateLabel(value: string) {
   return formatJalali(value);
 }
@@ -148,7 +156,7 @@ export default function Overview({
           </article>
         ))}
       </div>
-      <div className="dashboard-middle">
+      {dashboardMiddleRoles.includes(role) && <div className="dashboard-middle">
         <section className="card route-card">
           <div className="card-head">
             <div>
@@ -258,7 +266,7 @@ export default function Overview({
           </Link>
           <MountainMark />
         </section>
-      </div>
+      </div>}
       {canDispatch && (
         <section className="card">
           <div className="card-head">

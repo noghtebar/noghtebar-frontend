@@ -44,8 +44,7 @@ test("new mobile driver reaches operations, is approved and unlocks the market",
   await page.goto(roleOrigin("driver") + "/driver/onboarding");
   const base = id.slice(-9);
   const sum = [...base].reduce((n, d, i) => n + Number(d) * (10 - i), 0) % 11;
-  await page.getByRole("textbox", { name: /^نام\s*\*?$/ }).fill("راننده");
-  await page.getByLabel(/نام خانوادگی/).fill("آزمایشی");
+  await page.getByRole("textbox", { name: /نام و نام خانوادگی/ }).fill("راننده آزمایشی");
   await page.getByLabel(/کد ملی/).fill(base + (sum < 2 ? sum : 11 - sum));
   await page.getByLabel(/شماره گواهینامه/).fill(id.slice(-10));
   await page.getByRole("button", { name: "ذخیره و ادامه" }).click();

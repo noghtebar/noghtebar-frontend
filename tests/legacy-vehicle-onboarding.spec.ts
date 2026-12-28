@@ -37,8 +37,7 @@ for (const [caseName, previousLicense] of [
     });
 
     await page.goto(roleOrigin("driver") + "/driver/onboarding");
-    await page.getByRole("textbox", { name: /^نام\s*\*?$/ }).fill("علی");
-    await page.getByLabel(/نام خانوادگی/).fill("احمدی");
+    await page.getByRole("textbox", { name: /نام و نام خانوادگی/ }).fill("علی احمدی");
     await page.getByLabel(/کد ملی/).fill("۰۰۰۰۰۰۰۰۱۹");
     const license = page.getByLabel(/شماره گواهینامه/);
     await expect(license).toBeVisible();

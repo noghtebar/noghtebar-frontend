@@ -2,6 +2,7 @@
 import { LocalizedInput } from "@/components/input-normalizer";
 import { toPersianDigits } from "@/lib/digits";
 import { api } from "@/lib/api";
+import { personalNameLabel, personalNameMaxLength, withNameParts } from "@/lib/personal-name";
 import { useEffect, useState, type FormEvent } from "react";
 
 type InspectorRow = {
@@ -32,12 +33,11 @@ export default function InspectorAdmin() {
     const data = new FormData(form);
     setError("");
     try {
-      await api("inspectors/", "POST", {
-        first_name: String(data.get("first_name") || ""),
-        last_name: String(data.get("last_name") || ""),
+      await api("inspectors/", "POST", withNameParts({
+        full_name: String(data.get("full_name") || ""),
         phone: String(data.get("phone") || ""),
         notes: String(data.get("notes") || ""),
-      });
+      }));
       form.reset();
       setToast("متصدی جدید تعریف شد. ورود از مسیر پنل متصدی با همین موبایل است.");
       await load();
@@ -64,12 +64,8 @@ export default function InspectorAdmin() {
       <h2>بازرسی و کیفیت</h2>
       <form className="form-grid" onSubmit={(event) => void create(event)}>
         <label>
-          نام
-          <LocalizedInput name="first_name" required maxLength={150} autoComplete="given-name" />
-        </label>
-        <label>
-          نام خانوادگی
-          <LocalizedInput name="last_name" required maxLength={150} autoComplete="family-name" />
+          {personalNameLabel}
+          <LocalizedInput name="full_name" required maxLength={personalNameMaxLength} autoComplete="name" />
         </label>
         <label>
           موبایل

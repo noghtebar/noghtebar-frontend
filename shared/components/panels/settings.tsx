@@ -1,12 +1,12 @@
 "use client";
-import { fullName } from "@/lib/personal-name";
+import { fullName, withNameParts } from "@/lib/personal-name";
 import { toPersianDigits } from "@/lib/digits";
 import Security from "./security";
 import ThemeToggle from "../theme-toggle";
 import { api, roles, type Role, type User } from "@/lib/api";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Camera, LogOut, UserRound } from "lucide-react";
-import { ActionForm } from "../forms";
+import { ActionForm, personalNameField } from "../forms";
 import { PhotoUploadPicker } from "../upload-preview";
 export default function Account({
   user,
@@ -170,18 +170,7 @@ export default function Account({
           </div>
           <ActionForm
             fields={[
-              {
-                name: "first_name",
-                label: "نام",
-                value: user.first_name,
-                required: true,
-              },
-              {
-                name: "last_name",
-                label: "نام خانوادگی",
-                value: user.last_name,
-                required: true,
-              },
+              personalNameField(user),
               {
                 name: "phone",
                 label: "موبایل",
@@ -203,7 +192,7 @@ export default function Account({
               },
             ]}
             onSubmit={async (d) => {
-              setUser(await api("auth/me/", "PATCH", d));
+              setUser(await api("auth/me/", "PATCH", withNameParts(d, user)));
               setToast("اطلاعات حساب ذخیره شد.");
             }}
           />

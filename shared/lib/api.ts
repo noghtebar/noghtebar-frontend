@@ -1,7 +1,7 @@
 import { TRACTOR_TYPES, TRAILER_TYPES } from "./vehicle-config";
 import { formatJalali, jalaliDateTime } from "./jalali-date";
 import { panelRole } from "./panels";
-import { toAsciiDigits } from "./digits";
+import { toAsciiDigits, toPersianDigits } from "./digits";
 
 export type Role = "owner" | "driver" | "operator" | "inspector";
 export type User = {
@@ -309,7 +309,7 @@ export class ApiError extends Error {
   }
 }
 function readable(value: unknown): string {
-  if (typeof value === "string") return value;
+  if (typeof value === "string") return toPersianDigits(value);
   if (Array.isArray(value)) return value.map(readable).join("، ");
   if (value && typeof value === "object")
     return Object.entries(value)

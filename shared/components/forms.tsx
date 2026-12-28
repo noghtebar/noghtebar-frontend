@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import { ArrowLeft } from "lucide-react";
 import { useState, useEffect, type FormEvent } from "react";
+import { fullName, personalNameLabel, personalNameMaxLength, type NameParts } from "@/lib/personal-name";
 export type Field = {
   name: string;
   label: string;
@@ -31,7 +32,20 @@ export type Field = {
   suggestions?: string[];
   rule?: InputRule;
   groupAmount?: boolean;
+  characters?: "letters";
 };
+
+export function personalNameField(person: NameParts): Field {
+  return {
+    name: "full_name",
+    label: personalNameLabel,
+    value: fullName(person),
+    required: true,
+    maxLength: personalNameMaxLength,
+    full: true,
+  };
+}
+
 export function Fields({ fields }: { fields: Field[] }) {
   return (
     <div className="form-grid">
@@ -72,10 +86,13 @@ export function Fields({ fields }: { fields: Field[] }) {
             ) : f.options ? (
               <select
                 name={f.name}
-                defaultValue={f.value}
+                defaultValue={f.options.some(({ value }) => value === String(f.value)) ? f.value : ""}
                 required={f.required}
               >
-                <option value="">انتخاب کنید</option>
+                <option value="" hidden disabled={f.required}>انتخاب کنید</option>
+                {!f.required && !f.options.some(({ value }) => value === "") && (
+                  <option value="">بدون انتخاب</option>
+                )}
                 {f.options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {toPersianDigits(o.label)}
@@ -85,8 +102,10 @@ export function Fields({ fields }: { fields: Field[] }) {
             ) : (
               <LocalizedInput
                 name={f.name}
+                autoComplete={f.name === "full_name" ? "name" : undefined}
                 type={f.type || "text"}
                 groupAmount={f.groupAmount}
+                characters={f.characters}
                 rule={f.rule ?? (f.type === "tel" ? "mobile" : undefined)}
                 allowUnchanged={Boolean(f.value) && (f.rule === "nationalId" || f.rule === "postalCode")}
                 defaultValue={f.value}
