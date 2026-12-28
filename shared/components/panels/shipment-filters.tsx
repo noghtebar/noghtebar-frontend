@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Chip, Drawer, useMediaQuery } from "@mui/material";
 import { statuses } from "@/lib/api";
+import { LocalizedInput } from "../input-normalizer";
 
 type Props = {
   search: string;
@@ -29,10 +30,10 @@ export default function ShipmentFilters({
         apply(text.trim(), compact ? selection : status);
       }}
     >
-      <input
+      <LocalizedInput
         aria-label="جستجوی محموله"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onValueChange={setText}
         placeholder="کد، نام محموله یا شهر…"
       />
       {showStatus && (

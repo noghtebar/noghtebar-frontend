@@ -53,7 +53,7 @@ export type Shipment = {
   weight: string;
   vehicle_type: string;
   cargo_value: number;
-  price: number;
+  price: number | null;
   pickup_date: string;
   notes: string;
   cargo_type: string;
@@ -236,7 +236,7 @@ export function shipmentEquipmentLabel(shipment: Pick<Shipment, "tractor_type" |
 }
 
 export function shipmentWeightLabel(weight: Shipment["weight"]) {
-  return number(weight) + " تن (" + number(Math.round(Number(weight) * 1000)) + " کیلوگرم)";
+  return number(weight) + " تن";
 }
 
 export function shipmentDimensionsLabel(shipment: Pick<Shipment, "length_m" | "width_m" | "height_m">) {

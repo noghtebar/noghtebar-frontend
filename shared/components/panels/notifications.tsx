@@ -5,6 +5,10 @@ import Badge from "@mui/material/Badge";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
@@ -16,16 +20,18 @@ import PushPreferences from "./push-preferences";
 import { toPersianDigits } from "@/lib/digits";
 import type { Mutate, Notice } from "@/lib/workspace-types";
 import { ArrowLeft, Bell, Check } from "lucide-react";
-import Link from "@/lib/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import Link, { useRouter } from "@/lib/navigation";
+import { useId, useState, type ReactNode } from "react";
 import { Empty } from "../ui";
 import { useUnreadCount } from "../notification-provider";
 
 export function NotificationBell({
   base,
+  latestNoticeId,
   onReadAll,
 }: {
   base: string;
+  latestNoticeId?: number;
   onReadAll: () => Promise<void>;
 }) {
   const count = useUnreadCount();
@@ -84,7 +90,12 @@ export function NotificationBell({
           invisible={!count}
           badgeContent={toPersianDigits(count > 99 ? "99+" : count)}
         >
-          <Bell size={20} />
+          <Bell
+            key={latestNoticeId}
+            size={20}
+            aria-hidden="true"
+            className={count ? "notification-bell-ringing" : undefined}
+          />
         </Badge>
       </IconButton>
       <Popover
@@ -191,12 +202,15 @@ export default function Notifications({
   base: string;
   pager: (count: number) => ReactNode;
 }) {
-  const marked = useRef(false);
-  useEffect(() => {
-    if (marked.current || !notices.results.some((item) => !item.read)) return;
-    marked.current = true;
-    void mutate("notifications/read_all/", {}, "");
-  }, [notices]);
+  const router = useRouter();
+  const [detail, setDetail] = useState<Notice | null>(null);
+  const detailTitle = useId();
+  const detailBody = useId();
+
+  function readNotice(notice: Notice) {
+    return mutate("notifications/" + notice.id + "/read/", {}, "");
+  }
+
   return (
     <>
       <div className="section-actions">
@@ -210,79 +224,125 @@ export default function Notifications({
         </button>
       </div>
       <PushPreferences />
-      <section className="card">
+      <section className="card notification-list" aria-label="فهرست اعلان‌ها">
         {notices.results.length ? (
-          notices.results.map((n) => (
-            <div className={"notice " + (!n.read ? "unread" : "")} key={n.id}>
-              <span className="notice-icon">
-                <Bell size={20} />
-              </span>
-              <div>
-                <b>{n.title}</b>
-                {n.body && <p>{n.body}</p>}
-                <small>{ago(n.created_at)}</small>
-                {n.read && <p>خوانده‌شده</p>}
-                {n.acknowledged_at ? (
-                  <p>دریافت تأیید شد.</p>
-                ) : n.acknowledge_by && (
-                  <p>مهلت تأیید: {jalaliDateTime(n.acknowledge_by)}</p>
-                )}
-              </div>
-              <div className="wizard-actions">
-                {!n.read && (
-                  <button
-                    className="secondary-btn"
-                    disabled={busy}
-                    onClick={() =>
-                      void mutate("notifications/" + n.id + "/read/", {})
-                    }
-                  >
-                    خواندم
-                  </button>
-                )}
-                {n.acknowledge_by && !n.acknowledged_at && (
-                  <button
-                    className="btn"
-                    disabled={busy}
-                    onClick={() => void mutate(`notifications/${n.id}/acknowledge/`, {}, "دریافت تأیید شد.")}
-                  >
-                    دریافت شد
-                  </button>
-                )}
-                {n.kind === "offer" && n.shipment && (
-                  <>
-                    <button
-                      className="btn"
-                      disabled={busy}
-                      onClick={() =>
-                        void mutate("shipments/" + n.shipment + "/accept/", {})
-                      }
-                    >
-                      قبول بار
-                    </button>
-                    <button
-                      className="danger-btn"
-                      disabled={busy}
-                      onClick={() =>
-                        void mutate("shipments/" + n.shipment + "/decline/", {})
-                      }
-                    >
-                      رد پیشنهاد
-                    </button>
-                  </>
-                )}
-                {n.shipment && (
+          notices.results.map((n) => {
+            const href = n.shipment ? base + "/shipments/" + n.shipment : null;
+            const needsAcknowledgement = n.acknowledge_by && !n.acknowledged_at;
+            const isOffer = n.kind === "offer" && n.shipment;
+            const viewLabel = "مشاهدهٔ " + n.title;
+            const viewContent = (
+              <>
+                مشاهده <ArrowLeft size={15} aria-hidden="true" />
+              </>
+            );
+            return (
+              <article
+                className={"notice notice-card" + (n.read ? "" : " unread")}
+                key={n.id}
+              >
+                <span className="notice-icon" aria-hidden="true">
+                  <Bell size={20} />
+                </span>
+                <div className="notice-content">
+                  <b>{n.title}</b>
+                  {n.body && <p>{n.body}</p>}
+                  <small>{ago(n.created_at)}</small>
+                  {n.read && <p>خوانده‌شده</p>}
+                  {n.acknowledged_at ? (
+                    <p>دریافت تأیید شد.</p>
+                  ) : (
+                    n.acknowledge_by && (
+                      <p>مهلت تأیید: {jalaliDateTime(n.acknowledge_by)}</p>
+                    )
+                  )}
+                </div>
+                {href ? (
                   <Link
-                    className="text-link"
-                    href={base + "/shipments/" + n.shipment}
+                    className="text-link notice-open"
+                    href={href}
+                    aria-label={viewLabel}
+                    onNavigate={(event) => {
+                      if (n.read) return;
+                      event.preventDefault();
+                      void readNotice(n).then(() => router.push(href));
+                    }}
                   >
-                    مشاهده
-                    <ArrowLeft size={15} />
+                    {viewContent}
                   </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-link notice-open"
+                    aria-label={viewLabel}
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      setDetail(n);
+                      if (!n.read) void readNotice(n);
+                    }}
+                  >
+                    {viewContent}
+                  </button>
                 )}
-              </div>
-            </div>
-          ))
+                {(!n.read || needsAcknowledgement || isOffer) && (
+                  <div className="notice-actions">
+                    {!n.read && (
+                      <button
+                        className="secondary-btn"
+                        disabled={busy}
+                        onClick={() => void readNotice(n)}
+                      >
+                        خواندم
+                      </button>
+                    )}
+                    {needsAcknowledgement && (
+                      <button
+                        className="btn"
+                        disabled={busy}
+                        onClick={() =>
+                          void mutate(
+                            `notifications/${n.id}/acknowledge/`,
+                            {},
+                            "دریافت تأیید شد.",
+                          )
+                        }
+                      >
+                        دریافت شد
+                      </button>
+                    )}
+                    {isOffer && (
+                      <>
+                        <button
+                          className="btn"
+                          disabled={busy}
+                          onClick={() =>
+                            void mutate(
+                              "shipments/" + n.shipment + "/accept/",
+                              {},
+                            )
+                          }
+                        >
+                          قبول بار
+                        </button>
+                        <button
+                          className="danger-btn"
+                          disabled={busy}
+                          onClick={() =>
+                            void mutate(
+                              "shipments/" + n.shipment + "/decline/",
+                              {},
+                            )
+                          }
+                        >
+                          رد پیشنهاد
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })
         ) : (
           <Empty
             title="همه‌چیز آرام است"
@@ -291,6 +351,30 @@ export default function Notifications({
         )}
         {pager(notices.count)}
       </section>
+      <Dialog
+        open={detail !== null}
+        onClose={() => setDetail(null)}
+        aria-labelledby={detailTitle}
+        aria-describedby={detailBody}
+        slotProps={{ paper: { dir: "rtl" } }}
+      >
+        <DialogTitle id={detailTitle}>{detail?.title}</DialogTitle>
+        <DialogContent id={detailBody}>
+          {detail?.body && (
+            <Typography sx={{ mb: 1, whiteSpace: "pre-wrap" }}>
+              {detail.body}
+            </Typography>
+          )}
+          {detail && (
+            <Typography variant="caption">
+              {jalaliDateTime(detail.created_at)}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDetail(null)}>بستن</Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }

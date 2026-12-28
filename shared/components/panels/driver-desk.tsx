@@ -136,7 +136,7 @@ function MissionCard({ row, tab }: { row: Shipment; tab: DriverShipmentTab }) {
         {row.distance_km != null && <span><LocateFixed size={16} />{number(row.distance_km)} کیلومتر تا مبدأ</span>}
       </div>
       <div className="driver-mission-foot">
-        {row.price > 0 ? <strong>{money(row.price)}</strong> : <span />}
+        {row.price != null ? <strong>{money(row.price)}</strong> : <span />}
         <span className="text-link">جزئیات <ChevronLeft size={16} /></span>
       </div>
     </Link>
