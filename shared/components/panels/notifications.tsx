@@ -262,8 +262,17 @@ export default function Notifications({
                     className="text-link notice-open"
                     href={href}
                     aria-label={viewLabel}
-                    onNavigate={(event) => {
-                      if (n.read) return;
+                    onClick={(event) => {
+                      if (
+                        n.read ||
+                        event.defaultPrevented ||
+                        event.button !== 0 ||
+                        event.ctrlKey ||
+                        event.metaKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      ) return;
+
                       event.preventDefault();
                       void readNotice(n).then(() => router.push(href));
                     }}
