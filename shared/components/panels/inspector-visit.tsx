@@ -1,6 +1,7 @@
 "use client";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
 import { api, type Shipment } from "@/lib/api";
+import { toPersianDigits } from "@/lib/digits";
 import { inspectionStatus } from "@/lib/inspection-status";
 import { useState } from "react";
 import { PhotoUploadPicker, SavedAttachment } from "../upload-preview";
@@ -113,7 +114,7 @@ export default function InspectorVisit({
 
   return (
     <section className="card detail-section">
-      <h2>بازرسی {stage === "loading" ? "بارگیری" : "تحویل"} محمولهٔ {shipment.title} · <bdi>{shipment.code}</bdi></h2>
+      <h2>بازرسی {stage === "loading" ? "بارگیری" : "تحویل"} محمولهٔ {shipment.title} · <bdi>{toPersianDigits(shipment.code)}</bdi></h2>
       <p className="info-note" role="status">{savedLabel || status?.label || "پیش‌نویس"}</p>
       {status?.next && <p>{status.next}</p>}
       {incomplete.length > 0 && (

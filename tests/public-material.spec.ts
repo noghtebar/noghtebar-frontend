@@ -26,7 +26,8 @@ test("contact validates inline and keeps the draft for retry", async ({
   const name = page.getByLabel("نام و نام خانوادگی");
   await expect(name).toBeFocused();
   await expect(name).toHaveAttribute("aria-invalid", "true");
-  await name.fill("کاربر آزمایشی");
+  await name.fill("کاربر ۲آزمایشی9");
+  await expect(name).toHaveValue("کاربر آزمایشی");
   const phone = page.getByLabel("شماره موبایل");
   await phone.fill("۰۹۱۲۳۴۵۶۷۸۹");
   const message = page.getByLabel("موضوع همکاری یا پرسش");
@@ -34,6 +35,7 @@ test("contact validates inline and keeps the draft for retry", async ({
   await submit.click();
   await expect(phone).toHaveAccessibleDescription("شماره پذیرفته نشد.");
   await phone.fill("09123456789");
+  await expect(phone).toHaveValue("۰۹۱۲۳۴۵۶۷۸۹");
   await submit.click();
   await expect(page.locator("form").getByRole("alert")).toContainText(
     "سرویس موقتاً",

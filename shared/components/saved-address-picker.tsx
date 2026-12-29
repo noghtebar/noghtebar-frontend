@@ -86,7 +86,7 @@ export default function SavedAddressPicker() {
               key={kind + page}
               onChange={(event) => apply(event, kind)}
             >
-              <option value="">انتخاب اختیاری</option>
+              <option value="" hidden disabled>انتخاب اختیاری</option>
               {items.results.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label} · {item.city}

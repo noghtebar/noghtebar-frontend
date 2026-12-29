@@ -82,11 +82,11 @@ export default function PersianDate({
       <div>
         <select
           aria-label={label + " روز"}
-          value={day || ""}
+          value={day > 0 && day <= days ? day : ""}
           required={required}
           onChange={(e) => choose({ day: Number(e.target.value) })}
         >
-          <option value="">روز</option>
+          <option value="" hidden={required} disabled={required}>روز</option>
           {Array.from({ length: days }, (_, i) => (
             <option key={i + 1} value={i + 1}>
               {(i + 1).toLocaleString("fa-IR")}
@@ -99,7 +99,7 @@ export default function PersianDate({
           required={required}
           onChange={(e) => choose({ month: Number(e.target.value) })}
         >
-          <option value="">ماه</option>
+          <option value="" hidden={required} disabled={required}>ماه</option>
           {months.map((m, i) => (
             <option value={i + 1} key={m}>
               {m}
@@ -108,11 +108,11 @@ export default function PersianDate({
         </select>
         <select
           aria-label={label + " سال"}
-          value={year || ""}
+          value={years.includes(year) ? year : ""}
           required={required}
           onChange={(e) => choose({ year: Number(e.target.value) })}
         >
-          <option value="">سال</option>
+          <option value="" hidden={required} disabled={required}>سال</option>
           {years.map((y) => (
             <option key={y} value={y}>
               {y.toLocaleString("fa-IR", { useGrouping: false })}
@@ -125,6 +125,7 @@ export default function PersianDate({
           ساعت
           <LocalizedInput
             dir="ltr"
+            characters="time"
             value={time}
             onValueChange={setTime}
             placeholder="۱۴:۳۰"

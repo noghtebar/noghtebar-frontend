@@ -422,7 +422,7 @@ export default function Auth({
         <img src="/alamut-road.jpg" alt="جاده‌ای میان کوهستان" />
         <div className="auth-photo-overlay" />
       </aside>
-      <SupportContact />
+      {role !== "operator" && <SupportContact />}
     </main>
   );
 }

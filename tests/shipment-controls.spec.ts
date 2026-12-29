@@ -383,7 +383,16 @@ test("owner can replace and delete complaint photos before submission and while 
   await page.getByRole("button", { name: "حذف تصویر 2", exact: true }).click();
   await expect(page.getByRole("img", { name: "پیش‌نمایش new.png" })).toBeVisible();
   await expect(page.getByRole("img", { name: /پیش‌نمایش (first|second)/ })).toHaveCount(0);
-  await page.getByLabel("موضوع").selectOption("other");
+  const subject = page.getByLabel("موضوع");
+  await expect(subject).toHaveValue("");
+  const prompt = subject.locator("option:checked");
+  await expect(prompt).toHaveText("انتخاب کنید");
+  await expect(prompt).toBeDisabled();
+  await subject.click();
+  await expect(prompt).toBeHidden();
+  await page.keyboard.press("Escape");
+  await subject.selectOption("other");
+  await expect(page.getByLabel("محموله مرتبط").locator('option[value=""]')).toBeEnabled();
   await page.getByLabel("شرح شکایت").fill(complaint.description);
   await page.getByRole("button", { name: "ثبت شکایت", exact: true }).click();
   expect(uploaded).toEqual(["first.png", "second.png", "new.png"]);
@@ -570,11 +579,11 @@ test("first vehicle uses the license saved in the identity step", async ({ page 
   });
 
   await page.goto(roleOrigin("driver") + "/driver/onboarding");
-  await page.getByRole("textbox", { name: /^نام\s*\*?$/ }).fill("علی");
-  await page.getByLabel(/نام خانوادگی/).fill("احمدی");
+  await page.getByRole("textbox", { name: /نام و نام خانوادگی/ }).fill("علی احمدی نژاد");
   await page.getByLabel(/کد ملی/).fill("۰۰۰۰۰۰۰۰۱۹");
   await page.getByLabel(/شماره گواهینامه/).fill("۰۱۲۳۴۵۶۷۸۹");
   await page.getByRole("button", { name: "ذخیره و ادامه" }).click();
+  await expect.poll(() => [user.first_name, user.last_name]).toEqual(["علی", "احمدی نژاد"]);
   await page.getByRole("button", { name: "تریلی", exact: true }).click();
   await page.getByRole("button", { name: /تیغه/ }).click();
   await page.getByLabel("دو رقم پلاک").fill("12");
@@ -590,14 +599,14 @@ test("first vehicle uses the license saved in the identity step", async ({ page 
   await expect(page.getByRole("heading", { name: "سلفی با گواهینامه" })).toBeVisible();
 });
 
-test("editing a saved truck plate and smart card keeps the registered capacity", async ({ page }) => {
+test("editing a saved truck accepts capacity to one decimal and preserves ground height", async ({ page }) => {
   await mockPanel(page, "driver");
   const user = { id: 12, role: "driver", name: "علی احمدی", first_name: "علی", last_name: "احمدی" };
   const profile = { status: "draft", national_id: "0000000019", license_number: "0123456789" };
   const vehicle = {
-    kind: "trailer", tractor_type: "trailer", trailer_type: "blade_container",
+    kind: "trailer", tractor_type: "trailer", trailer_type: "dump",
     plate: "12 ب 345 ایران 67", capacity: "22.00", smart_card_number: "1234567",
-    license_number: profile.license_number, available: true, specs: {},
+    license_number: profile.license_number, available: true, specs: { groundHeight: "1.7" },
   };
   await page.route("**/api/onboarding/", (route) => route.fulfill({ json: {
     user, profile, vehicle, documents: [], required_documents: ["license", "license_selfie"],
@@ -606,7 +615,14 @@ test("editing a saved truck plate and smart card keeps the registered capacity",
   await page.goto(roleOrigin("driver") + "/driver/onboarding");
   await page.getByRole("tab", { name: "خودرو", exact: true }).click();
   await page.getByRole("button", { name: "تریلی", exact: true }).click();
-  await page.getByRole("button", { name: /تیغه/ }).click();
+  await page.getByRole("button", { name: "کمپرسی", exact: true }).click();
+  await expect(page.getByLabel("ارتفاع از کف زمین")).toHaveCount(0);
+  const capacity = page.getByLabel("ظرفیت ثبت‌شده (تن)");
+  await expect(capacity).toHaveValue("۲۲");
+  await capacity.fill("۲۲٫۵۵");
+  await expect(capacity).toHaveAttribute("aria-invalid", "true");
+  await capacity.fill("۲۲٫۵");
+  await expect(capacity).toHaveAttribute("aria-invalid", "false");
   await page.getByLabel(/شمارهٔ هوشمند/).fill("7654321");
   await page.getByLabel("سه رقم پلاک").fill("543");
   await page.getByRole("button", { name: "بازبینی", exact: true }).click();
@@ -614,7 +630,9 @@ test("editing a saved truck plate and smart card keeps the registered capacity",
     new URL(request.url()).pathname === "/api/vehicle/" && request.method() === "PUT",
   );
   await page.getByRole("button", { name: "تأیید و ذخیره خودرو" }).click();
-  expect((await saved).postDataJSON()).toMatchObject({ capacity: 22, smart_card_number: "7654321" });
+  expect((await saved).postDataJSON()).toMatchObject({
+    capacity: 22.5, smart_card_number: "7654321", specs: { groundHeight: "1.7" },
+  });
   expect((await saved).postDataJSON().plate).toContain("543");
 });
 

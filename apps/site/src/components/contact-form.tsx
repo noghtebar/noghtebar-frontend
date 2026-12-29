@@ -2,8 +2,9 @@
 import { useState, type FormEvent } from "react";
 import { Alert, Button, Paper, TextField } from "@mui/material";
 import { api, ApiError } from "@/lib/api";
-import { toAsciiDigits } from "@/lib/digits";
-import { inputRules } from "@/lib/input-validation";
+import { toAsciiDigits, toPersianDigits } from "@/lib/digits";
+import { filterInputCharacters, inputRules } from "@/lib/input-validation";
+import { localizeValue } from "@/components/input-normalizer";
 import PublicMaterial from "./public-material";
 
 const labels = {
@@ -99,7 +100,10 @@ export default function ContactForm() {
               }
               error={!!errors[field]}
               helperText={errors[field]}
-              onChange={() => {
+              onChange={(event) => {
+                const mode = field === "name" ? "letters" : field === "phone" ? "digits" : "text";
+                const filter = (value: string) => filterInputCharacters(value, mode);
+                localizeValue(event.target, (value) => toPersianDigits(filter(value)), filter);
                 if (errors[field])
                   setErrors((prev) => ({ ...prev, [field]: undefined }));
               }}

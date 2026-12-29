@@ -172,10 +172,7 @@ export default function Complaints({ role }: { role: Role }) {
           {!isOwner && item.user_name + " · "}
           {date(item.created_at)}
           {item.shipment_code
-            ? " · " +
-              (isOwner
-                ? toPersianDigits(item.shipment_code)
-                : item.shipment_code)
+            ? " · " + toPersianDigits(item.shipment_code)
             : ""}
         </p>
       </button>
@@ -200,10 +197,7 @@ export default function Complaints({ role }: { role: Role }) {
           <p>
             {complaintStatuses[selected.status] || selected.status}
             {selected.shipment_code
-              ? " · " +
-                (isOwner
-                  ? toPersianDigits(selected.shipment_code)
-                  : selected.shipment_code)
+              ? " · " + toPersianDigits(selected.shipment_code)
               : ""}
           </p>
         </div>
@@ -292,7 +286,7 @@ export default function Complaints({ role }: { role: Role }) {
               <label>
                 موضوع
                 <select name="type" required defaultValue="">
-                  <option value="">انتخاب کنید</option>
+                  <option value="" hidden disabled>انتخاب کنید</option>
                   {Object.entries(complaintTypes).map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}

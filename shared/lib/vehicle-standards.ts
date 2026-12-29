@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import fallback from "../data/vehicle-dimensions.json";
 import { api, number } from "./api";
-import type { TRAILER_TYPES } from "./vehicle-config";
+import type { TRAILER_TYPES, VehicleRegistration } from "./vehicle-config";
 
 export type VehicleDimensions = {
   lengthCm: number | null;
@@ -13,20 +13,31 @@ export type VehicleDimensions = {
 type VehicleStandard = { capacityTons: number; trailers: Record<string, VehicleDimensions> };
 export type VehicleStandards = Record<keyof typeof TRAILER_TYPES, VehicleStandard>;
 
-export function useVehicleStandards() {
-  const [standards, setStandards] = useState<VehicleStandards>(fallback.tractors);
+export function useVehicleCatalog() {
+  const [catalog, setCatalog] = useState<{
+    standards: VehicleStandards;
+    registration?: VehicleRegistration;
+  }>({ standards: fallback.tractors });
   useEffect(() => {
     const controller = new AbortController();
-    void api<{ tractors: VehicleStandards }>("vehicle-standards/", "GET", undefined, controller.signal)
-      .then(({ tractors }) => {
+    void api<{ tractors: VehicleStandards; registration?: VehicleRegistration }>("vehicle-standards/", "GET", undefined, controller.signal)
+      .then(({ tractors, registration }) => {
         if (!controller.signal.aborted && Object.keys(fallback.tractors).every(key => (
           tractors?.[key as keyof VehicleStandards]?.capacityTons > 0
-        ))) setStandards(tractors);
+        ))) setCatalog({ standards: tractors, registration });
       })
       .catch(() => undefined);
     return () => controller.abort();
   }, []);
-  return standards;
+  return catalog;
+}
+
+export function useVehicleStandards() {
+  return useVehicleCatalog().standards;
+}
+
+export function capacityTenths(value: number | string) {
+  return Math.floor(Number(value) * 10 + 1e-8) / 10;
 }
 
 export function vehicleLimitLabel(weight: number, capacity?: VehicleDimensions) {

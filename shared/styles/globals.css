@@ -4604,6 +4604,77 @@ textarea[name="body"] {
 .wizard-review-edit:hover {
   color: var(--teal);
 }
+.review-summary {
+  container: review-summary / inline-size;
+}
+.review-summary > h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+.review-groups {
+  --review-gap: clamp(12px, 2vw, 20px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--review-gap);
+}
+.review-column {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--review-gap);
+}
+@container review-summary (min-width: 46rem) {
+  .review-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.review-group {
+  min-inline-size: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.review-group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--teal) 8%, var(--paper));
+  border-block-end: 1px solid var(--line);
+}
+.review-group-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.review-group-header > svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: 5px;
+  border-radius: 8px;
+  color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 11%, transparent);
+}
+.review-group-fields > :is(.wizard-review-edit, .wizard-review-value) {
+  min-block-size: 56px;
+  padding: 8px 14px;
+  gap: 3px;
+  align-content: center;
+  font-weight: 500;
+}
+.review-group-fields > :nth-child(even) {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.review-group-fields > * + * {
+  border-block-start: 1px solid var(--line);
+}
+.review-group-fields > .wizard-review-edit:hover {
+  background: color-mix(in srgb, var(--teal) 9%, transparent);
+}
+.review-group-fields > .wizard-review-edit:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -3px;
+}
 .wizard-steps {
   display: flex;
   flex-wrap: wrap;
@@ -5446,6 +5517,10 @@ img.avatar {
   .vehicle-review .detail-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+select option[hidden] {
+  display: none;
 }
 
 @supports (appearance: base-select) {

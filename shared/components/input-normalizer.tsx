@@ -2,40 +2,44 @@
 
 import { useEffect, type ComponentPropsWithoutRef } from "react";
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "../lib/digits";
-import { inputRules, type InputRule } from "../lib/input-validation";
+import { filterInputCharacters, inputRules, type CharacterMode, type InputRule } from "../lib/input-validation";
 
 type ValueChange = { onValueChange?: (value: string) => void };
+const nameFields = new Set(["first_name", "last_name", "full_name", "recipient_name", "emergency_name"]);
 
 const ungroup = (value: string) => toAsciiDecimal(value).replace(/[,٬\s]/g, "");
 
 function groupThousands(value: string) {
   const raw = ungroup(value);
   const match = raw.match(/^(-?)(\d+)(\.\d*)?$/);
-  if (!match) return raw;
-  return match[1] + match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (match[3] || "");
+  if (!match) return toPersianDigits(raw);
+  return toPersianDigits(match[1] + match[2].replace(/\B(?=(\d{3})+(?!\d))/g, "٬") + (match[3] || "").replace(".", "٫"));
 }
 
-function localizeValue(field: HTMLInputElement | HTMLTextAreaElement, grouped = false) {
+export function localizeValue(
+  field: HTMLInputElement | HTMLTextAreaElement,
+  display: (value: string) => string = toPersianDigits,
+  prefix: (value: string) => string = (value) => value,
+) {
   const previous = field.value;
-  const value = grouped ? groupThousands(previous) : toPersianDigits(previous);
+  const value = display(previous);
   if (value !== field.value) {
     const { selectionStart, selectionEnd, selectionDirection } = field;
     field.value = value;
     if (selectionStart !== null && selectionEnd !== null) {
       field.setSelectionRange(
-        grouped ? groupedCaret(previous, value, selectionStart) : selectionStart,
-        grouped ? groupedCaret(previous, value, selectionEnd) : selectionEnd,
+        caretPosition(value, prefix(previous.slice(0, selectionStart)).length),
+        caretPosition(value, prefix(previous.slice(0, selectionEnd)).length),
         selectionDirection ?? undefined,
       );
     }
   }
 }
 
-function groupedCaret(previous: string, value: string, position: number) {
-  let remaining = ungroup(previous.slice(0, position)).length;
+function caretPosition(value: string, remaining: number) {
   let next = 0;
   while (remaining > 0 && next < value.length) {
-    if (value[next++] !== ",") remaining--;
+    if (value[next++] !== "٬") remaining--;
   }
   return next;
 }
@@ -66,14 +70,27 @@ export function LocalizedInput({
   rule,
   allowUnchanged,
   groupAmount = false,
+  characters,
   ...props
 }: ComponentPropsWithoutRef<"input"> & ValueChange & {
   rule?: InputRule;
   allowUnchanged?: boolean;
   groupAmount?: boolean;
+  characters?: CharacterMode;
 }) {
   const numeric = type === "number";
-  const decimal = numeric || inputMode === "decimal";
+  const decimal = inputMode === "decimal" ||
+    (numeric && (props.step === "any" || Number(props.step ?? 1) % 1 !== 0 || Number(props.min ?? 0) % 1 !== 0));
+  const mode = characters ?? (name && nameFields.has(name) ? "letters"
+    : decimal ? "decimal"
+    : numeric || rule || type === "tel" || inputMode === "numeric" || inputMode === "tel" ? "digits"
+    : "text");
+  const signed = numeric && Number(props.min) < 0;
+  const filter = (value: string) => filterInputCharacters(value, mode, signed);
+  const display = (value: string | number) => {
+    const filtered = filter(String(value));
+    return groupAmount ? groupThousands(filtered) : toPersianDigits(filtered);
+  };
   const validation = rule ? inputRules[rule] : undefined;
   function validate(field: HTMLInputElement) {
     if (numeric) validateNumber(field, groupAmount);
@@ -116,9 +133,7 @@ export function LocalizedInput({
       inputMode={
         inputMode ??
         (validation && rule !== "mobile" ? "numeric" : numeric
-          ? Number(props.step ?? 1) % 1 === 0
-            ? "numeric"
-            : "decimal"
+          ? decimal ? "decimal" : "numeric"
           : undefined)
       }
       name={name}
@@ -126,12 +141,8 @@ export function LocalizedInput({
       maxLength={validation?.maxLength ?? props.maxLength}
       pattern={allowUnchanged ? undefined : validation?.pattern ?? props.pattern}
       autoComplete={autoComplete}
-      value={value == null ? value : groupAmount ? groupThousands(String(value)) : toPersianDigits(String(value))}
-      defaultValue={
-        defaultValue == null
-          ? defaultValue
-          : groupAmount ? groupThousands(String(defaultValue)) : toPersianDigits(String(defaultValue))
-      }
+      value={value == null ? value : display(String(value))}
+      defaultValue={defaultValue == null ? defaultValue : display(String(defaultValue))}
       placeholder={
         placeholder === undefined ? undefined : toPersianDigits(placeholder)
       }
@@ -149,7 +160,7 @@ export function LocalizedInput({
       }}
       onChange={(event) => {
         const field = event.currentTarget;
-        localizeValue(field, groupAmount);
+        localizeValue(field, display, filter);
         validate(field);
         props.onChange?.(event);
         onValueChange?.(

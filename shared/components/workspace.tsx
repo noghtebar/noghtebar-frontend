@@ -2,6 +2,7 @@
 import Snackbar from "@mui/material/Snackbar";
 import { toPersianDigits } from "@/lib/digits";
 import { fullName } from "@/lib/personal-name";
+import { capacityTenths } from "@/lib/vehicle-standards";
 import { profileEvent, shipmentEvent, usePortalRefresh, usePortalSocket } from "@/lib/realtime";
 import ShipmentFilters from "./panels/shipment-filters";
 import {
@@ -1187,7 +1188,7 @@ export default function Workspace({
           help={siteHref("/help#" + role)}
         />
       )}
-      <SupportContact />
+      {role !== "operator" && <SupportContact />}
       {confirmingLogout && (
         <LogoutConfirmation onClose={() => setConfirmingLogout(false)} onLogout={logout} />
       )}
@@ -1280,7 +1281,7 @@ export default function Workspace({
                         (u.vehicle
                           ? vehicles[u.vehicle.kind] +
                             " / " +
-                            number(u.vehicle.capacity) +
+                            number(capacityTenths(u.vehicle.capacity)) +
                             " تن"
                           : "بدون خودرو"),
                     })),

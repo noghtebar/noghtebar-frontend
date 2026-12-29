@@ -296,7 +296,7 @@ export default function CRM() {
             fields={
               modal === "lead"
                 ? [
-                    { name: "name", label: "نام مخاطب", required: true },
+                    { name: "name", label: "نام مخاطب", required: true, characters: "letters" },
                     {
                       name: "phone",
                       label: "موبایل",
