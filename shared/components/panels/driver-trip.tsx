@@ -2,21 +2,22 @@
 import { inputRules } from "@/lib/input-validation";
 import { inspectionStatus } from "@/lib/inspection-status";
 import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer";
-import { api, type Shipment } from "@/lib/api";
+import type { Shipment } from "@/lib/api";
+import { toPersianDigits } from "@/lib/digits";
 import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import type { Mutate } from "@/lib/workspace-types";
-import { isImageName, PhotoUploadPicker, SavedAttachment } from "../upload-preview";
+import { isImageName, SavedAttachment } from "../upload-preview";
 
 const STEPS = [
-  ["assigned", "در مسیر بارگیری"],
-  ["arrived_pickup", "رسیده به بارگیری"],
-  ["loading", "تأیید متصدی"],
-  ["waybill", "بارنامه"],
-  ["in_transit", "در مسیر"],
-  ["near_destination", "نزدیک مقصد"],
+  ["assigned", "در مسیر محل بارگیری"],
+  ["arrived_pickup", "رسیدن به محل بارگیری"],
+  ["loading", "بازرسی و بارگیری"],
+  ["waybill", "صدور بارنامه"],
+  ["in_transit", "در مسیر مقصد"],
+  ["near_destination", "رسیدن به مقصد"],
   ["delivered", "تحویل بار"],
-  ["completed", "تکمیل‌شده"],
+  ["completed", "تکمیل مأموریت"],
 ] as const;
 
 export default function DriverTrip({
@@ -30,8 +31,6 @@ export default function DriverTrip({
 }) {
   const [code, setCode] = useState("");
   const [reason, setReason] = useState("");
-  const [photos, setPhotos] = useState(shipment.pod?.photo_count || 0);
-  const [deliveryPhotos, setDeliveryPhotos] = useState(shipment.pod?.photos || []);
   const pickupStatus = shipment.status === "en_route_pickup" ? "assigned" : shipment.status;
   const index = STEPS.findIndex((step) => step[0] === pickupStatus);
   const inspection = shipment.inspections?.find((item) => item.stage === "loading");
@@ -43,34 +42,23 @@ export default function DriverTrip({
   const move = next[shipment.status];
   const waybill = shipment.waybill;
 
-  async function uploadPhoto(file: File, id?: number) {
-    const body = new FormData();
-    body.set("file", file);
-    if (id !== undefined) body.set("photo_id", String(id));
-    const saved = await api<{ count: number; id: number; name: string; url: string }>(
-      "shipments/" + shipment.id + "/delivery-photos/",
-      "POST",
-      body,
-    );
-    setPhotos(saved.count);
-    setDeliveryPhotos((items) => id === undefined ? [...items, saved] :
-      items.map((photo) => photo.id === id ? saved : photo));
-  }
-
   return (
     <section className="card detail-section driver-trip">
       <h2>مراحل مأموریت</h2>
       {shipment.sensitive && (
-        <p className="info-note">این بار حساس است. اولویت بالاتر و متصدی اجباری.</p>
+        <p className="info-note">این بار حساس است، اولویت بالاتری دارد و حضور متصدی الزامی است.</p>
       )}
       {shipment.status === "on_hold" && (
-        <p className="error">متوقف به‌خاطر بازرسی. تا اعلام اپراتور منتظر بمانید.</p>
+        <p className="error">حمل بار متوقف شده است. تا اعلام اپراتور منتظر بمانید.</p>
       )}
-      <ol className="trip-steps">
+      <ol className="trip-steps" aria-label="پیشرفت مأموریت">
         {STEPS.map(([key, label], step) => (
-          <li key={key} className={step < index ? "done" : step === index ? "current" : ""}>
-            {key === "waybill" && waybill?.sms_sent ? "بارنامه صادر شد" : label}
-            {step === index && key !== "completed" ? <small>در حال انجام...</small> : null}
+          <li key={key} className={step < index ? "done" : step === index ? "current" : ""}
+            aria-current={step === index ? "step" : undefined}>
+            <span>{key === "waybill" && waybill?.sms_sent ? "بارنامه صادر شد" : label}</span>
+            {step === index && key !== "completed" && (
+              <>{" "}<small className="trip-step-progress">در حال انجام</small></>
+            )}
           </li>
         ))}
       </ol>
@@ -94,7 +82,7 @@ export default function DriverTrip({
         <div className="waybill-box">
           <h3>بارنامه</h3>
           {!waybill?.sms_sent && ["loading", "waybill"].includes(shipment.status) && (
-            <p>در انتظار صدور بارنامه و ارسال کد توسط اپراتور...</p>
+            <p>منتظر بمانید تا اپراتور بارنامه را صادر کند و کد آن را بفرستد.</p>
           )}
           {waybill?.sms_sent && !waybill.code_verified && (
             <form
@@ -104,7 +92,7 @@ export default function DriverTrip({
               }}
             >
               <label>
-                کد پیامک‌شده را وارد کنید
+                کد پیامک‌شدهٔ بارنامه را وارد کنید
                 <LocalizedInput
                   value={code}
                   rule="smsCode"
@@ -118,7 +106,7 @@ export default function DriverTrip({
             </form>
           )}
           {waybill?.code_verified && !waybill.photo_url && (
-            <p>کد تأیید شد. در انتظار بارگذاری عکس بارنامه توسط اپراتور...</p>
+            <p>کد تأیید شد. منتظر بمانید تا اپراتور عکس بارنامه را بارگذاری کند.</p>
           )}
           {waybill?.photo_url && (
             <SavedAttachment url={waybill.photo_url} name={waybill.photo_name || "بارنامه"}
@@ -126,7 +114,7 @@ export default function DriverTrip({
               downloadUrl={waybill.photo_url + "?download=1"} />
           )}
           {shipment.destination_locked && (
-            <p className="muted">آدرس دقیق پس از صدور بارنامه نمایش داده می‌شود.</p>
+            <p className="muted">نشانی دقیق پس از صدور بارنامه نمایش داده می‌شود.</p>
           )}
         </div>
       )}
@@ -155,23 +143,7 @@ export default function DriverTrip({
       {shipment.status === "near_destination" && (
         <div className="pod-box">
           <h3>تحویل بار</h3>
-          <p>حداقل ۳ عکس از پلمب و بار، سپس کد تحویل گیرنده.</p>
-          <PhotoUploadPicker accept="image/jpeg,image/png" capture="environment" disabled={busy || photos >= 5} onUpload={uploadPhoto}>
-            افزودن عکس ({photos} از ۳)
-          </PhotoUploadPicker>
-          {deliveryPhotos.length > 0 && (
-            <div className="attachment-grid">
-              {deliveryPhotos.map((photo, index) => (
-                <div key={photo.id}>
-                  <SavedAttachment {...photo} />
-                  <PhotoUploadPicker accept="image/jpeg,image/png" capture="environment" disabled={busy}
-                    inputLabel={`جایگزینی عکس تحویل ${index + 1}`} onUpload={(file) => uploadPhoto(file, photo.id)}>
-                    جایگزینی عکس
-                  </PhotoUploadPicker>
-                </div>
-              ))}
-            </div>
-          )}
+          <p>کد تحویل را از گیرنده بگیرید و وارد کنید.</p>
           <button
             className="secondary-btn"
             type="button"
@@ -195,7 +167,7 @@ export default function DriverTrip({
                 onValueChange={setCode}
               />
             </label>
-            <button className="btn" disabled={busy || photos < 3 || !inputRules.smsCode.accepts(code)}>
+            <button className="btn" disabled={busy || !inputRules.smsCode.accepts(code)}>
               تأیید و ثبت تخلیه
             </button>
           </form>
@@ -213,7 +185,7 @@ export default function DriverTrip({
                 placeholder="مثال: تحویل‌گیرنده کد را دریافت نکرد و اپراتور تأیید کرد"
               />
             </label>
-            <button className="secondary-btn" disabled={busy || photos < 3 || reason.trim().length < 5}>
+            <button className="secondary-btn" disabled={busy || reason.trim().length < 5}>
               ثبت تحویل بدون کد
             </button>
           </form>
@@ -221,10 +193,10 @@ export default function DriverTrip({
       )}
       {["delivered", "completed", "cancelled"].includes(shipment.status) && (
         <p>
-          <CheckCircle2 size={16} />{" "}
-          {shipment.status === "cancelled" ? "مأموریت لغو شد" : "مأموریت به پایان این مرحله رسید"}
+          <CheckCircle2 size={16} aria-hidden="true" />{" "}
+          {shipment.status === "cancelled" ? "مأموریت لغو شد" : shipment.status === "completed" ? "مأموریت تکمیل شد" : "تحویل بار ثبت شد"}
           {shipment.pod?.photo_count
-            ? " · " + shipment.pod.photo_count + " عکس ثبت شد"
+            ? " · " + toPersianDigits(shipment.pod.photo_count) + " عکس ثبت شد"
             : ""}
         </p>
       )}

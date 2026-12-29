@@ -2,8 +2,11 @@ import { toAsciiDigits, toPersianDigits } from "./digits";
 import { tehranDate } from "./jalali-date";
 
 export function pickupWindowExpired(day: string, window: string, now: Date) {
+  if (!day) return false;
   const local = tehranDate(now);
-  return day === local.format("YYYY-MM-DD") && Number(window.slice(0, 2)) <= local.hour();
+  const today = local.format("YYYY-MM-DD");
+  const endHour = Number(window.split("-")[1]);
+  return day < today || (day === today && endHour <= local.hour());
 }
 
 export function formatPickupWindows(value: string | readonly string[] | null | undefined) {

@@ -107,7 +107,7 @@ html[data-theme="dark"] .workspace :is(.empty h3, .stat-card strong) {
 html[data-theme="dark"] :is(.workspace, .auth-layout) :is(
   .secondary-btn:hover, .icon-btn:hover, .sidebar nav a:hover, .driver-mission-card:hover,
   .owner-complaints-picker:hover, .owner-complaints-history .ticket-item:hover,
-  .owner-complaints-history .ticket-item.selected, .notice.unread, .chat-log p.mine
+  .owner-complaints-history .ticket-item.selected, .chat-log p.mine
 ) {
   background: var(--app-tint);
   border-color: var(--line);

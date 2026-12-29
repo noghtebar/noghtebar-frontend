@@ -3,7 +3,7 @@ import { LocalizedInput, LocalizedTextarea } from "@/components/input-normalizer
 import { toAsciiDecimal, toAsciiDigits, toPersianDigits } from "@/lib/digits";
 import { inputRules } from "@/lib/input-validation";
 import cargoTypes from "../data/cargo-types.json";
-import { useVehicleStandards, vehicleLimitLabel, type VehicleDimensions, type VehicleStandards } from "@/lib/vehicle-standards";
+import { useVehicleCatalog, vehicleLimitLabel, type VehicleDimensions, type VehicleStandards } from "@/lib/vehicle-standards";
 import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones, type PreviousShipmentCity, type SavedShipmentAddress } from "./owner-shipment-place";
 import ShipmentSearchSelect from "./shipment-search-select";
 import PickupCalendar from "./pickup-calendar";
@@ -13,10 +13,10 @@ import {
 import {
   api,
   ApiError,
-  money,
   number,
   pickupWindows,
   type Page,
+  shipmentDimensionsLabel,
   shipmentEquipmentLabel,
   type Shipment,
   type User,
@@ -27,9 +27,9 @@ import { persianAmount } from "@/lib/persian-amount";
 import { TrailerOptions } from "./trailer-options";
 import { TRACTOR_TYPES, TRAILER_TYPES, selectableTrailers } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
-import { ArrowLeft, ArrowRight, Minus, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, FileText, MapPin, Minus, Package, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import ReviewField from "./review-field";
+import ReviewField, { ReviewGroup } from "./review-field";
 const windows = Object.keys(pickupWindows);
 const draftPhotos = new Map<string, DraftPhoto[]>();
 
@@ -46,7 +46,11 @@ function combinedPickupWindows(selected: string[]) {
 const otherCargo = { id: "سایر", name: "سایر" };
 const cargoOptions = [...new Set(cargoTypes)].filter((name) => name !== "سایر")
   .map((name) => ({ id: name, name })).concat(otherCargo);
-const dimensionFields = { length_m: "طول", width_m: "عرض", height_m: "ارتفاع" } as const;
+const dimensionFields = [
+  { key: "length_m", label: "طول", trafficLimit: 13.6 },
+  { key: "width_m", label: "عرض", trafficLimit: 2.6 },
+  { key: "height_m", label: "ارتفاع", trafficLimit: 3 },
+] as const;
 // Fallbacks from the Old Project vehicle catalog when registration has no dimension.
 const tractorFallback = {
   khavar: { lengthCm: 650, widthCm: 220, heightCm: 300 },
@@ -101,7 +105,6 @@ type Draft = {
   loading_method: string;
   tractor_type: Tractor | "";
   trailer_variants: string[];
-  price: string;
   cargo_value_rial: string;
   insurance_requested: boolean;
   requires_inspector: boolean;
@@ -144,7 +147,6 @@ const emptyDraft = (): Draft => ({
   loading_method: "",
   tractor_type: "",
   trailer_variants: [],
-  price: "",
   cargo_value_rial: "",
   insurance_requested: false,
   requires_inspector: false,
@@ -245,7 +247,6 @@ function fromShipment(shipment: Shipment, owner: RecipientAccount): Draft {
     draft.tractor_type = shipment.tractor_type as Tractor;
     draft.trailer_variants = shipment.trailer_variants || [];
   }
-  draft.price = String(shipment.price || "");
   draft.cargo_value_rial = String((shipment.cargo_value || 0) * 10);
   draft.insurance_requested = Boolean(shipment.insurance_requested);
   draft.requires_inspector = Boolean(shipment.requires_inspector);
@@ -282,7 +283,7 @@ export default function OwnerShipmentWizard({
   const [savedPhotos, setSavedPhotos] = useState<Shipment["documents"]>([]);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [created, setCreated] = useState<Shipment | null>(null);
-  const standards = useVehicleStandards();
+  const { standards, registration } = useVehicleCatalog();
   const [book, setBook] = useState<SavedShipmentAddress[]>([]);
   const [recentPlaces, setRecentPlaces] = useState<Partial<Record<"origin" | "destination", PreviousShipmentCity[]>>>({});
   useEffect(() => {
@@ -313,12 +314,15 @@ export default function OwnerShipmentWizard({
   const badRecipientPhone = Boolean(recipientPhone && !inputRules.mobile.accepts(recipientPhone));
   const badRecipientNationalId = Boolean(recipientNationalId && !inputRules.nationalId.accepts(recipientNationalId));
   const badRecipientPostalCode = Boolean(recipientPostalCode && !inputRules.postalCode.accepts(recipientPostalCode));
-  const dimensionProblems = Object.entries(dimensionFields).map(([field, label]) => {
-    const raw = draft[field as keyof typeof dimensionFields];
-    return raw && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || +raw < 0.01 || +raw > 20)
+  const dimensions = dimensionFields.map(({ key, label, trafficLimit }) => {
+    const raw = draft[key];
+    const meters = Number(raw);
+    const problem = raw && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || meters < 0.01 || meters > 20)
       ? label + " باید بین ۰٫۰۱ و ۲۰ متر باشد و حداکثر دو رقم اعشار داشته باشد."
       : "";
+    return { key, label, problem, overTrafficLimit: Number.isFinite(meters) && meters > trafficLimit };
   });
+  const hasOversizeDimensions = dimensions.some(({ overTrafficLimit }) => overTrafficLimit);
 
   useEffect(() => {
     let alive = true;
@@ -439,7 +443,7 @@ export default function OwnerShipmentWizard({
         return "برای کالای سایر، توضیح ۲ تا ۱۵۰ نویسه‌ای وارد کنید.";
       if (!(weight > 0)) return "وزن را به تن وارد کنید.";
       if (weight > 40) return "وزن بار حداکثر ۴۰ تن است.";
-      return dimensionProblems.find(Boolean) || "";
+      return dimensions.find(({ problem }) => problem)?.problem || "";
     }
     if (index === 1 || index === 2)
       return (
@@ -459,14 +463,12 @@ export default function OwnerShipmentWizard({
       if (!draft.pickup_date) return "تاریخ بارگیری را انتخاب کنید.";
       if (draft.pickup_date < tehranDate(new Date()).format("YYYY-MM-DD")) return "تاریخ بارگیری گذشته است.";
       if (draft.pickup_windows.some(window => pickupWindowExpired(draft.pickup_date, window, new Date())))
-        return "زمان شروع یکی از بازه‌های بارگیری گذشته است. بازهٔ دیگری انتخاب کنید.";
+        return "یکی از بازه‌های بارگیری پایان یافته است. بازهٔ دیگری انتخاب کنید.";
     }
     if (index === 5 && (!draft.tractor_type || !draft.trailer_variants.length))
       return "نوع کشنده و حداقل یک نوع گاری را انتخاب کنید.";
     if (index === 6) {
       const rial = Number(toAsciiDigits(draft.cargo_value_rial).replace(/[,٬\s]/g, ""));
-      const fare = Number(toAsciiDigits(draft.price).replace(/[,٬\s]/g, ""));
-      if (!Number.isSafeInteger(fare) || fare < 1000) return "کرایه پیشنهادی را به تومان وارد کنید.";
       if (!Number.isSafeInteger(rial) || rial < 100000000) return "ارزش کالا حداقل ۱۰۰٬۰۰۰٬۰۰۰ ریال است.";
     }
     return "";
@@ -582,7 +584,6 @@ export default function OwnerShipmentWizard({
         vehicle_type: draft.tractor_type === "trailer" ? "trailer" : "truck",
         tractor_type: draft.tractor_type,
         trailer_variants: draft.trailer_variants,
-        price: Number(toAsciiDigits(draft.price).replace(/[,٬\s]/g, "")),
         cargo_value: Math.floor(rial / 10),
 
         requires_inspector: draft.requires_inspector,
@@ -690,22 +691,29 @@ export default function OwnerShipmentWizard({
           </div>
           <fieldset className="shipment-dimensions full">
             <legend>ابعاد بار (اختیاری)</legend>
-            {(Object.keys(dimensionFields) as (keyof typeof dimensionFields)[]).map((key, index) => (
+            {dimensions.map(({ key, label, problem, overTrafficLimit }) => (
               <label key={key}>
-                {dimensionFields[key]} (متر)
+                {label} (متر)
                 <LocalizedInput
                   inputMode="decimal"
                   value={draft[key]}
                   maxLength={12}
-                  aria-invalid={Boolean(dimensionProblems[index])}
-                  aria-describedby={dimensionProblems[index] ? "cargo-dimension-" + key : undefined}
+                  aria-invalid={Boolean(problem)}
+                  aria-describedby={[
+                    problem && "cargo-dimension-" + key,
+                    overTrafficLimit && "cargo-traffic-warning",
+                  ].filter(Boolean).join(" ") || undefined}
+                  data-traffic-warning={overTrafficLimit || undefined}
                   onValueChange={(inputValue) => patch({ [key]: toAsciiDecimal(inputValue).trim() })}
                 />
-                {dimensionProblems[index] && (
-                  <small id={"cargo-dimension-" + key} className="error">{dimensionProblems[index]}</small>
+                {problem && (
+                  <small id={"cargo-dimension-" + key} className="error">{problem}</small>
                 )}
               </label>
             ))}
+            <p id="cargo-traffic-warning" role="status" className={hasOversizeDimensions ? "shipment-dimension-warning" : "sr-only"}>
+              {hasOversizeDimensions ? "بار شما با این ابعاد بار ترافیکی محسوب می‌شود." : ""}
+            </p>
           </fieldset>
         </div>
       )}
@@ -755,6 +763,7 @@ export default function OwnerShipmentWizard({
               <label>
                 نام و نام خانوادگی گیرنده *
                 <LocalizedInput
+                  name="recipient_name"
                   value={draft.recipient_name}
                   maxLength={100}
                   placeholder="علی رضایی"
@@ -842,7 +851,7 @@ export default function OwnerShipmentWizard({
         <div className="form-grid">
           <fieldset className="shipment-choices full">
             <legend>نوع کشنده *</legend>
-            {TRACTOR_TYPES.map(({ value, label }) => {
+            {(registration?.tractors ?? TRACTOR_TYPES).map(({ value, label }) => {
               const tractor = value as Tractor;
               const capacity = tractorCapacity(standards, tractor);
               const recommended = weight <= standards[tractor].capacityTons && fits(draft, capacity);
@@ -863,7 +872,7 @@ export default function OwnerShipmentWizard({
           {draft.tractor_type && (
             <fieldset className="shipment-choices full">
               <legend>نوع گاری *</legend>
-              <TrailerOptions tractor={draft.tractor_type} selected={draft.trailer_variants}
+              <TrailerOptions tractor={draft.tractor_type} selected={draft.trailer_variants} registration={registration}
                 onSelect={(value) => setDraft((current) => ({
                   ...current,
                   trailer_variants: current.trailer_variants.includes(value)
@@ -882,17 +891,8 @@ export default function OwnerShipmentWizard({
       )}
       {step === 6 && (
         <div className="form-grid">
-          <p className="muted full">کرایه را به تومان و ارزش کالا را به ریال وارد کنید.</p>
-          <label>
-            کرایه پیشنهادی (تومان) *
-            <LocalizedInput
-              type="number"
-              groupAmount
-              value={draft.price}
-              onValueChange={(inputValue) => patch({ price: inputValue })}
-            />
-          </label>
-          <div className="shipment-cargo-value">
+          <p className="muted full">ارزش کالا را به ریال وارد کنید.</p>
+          <div className="shipment-cargo-value full">
             <label>
               ارزش کالا (ریال) *
               <LocalizedInput
@@ -957,46 +957,66 @@ export default function OwnerShipmentWizard({
         </div>
       )}
       {step === steps.length - 1 && (
-        <div className="detail-grid wizard-review">
-          {([
-            ["عنوان", draft.title, 0],
-            ["نوع کالا", draft.cargo_type === "سایر" && draft.cargo_note.trim()
-              ? "سایر (" + draft.cargo_note.trim() + ")"
-              : draft.cargo_type, 0],
-            ["وزن", number(weight) + " تن", 0],
-            ["ابعاد (متر)", [draft.length_m, draft.width_m, draft.height_m].filter(Boolean).map(number).join(" × "), 0],
-            ["مبدأ", [draft.origin, draft.origin_zone, draft.origin_address].filter(Boolean).join(" · "), 1],
-            ["مقصد", [draft.destination, draft.destination_zone, draft.destination_address].filter(Boolean).join(" · "), 2],
-            ["گیرنده بار", draft.recipient_choice === "yes" ? name || "صاحب بار" : draft.recipient_name, 3],
-            ["تاریخ بارگیری", formatJalali(draft.pickup_date), 4],
-            ["بازه بارگیری", formatPickupWindows(draft.pickup_windows), 4],
-            ["خودرو", shipmentEquipmentLabel({
-              tractor_type: draft.tractor_type,
-              vehicle_type: "",
-              trailer_variants: draft.trailer_variants,
-              trailer_type: "",
-            }), 5],
-            ["کرایه پیشنهادی", money(draft.price.replace(/[,٬\s]/g, "")), 6],
-            ["ارزش کالا", number(draft.cargo_value_rial.replace(/[,٬\s]/g, "")) + " ریال", 6],
-            ["تصویر کالا", photos.length + savedPhotos.length ? number(photos.length + savedPhotos.length) + " فایل" : "", 7],
-            ["توضیحات حمل", draft.notes, 7],
-          ] as const).map(([label, value, targetStep]) => (
-            <div key={label}>
-              <ReviewField label={label} value={value || "—"} disabled={busy}
-                onEdit={() => editReviewStep(targetStep, label)} />
-            </div>
-          ))}
-        </div>
+        <section className="review-summary" aria-labelledby="shipment-review-heading">
+          <h2 id="shipment-review-heading">بازبینی درخواست حمل</h2>
+          <div className="review-groups">
+            {([
+              {
+                title: "مشخصات کالا", icon: Package, fields: [
+                  ["عنوان", draft.title, 0],
+                  ["نوع کالا", draft.cargo_type === "سایر" && draft.cargo_note.trim()
+                    ? "سایر (" + draft.cargo_note.trim() + ")"
+                    : draft.cargo_type, 0],
+                  ["وزن", number(weight) + " تن", 0],
+                  ["ابعاد", shipmentDimensionsLabel(draft), 0],
+                ],
+              },
+              {
+                title: "مسیر و گیرنده", icon: MapPin, fields: [
+                  ["مبدأ", [draft.origin, draft.origin_zone, draft.origin_address].filter(Boolean).join(" · "), 1],
+                  ["مقصد", [draft.destination, draft.destination_zone, draft.destination_address].filter(Boolean).join(" · "), 2],
+                  ["گیرنده بار", draft.recipient_choice === "yes" ? name || "صاحب بار" : draft.recipient_name, 3],
+                ],
+              },
+              {
+                title: "زمان بارگیری و خودرو", icon: CalendarClock, fields: [
+                  ["تاریخ بارگیری", formatJalali(draft.pickup_date), 4],
+                  ["بازه بارگیری", formatPickupWindows(draft.pickup_windows), 4],
+                  ["خودرو", shipmentEquipmentLabel({
+                    tractor_type: draft.tractor_type,
+                    vehicle_type: "",
+                    trailer_variants: draft.trailer_variants,
+                    trailer_type: "",
+                  }), 5],
+                ],
+              },
+              {
+                title: "ارزش و پیوست‌ها", icon: FileText, fields: [
+                  ["ارزش کالا", number(draft.cargo_value_rial.replace(/[,٬\s]/g, "")) + " ریال", 6],
+                  ["تصویر کالا", photos.length + savedPhotos.length ? number(photos.length + savedPhotos.length) + " فایل" : "", 7],
+                  ["توضیحات حمل", draft.notes, 7],
+                ],
+              },
+            ] as const).map(({ title, icon, fields }) => (
+              <ReviewGroup key={title} title={title} icon={icon}>
+                {fields.map(([label, value, targetStep]) => (
+                  <ReviewField key={label} label={label} value={value || "—"} disabled={busy}
+                    onEdit={() => editReviewStep(targetStep, label)} />
+                ))}
+              </ReviewGroup>
+            ))}
+          </div>
+        </section>
       )}
       {error && step !== 1 && step !== 2 && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <div className="form-actions">
+      <div className="form-actions shipment-step-actions">
         {step > 0 && (
-          <button type="button" className="secondary-btn" disabled={busy} onClick={() => go(step - 1)}>
-            <ArrowRight size={16} />
+          <button type="button" className="secondary-btn shipment-step-previous" disabled={busy} onClick={() => go(step - 1)}>
+            <ArrowRight size={16} aria-hidden="true" />
             مرحله قبل
           </button>
         )}
@@ -1006,7 +1026,7 @@ export default function OwnerShipmentWizard({
             go(editingFromReview ? steps.length - 1 : step + 1);
           }}>
             {editingFromReview ? "بازگشت به بازبینی" : "مرحله بعد"}
-            <ArrowLeft size={16} />
+            <ArrowLeft size={16} aria-hidden="true" />
           </button>
         ) : (
           <button type="button" className="btn" disabled={busy || uploadingPhotos} onClick={() => void submit()}>

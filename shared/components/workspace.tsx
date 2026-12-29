@@ -560,7 +560,7 @@ export default function Workspace({
           ? await markAllNotifications()
           : await api(path, "POST", data);
       if (success) setToast(success);
-      await load();
+      await load(section === "notifications");
       return saved;
     } catch (e) {
       if (e instanceof ApiError && e.code === "driver_documents_required")
@@ -666,10 +666,6 @@ export default function Workspace({
                   </div>
                   <small className="muted">
                     {shipmentEquipmentLabel(s)} · {shipmentWeightLabel(s.weight)}
-                    <small className="muted">
-                      {" "}
-                      ({number(Math.round(Number(s.weight) * 1000))} کیلوگرم)
-                    </small>
                   </small>
                 </td>
                 <td role="cell" data-label="بارگیری">
@@ -679,8 +675,10 @@ export default function Workspace({
                   )}
                 </td>
                 <td role="cell" data-label="کرایه" className="nowrap">
-                  {number(s.price)}
-                  <small className="muted"> تومان</small>
+                  {s.price == null ? "تعیین نشده" : <>
+                    {number(s.price)}
+                    <small className="muted"> تومان</small>
+                  </>}
                 </td>
                 <td role="cell" data-label="وضعیت">
                   <Badge status={s.status} />
@@ -1115,6 +1113,7 @@ export default function Workspace({
               {user && (
                 <NotificationBell
                   base={base}
+                  latestNoticeId={latestNotice.current}
                   onReadAll={async () => {
                     await markAllNotifications();
                     void load();
@@ -1316,7 +1315,7 @@ export default function Workspace({
                   min: 1000,
                   required: true,
                   full: true,
-                  value: (modal.data as Shipment)?.price,
+                  value: (modal.data as Shipment)?.price ?? undefined,
                 },
                 {
                   name: "note",

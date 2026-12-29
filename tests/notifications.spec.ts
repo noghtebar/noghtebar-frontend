@@ -134,8 +134,16 @@ async function mockNotifications(
         markedAll = true;
         for (const item of notices) item.read = true;
         return route.fulfill({ json: { detail: "اعلان‌ها خوانده شدند." } });
-      default:
+      default: {
+        const selected = pathname.match(/^\/api\/notifications\/(\d+)\/read\/$/);
+        const item = selected && notices.find((entry) => entry.id === Number(selected[1]));
+        if (item && request.method() === "POST") {
+          expect(request.headers()["x-csrftoken"]).toBe("notification-test");
+          item.read = true;
+          return route.fulfill({ json: item });
+        }
         return route.abort();
+      }
     }
   });
   await page.goto(origin + "/" + panel + "/app");
@@ -159,6 +167,7 @@ test("notification bell shows the latest five notices and opens the full list", 
   const notices = Array.from({ length: 6 }, (_, index) => notice(index + 1));
   await mockNotifications(page, notices);
   await expect(badge(page)).toHaveText("۶");
+  await expect(bell(page).locator("svg")).toHaveCSS("animation-name", "notification-bell-swing");
   await bell(page).click();
 
   await expect(recent(page).locator("li.unread")).toHaveCount(5);
@@ -171,19 +180,61 @@ test("notification bell shows the latest five notices and opens the full list", 
     recent(page).getByText(notices[5].title, { exact: true }),
   ).toHaveCount(0);
 
+  await recent(page).getByRole("link", { name: "همه اعلان‌ها" }).click();
+  await expect(page).toHaveURL(/\/owner\/notifications$/);
+  await expect(page.locator(".notice.unread")).toHaveCount(6);
+
   const read = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/api/notifications/read_all/" &&
       response.request().method() === "POST",
     { timeout: 10000 },
   );
-  await recent(page).getByRole("link", { name: "همه اعلان‌ها" }).click();
-  await expect(page).toHaveURL(/\/owner\/notifications$/);
+  await page.getByRole("button", { name: "همه را خواندم" }).click();
   expect((await read).status()).toBe(200);
   await expect(page.locator(".notice")).toHaveCount(6);
   await expect(page.locator(".notice.unread")).toHaveCount(0);
   await expect(page.getByText("خوانده‌شده", { exact: true })).toHaveCount(6);
   await expect(badge(page)).toHaveClass(/MuiBadge-invisible/);
+  await expect(bell(page).locator("svg")).toHaveCSS("animation-name", "none");
+});
+
+test("notification rows open their content and retain separate read state and actions", async ({ page }) => {
+  const shipment = { ...notice(1), shipment: 42 };
+  const general = notice(2);
+  const read = { ...notice(3), read: true };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockNotifications(page, [shipment, general, read]);
+  await expect(badge(page)).toHaveText("۲");
+  await expect(bell(page).locator("svg")).toHaveCSS("animation-name", "none");
+  await bell(page).click();
+  await recent(page).getByRole("link", { name: "همه اعلان‌ها" }).click();
+
+  const card = (item: Notice) => page.getByRole("article").filter({ hasText: item.title });
+  await expect(card(shipment)).toHaveClass(/\bunread\b/);
+  await expect(card(read)).not.toHaveClass(/\bunread\b/);
+  expect(await card(shipment).evaluate((row) => getComputedStyle(row).backgroundColor))
+    .not.toBe(await card(read).evaluate((row) => getComputedStyle(row).backgroundColor));
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await card(general).getByRole("button", { name: "خواندم", exact: true }).click();
+  await expect(card(general)).not.toHaveClass(/\bunread\b/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await card(general).click({ position: { x: 120, y: 25 } });
+  const detail = page.getByRole("dialog", { name: general.title });
+  await expect(detail).toContainText(general.body!);
+  await detail.getByRole("button", { name: "بستن" }).click();
+  await expect(detail).toHaveCount(0);
+
+  const link = card(shipment).getByRole("link", { name: "مشاهدهٔ " + shipment.title });
+  const placement = await link.evaluate((view) => ({
+    view: view.getBoundingClientRect().right,
+    title: view.closest("article")!.querySelector(".notice-content")!.getBoundingClientRect().left,
+  }));
+  expect(placement.view).toBeLessThan(placement.title);
+  await card(shipment).click({ position: { x: 120, y: 25 } });
+  await expect(page).toHaveURL(/\/owner\/shipments\/42$/);
+  expect(shipment.read).toBe(true);
 });
 
 test("notification bell and list show their empty states", async ({ page }) => {
