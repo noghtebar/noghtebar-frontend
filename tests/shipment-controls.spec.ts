@@ -178,7 +178,7 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   expect(new Set(bounds.map((box) => box?.y)).size).toBe(1);
   await next.click();
   await next.click();
-  const origin = page.getByRole("combobox", { name: /شهر مبدأ/ });
+  const origin = page.getByRole("combobox", { name: /شهر و نشانی مبدأ/ });
   const formAlert = page.getByRole("main").getByRole("alert");
   const previous = page.getByRole("button", { name: "مرحله قبل", exact: true });
   await expect(previous).toBeVisible();
@@ -199,17 +199,17 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await origin.fill("قزوین");
   await origin.press("ArrowDown");
   await origin.press("Enter");
-  await expect(origin).toHaveValue("قزوین");
+  await expect(page.getByRole("button", { name: "تغییر شهر مبدأ، قزوین" })).toBeVisible();
   await expect(formAlert).toContainText("روی نقشه");
   expect((await page.locator(".map-canvas").boundingBox())?.height).toBeGreaterThan(300);
   await page.locator(".map-canvas.leaflet-container").focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("button", { name: "ثبت مرکز نقشه" })).toHaveCount(0);
   await page.keyboard.press("Enter");
-  await expect(formAlert).toContainText("نشانی دقیق");
-  await page.getByLabel(/نشانی دقیق مبدأ/).fill("آدرس آزمایشی بارگیری");
+  await expect(origin).toHaveAccessibleDescription(/نشانی دقیق/);
+  await page.getByRole("combobox", { name: /شهر و نشانی مبدأ/ }).fill("آدرس آزمایشی بارگیری");
   await next.click();
-  const destination = page.getByRole("combobox", { name: /شهر مقصد/ });
+  const destination = page.getByRole("combobox", { name: /شهر و نشانی مقصد/ });
   await expect(page.getByRole("button", { name: "ثبت مرکز نقشه" })).toHaveCount(0);
   await destination.fill("تهران");
   await page
@@ -476,9 +476,9 @@ test("choosing a saved destination fills its saved recipient", async ({ page }) 
       recipient_name: "گیرنده آزمایشی", phone: "09123456780" }],
   } }));
   await page.goto(roleOrigin("owner") + "/owner/shipments/new");
-  await page.getByRole("combobox", { name: /شهر مقصد/ }).click();
+  await page.getByRole("combobox", { name: /شهر و نشانی مقصد/ }).click();
   await page.getByRole("option", { name: /انبار مشتری/ }).click();
-  await expect(page.getByLabel(/نشانی دقیق مقصد/)).toHaveValue("قم، انبار مشتری");
+  await expect(page.getByRole("combobox", { name: /شهر و نشانی مقصد/ })).toHaveValue("قم، انبار مشتری");
   await page.getByRole("button", { name: "مرحله بعد" }).click();
   await expect(page.getByRole("button", { name: "خیر، بار برای شخص دیگری است" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel(/نام و نام خانوادگی گیرنده/)).toHaveValue("گیرنده آزمایشی");
@@ -977,4 +977,44 @@ test("owner and driver see the same cargo facts and live shipment updates", asyn
   cargo.cargo_type = "مشخصات به‌روزشده کالا";
   socket!.send(JSON.stringify({ v: 1, type: "shipment.changed", event_id: 2 }));
   await expect(page.getByText(cargo.cargo_type, { exact: true })).toBeVisible();
+});
+
+test("owner uses one address input and the city menu stays aligned at desktop zoom", async ({ page }) => {
+  await mockPanel(page, "owner");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => sessionStorage.setItem("owner-shipment-draft:12:new", JSON.stringify({
+    draft: { title: "بار تست", weight: "2", cargo_type: "کاغذ تحریر" }, step: 1,
+  })));
+  await page.route("https://*.tile.openstreetmap.org/**", (route) => route.abort());
+  await page.route("https://nominatim.openstreetmap.org/search?**", (route) => route.fulfill({
+    json: [{ display_name: "قزوین، انبار مرکزی", lat: "36.2797", lon: "50.0049" }],
+  }));
+  await page.goto(roleOrigin("owner") + "/owner/shipments/new");
+  await page.evaluate(() => { document.documentElement.style.zoom = "1.5"; });
+
+  const field = page.getByRole("combobox", { name: /شهر و نشانی مبدأ/ });
+  await field.fill("قزوین");
+  const option = page.getByRole("option", { name: "قزوین استان قزوین", exact: true });
+  await expect(option).toBeVisible();
+  const box = await page.locator(".owner-address-field .MuiInputBase-root").boundingBox();
+  const list = await page.locator(".shipment-search-inline-popper").boundingBox();
+  expect(list!.x).toBeCloseTo(box!.x, 0);
+  expect(list!.width).toBeCloseTo(box!.width, 0);
+  const city = await option.locator("span").boundingBox();
+  const province = await option.locator("small").boundingBox();
+  expect(city!.x - (province!.x + province!.width)).toBeGreaterThan(4);
+  expect(Math.abs(city!.y - province!.y)).toBeLessThan(8);
+  await option.click();
+  await expect(page.getByRole("button", { name: "تغییر شهر مبدأ، قزوین" })).toBeVisible();
+  await expect(page.locator(".map-canvas.leaflet-container")).toBeVisible();
+  await field.fill("انبار مرکزی");
+  await page.getByRole("button", { name: "جست‌وجوی آدرس مبدأ" }).click();
+  await page.getByRole("option", { name: "قزوین، انبار مرکزی" }).click();
+  await expect(field).toHaveValue("قزوین، انبار مرکزی");
+  await expect(page.locator(".map-canvas .leaflet-interactive")).toBeVisible();
+  await field.fill("قزوین، انبار مرکزی، پلاک ۱۲");
+  await page.getByRole("button", { name: "مرحله بعد", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: /شهر و نشانی مقصد/ })).toBeVisible();
+  await page.getByRole("button", { name: "مرحله قبل", exact: true }).click();
+  await expect(field).toHaveValue("قزوین، انبار مرکزی، پلاک ۱۲");
 });

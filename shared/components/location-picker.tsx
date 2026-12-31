@@ -1,16 +1,15 @@
 "use client";
-import { LocalizedInput } from "@/components/input-normalizer";
 import "leaflet/dist/leaflet.css";
-import { LocateFixed, Search } from "lucide-react";
+import { LocateFixed } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 type Pin = { lat: number; lng: number };
-async function searchAddress(query: string) {
+export async function searchAddress(query: string, signal: AbortSignal) {
   const url =
     "https://nominatim.openstreetmap.org/search?format=json&countrycodes=ir&limit=5&accept-language=fa&q=" +
     encodeURIComponent(query);
-  const response = await fetch(url);
-  if (!response.ok) return [];
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error("Address lookup failed");
   return (await response.json()) as {
     display_name: string;
     lat: string;
@@ -32,17 +31,13 @@ async function reverseGeocode(lat: number, lng: number) {
 export default function LocationPicker({
   lat,
   lng,
-  focus,
   center,
-  placeholder,
   onPick,
   showCenterButton = true,
 }: {
   lat?: string;
   lng?: string;
-  focus?: string;
   center?: Pin;
-  placeholder: string;
   onPick: (
     lat: number,
     lng: number,
@@ -65,11 +60,6 @@ export default function LocationPicker({
   const [mapReady, setMapReady] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<
-    { display_name: string; lat: string; lon: string }[]
-  >([]);
-
   const selectionVersion = useRef(0);
   async function choose(
     nextLat: number,
@@ -138,7 +128,17 @@ export default function LocationPicker({
   const centerLng = center?.lng;
   useEffect(() => {
     const current = mapRef.current;
-    if (!current || (lat && lng)) return;
+    if (!current) return;
+    if (lat && lng) {
+      const pin = { lat: Number(lat), lng: Number(lng) };
+      if (current.marker?.getLatLng().equals(pin)) return;
+      selectionVersion.current++;
+      setAddressUnavailable(false);
+      if (current.marker) current.marker.setLatLng(pin);
+      else current.marker = current.L.circleMarker(pin, { radius: 9, color: "#087f8c" }).addTo(current.map);
+      current.map.setView(pin, 15, { animate: false });
+      return;
+    }
     selectionVersion.current++;
     setAddressUnavailable(false);
     current.marker?.remove();
@@ -146,35 +146,6 @@ export default function LocationPicker({
     if (centerLat != null && centerLng != null)
       current.map.setView([centerLat, centerLng], 12, { animate: false });
   }, [centerLat, centerLng, lat, lng]);
-
-  useEffect(() => {
-    if (!focus || (lat && lng)) return;
-    const version = selectionVersion.current;
-    const timer = setTimeout(() => {
-      void searchAddress(focus + "، ایران")
-        .then((items) => {
-          const first = items[0];
-          if (!first || !mapRef.current || version !== selectionVersion.current)
-            return;
-          mapRef.current.map.flyTo([Number(first.lat), Number(first.lon)], 12);
-        })
-        .catch(() => {});
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [focus]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (query.trim().length < 3) {
-        setResults([]);
-        return;
-      }
-      void searchAddress(query)
-        .then(setResults)
-        .catch(() => setResults([]));
-    }, 450);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   function locate() {
     if (!window.isSecureContext) {
@@ -212,12 +183,6 @@ export default function LocationPicker({
   return (
     <div className="map-picker">
       <div className="map-search">
-        <Search size={15} />
-        <LocalizedInput
-          value={query}
-          placeholder={placeholder}
-          onValueChange={(inputValue) => setQuery(inputValue)}
-        />
         <button
           type="button"
           className="secondary-btn"
@@ -229,24 +194,6 @@ export default function LocationPicker({
         </button>
       </div>
       {locationError && <p className="error" role="alert">{locationError}</p>}
-      {results.length > 0 && (
-        <ul className="map-results">
-          {results.map((item) => (
-            <li key={item.lat + item.lon}>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery(item.display_name);
-                  setResults([]);
-                  void choose(Number(item.lat), Number(item.lon));
-                }}
-              >
-                {item.display_name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       <div
         ref={holder}
         className="map-canvas"

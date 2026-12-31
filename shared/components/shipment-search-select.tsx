@@ -2,7 +2,7 @@
 
 import Autocomplete from "@mui/material/Autocomplete";
 import TextField from "@mui/material/TextField";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 const pageSize = 48;
 
@@ -54,6 +54,10 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
   getOptionLabel = (item) => item.name,
   openOnFocus = false,
   required = true,
+  inlineMenu = false,
+  addressInput,
+  inputValue,
+  onType,
 }: {
   options: T[];
   value: T | null;
@@ -67,24 +71,61 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
   getOptionLabel?: (item: T) => string;
   openOnFocus?: boolean;
   required?: boolean;
+  inlineMenu?: boolean;
+  inputValue?: string;
+  onType?: (value: string) => void;
+  addressInput?: {
+    value: string;
+    onType: (value: string) => void;
+    open: boolean;
+    onClose: () => void;
+    search: () => void;
+    cityAction: ReactNode;
+    searchAction: ReactNode;
+  };
 }) {
   const [visibleCount, setVisibleCount] = useState(pageSize);
+  const [cityOpen, setCityOpen] = useState(false);
   return (
     <Autocomplete
       className="shipment-search"
+      disablePortal={inlineMenu}
+      freeSolo={Boolean(addressInput)}
+      clearOnBlur={!addressInput}
+      forcePopupIcon={!addressInput}
+      inputValue={addressInput?.value ?? inputValue}
+      open={inlineMenu ? (addressInput?.open ?? cityOpen) : undefined}
+      onOpen={inlineMenu ? () => { if (!addressInput) setCityOpen(true); } : undefined}
+      onClose={inlineMenu ? () => {
+        setCityOpen(false);
+        addressInput?.onClose();
+      } : undefined}
       options={options}
       value={value}
       openOnFocus={openOnFocus}
-      getOptionKey={(item) => item.id}
-      getOptionLabel={getOptionLabel}
-      isOptionEqualToValue={(a, b) => a.id === b.id}
-      onChange={(_, item) => onChange(item)}
-      onInputChange={() => setVisibleCount(pageSize)}
+      getOptionKey={(item) => typeof item === "string" ? item : item.id}
+      getOptionLabel={(item) => typeof item === "string" ? item : getOptionLabel(item)}
+      isOptionEqualToValue={(a, b) => typeof b !== "string" && a.id === b.id}
+      onChange={(_, item) => {
+        if (typeof item !== "string" && (item || !addressInput)) onChange(item);
+      }}
+      onInputChange={(_, input, reason) => {
+        setVisibleCount(pageSize);
+        if (reason === "input" || reason === "clear") (addressInput?.onType ?? onType)?.(input);
+      }}
+      onKeyDown={(event) => {
+        if (addressInput && !addressInput.open && event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          event.defaultMuiPrevented = true;
+          addressInput.search();
+        }
+      }}
       noOptionsText={emptyMessage}
       clearText="پاک کردن"
       openText="نمایش گزینه‌ها"
       closeText="بستن"
       slotProps={{
+        popper: inlineMenu ? { className: "shipment-search-inline-popper" } : undefined,
         paper: { className: "shipment-search-menu", dir: "rtl" },
         listbox: {
           onScroll: (event) => {
@@ -137,6 +178,15 @@ export default function ShipmentSearchSelect<T extends ShipmentOption>({
       renderInput={(params) => (
         <TextField
           {...params}
+          slotProps={addressInput ? {
+            ...params.slotProps,
+            htmlInput: { ...params.slotProps.htmlInput, maxLength: 500 },
+            input: {
+              ...params.slotProps.input,
+              startAdornment: addressInput.cityAction,
+              endAdornment: <>{addressInput.searchAction}{params.slotProps.input.endAdornment}</>,
+            },
+          } : params.slotProps}
           size="small"
           required={required}
           label={label}

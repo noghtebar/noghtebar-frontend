@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { LocalizedTextarea } from "@/components/input-normalizer";
+import { useEffect, useRef, useState } from "react";
+import { Search, X } from "lucide-react";
+import { toPersianDigits } from "@/lib/digits";
 import cities from "../data/iran-cities.json";
-import LocationPicker from "./location-picker";
+import LocationPicker, { searchAddress } from "./location-picker";
 import ShipmentSearchSelect from "./shipment-search-select";
 
 type City = {
@@ -15,7 +16,11 @@ type City = {
 };
 export type SavedShipmentAddress = { id: number; label: string; city: string; address: string; recipient_name: string; phone: string };
 export type PreviousShipmentCity = { name: string; province?: string };
-type PlaceOption = City & { savedAddress?: SavedShipmentAddress };
+type PlaceOption = Omit<City, "id"> & {
+  id: number | string;
+  savedAddress?: SavedShipmentAddress;
+  addressResult?: true;
+};
 type Place = {
   city: string;
   cityId: number | null;
@@ -47,7 +52,7 @@ export function findCity(
   );
 }
 
-function distance(lat: number, lng: number, city: City) {
+function distance(lat: number, lng: number, city: Pick<City, "lat" | "lng">) {
   if (city.lat === null || city.lng === null) return Infinity;
   const radians = (value: number) => (value * Math.PI) / 180;
   const a =
@@ -58,7 +63,7 @@ function distance(lat: number, lng: number, city: City) {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-export function pinWithinCity(lat: number, lng: number, city: City) {
+export function pinWithinCity(lat: number, lng: number, city: Pick<City, "lat" | "lng">) {
   return (
     city.lat === null || city.lng === null || distance(lat, lng, city) <= 60
   );
@@ -96,6 +101,13 @@ export default function OwnerShipmentPlace({
   onSavedAddress?: (address: SavedShipmentAddress) => void;
 }) {
   const [pinError, setPinError] = useState("");
+  const [cityQuery, setCityQuery] = useState("");
+  const [results, setResults] = useState<PlaceOption[]>([]);
+  const [searchMessage, setSearchMessage] = useState("");
+  const [searching, setSearching] = useState(false);
+  const searchRequest = useRef<AbortController | null>(null);
+  const addressField = useRef<HTMLDivElement>(null);
+  useEffect(() => () => searchRequest.current?.abort(), []);
   const { city, cityId, province, zone, address, lat, lng } = place;
   const addressEdited = useRef(Boolean(address));
   const selected = findCity(city, province, cityId);
@@ -117,8 +129,54 @@ export default function OwnerShipmentPlace({
     };
   });
 
+  function resetSearch() {
+    searchRequest.current?.abort();
+    setResults([]);
+    setSearching(false);
+    setSearchMessage("");
+  }
+
+  async function findAddress() {
+    if (!selected || address.trim().length < 3) return;
+    resetSearch();
+    const request = new AbortController();
+    searchRequest.current = request;
+    setSearching(true);
+    try {
+      const rows = await searchAddress(
+        [address.trim(), selected.name, selected.province].join("، "),
+        request.signal,
+      );
+      if (request.signal.aborted) return;
+      const matches = rows.flatMap((item): PlaceOption[] => {
+        const lat = Number(item.lat);
+        const lng = Number(item.lon);
+        if (!item.lat || !item.lon || !Number.isFinite(lat) || Math.abs(lat) > 90 ||
+            !Number.isFinite(lng) || Math.abs(lng) > 180 || !pinWithinCity(lat, lng, selected)) return [];
+        return [{
+          id: "address:" + item.lat + "," + item.lon,
+          name: item.display_name, province: "", lat, lng, addressResult: true,
+        }];
+      });
+      setResults(matches);
+      if (!matches.length) setSearchMessage("نشانی پیدا نشد. جزئیات را دستی بنویسید و نقطه را روی نقشه بزنید.");
+    } catch {
+      if (!request.signal.aborted)
+        setSearchMessage("جست‌وجو در دسترس نیست. نشانی را دستی بنویسید و نقطه را روی نقشه بزنید.");
+    } finally {
+      if (!request.signal.aborted) setSearching(false);
+    }
+  }
+
   function chooseCity(next: PlaceOption | null) {
     setPinError("");
+    resetSearch();
+    setCityQuery("");
+    if (next?.addressResult && next.lat !== null && next.lng !== null) {
+      addressEdited.current = true;
+      onChange({ address: next.name.slice(0, 500), lat: next.lat.toFixed(6), lng: next.lng.toFixed(6) });
+      return;
+    }
     if (next?.savedAddress) {
       const { savedAddress } = next;
       const city = next.province ? findCity(savedAddress.city, next.province) : undefined;
@@ -138,7 +196,7 @@ export default function OwnerShipmentPlace({
     if (clearAddress) addressEdited.current = false;
     onChange({
       city: next?.name || "",
-      cityId: next?.id || null,
+      cityId: typeof next?.id === "number" ? next.id : null,
       province: next?.province || "",
       zone: "",
       ...(keepPin ? {} : { lat: "", lng: "" }),
@@ -149,16 +207,56 @@ export default function OwnerShipmentPlace({
   return (
     <div className="owner-place">
       <div className="owner-place-fields">
-        <ShipmentSearchSelect
-          options={[...addressOptions, ...recent, ...cityRows.filter(({ id }) => !recentIds.has(id))]}
-          openOnFocus
-          value={selected || null}
-          onChange={chooseCity}
-          label={"شهر " + label}
-          placeholder={"جستجوی نام شهر " + label}
-          emptyMessage="شهری با این مشخصات یافت نشد"
-          error={issue?.field === "city" ? issue.message : undefined}
-        />
+        <div ref={addressField} className="owner-address-field">
+          <ShipmentSearchSelect
+            options={selected ? results : [...addressOptions, ...recent, ...cityRows.filter(({ id }) => !recentIds.has(id))]}
+            inlineMenu
+            openOnFocus
+            inputValue={cityQuery}
+            onType={setCityQuery}
+            value={null}
+            onChange={chooseCity}
+            label={"شهر و نشانی " + label}
+            placeholder={selected ? "خیابان، پلاک و جزئیات نشانی" : "جست‌وجوی شهر یا نشانی ذخیره‌شده"}
+            emptyMessage="شهری با این مشخصات یافت نشد"
+            required={!selected || Boolean(addressRequired)}
+            error={issue?.field === "city" || issue?.field === "address" ? issue.message : undefined}
+            filterOptions={selected ? (rows) => rows : undefined}
+            addressInput={selected ? {
+              value: toPersianDigits(address),
+              onType: (input) => {
+                resetSearch();
+                addressEdited.current = true;
+                onChange({ address: input.slice(0, 500) });
+              },
+              open: results.length > 0,
+              onClose: () => setResults([]),
+              search: () => void findAddress(),
+              cityAction: (
+                <button type="button" className="owner-address-city"
+                  aria-label={"تغییر شهر " + label + "، " + selected.name}
+                  onClick={() => {
+                    chooseCity(null);
+                    requestAnimationFrame(() => addressField.current?.querySelector("input")?.focus());
+                  }}>
+                  <span>{selected.name}</span><X size={14} aria-hidden="true" />
+                </button>
+              ),
+              searchAction: (
+                <button type="button" className="owner-address-search"
+                  aria-label={"جست‌وجوی آدرس " + label}
+                  disabled={searching || address.trim().length < 3}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void findAddress()}>
+                  <Search size={17} aria-hidden="true" />
+                </button>
+              ),
+            } : undefined}
+          />
+          {(searching || searchMessage) && (
+            <small className="muted" role="status">{searching ? "در حال جست‌وجوی نشانی…" : searchMessage}</small>
+          )}
+        </div>
         {isTehran && (
           <ShipmentSearchSelect
             options={zones}
@@ -181,7 +279,6 @@ export default function OwnerShipmentPlace({
             ? { lat: selected.lat, lng: selected.lng }
             : undefined
         }
-        placeholder={"جست‌وجوی آدرس " + label}
         onPick={(nextLat, nextLng, found, source) => {
           const pickedCity = source === "gps" && selected &&
               !pinWithinCity(nextLat, nextLng, selected)
@@ -198,6 +295,7 @@ export default function OwnerShipmentPlace({
             return false;
           }
           setPinError("");
+          resetSearch();
           const nextPoint = {
             lat: nextLat.toFixed(6),
             lng: nextLng.toFixed(6),
@@ -225,25 +323,7 @@ export default function OwnerShipmentPlace({
           {pinError || issue?.message}
         </p>
       )}
-      <label>
-        نشانی دقیق {label}
-        {addressRequired ? " *" : " (اختیاری)"}
-        <LocalizedTextarea
-          rows={2}
-          maxLength={500}
-          placeholder="پلاک، واحد و جزئیات نشانی"
-          value={address}
-          onValueChange={(inputValue) => {
-            addressEdited.current = true;
-            onChange({ address: inputValue });
-          }}
-        />
-      </label>
-      {issue?.field === "address" && (
-        <p className="error" role="alert">
-          {issue.message}
-        </p>
-      )}
+
     </div>
   );
 }
