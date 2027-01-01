@@ -3,15 +3,19 @@ import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
 import { persianParts } from "../shared/components/persian-date";
 
+function demoPhone(role: "owner" | "driver" | "inspector", slot: number) {
+  return process.env[`DEMO_${role.toUpperCase()}_PHONE`] ?? `09${String(slot).padStart(9, "0")}`;
+}
+
 const roles = {
-  owner: { role: "owner", main: "ثبت بار", count: 9, phone: "09120000001" },
-  driver: { role: "driver", main: "پیشنهادها", count: 7, phone: "09120000002" },
+  owner: { role: "owner", main: "ثبت بار", count: 9, phone: demoPhone("owner", 1) },
+  driver: { role: "driver", main: "پیشنهادها", count: 7, phone: demoPhone("driver", 2) },
   admin: { role: "operator", main: "اتاق کنترل", count: 12, phone: "" },
   inspector: {
     role: "inspector",
     main: "بازرسی",
     count: 6,
-    phone: "09120000004",
+    phone: demoPhone("inspector", 4),
   },
 } as const;
 type Panel = keyof typeof roles;
