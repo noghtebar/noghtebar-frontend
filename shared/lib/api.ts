@@ -81,8 +81,6 @@ export type Shipment = {
   trailer_variants?: string[];
   requires_inspector?: boolean;
   cancel_reason?: string;
-  operator_price?: number | null;
-  price_status?: string;
   hold_resume?: string;
   sensitive?: boolean;
   offer_expires_at?: string | null;
@@ -120,13 +118,6 @@ export type Shipment = {
   inspector_name: string;
   created_at: string;
   updated_at: string;
-  offers: {
-    id: number;
-    driver: number;
-    driver_name: string;
-    amount: number;
-    note: string;
-  }[];
   events: {
     id: number;
     status: string;

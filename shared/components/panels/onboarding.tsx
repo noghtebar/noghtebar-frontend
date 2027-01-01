@@ -263,7 +263,8 @@ export default function Onboarding({
   ];
   const savedStep = !identityDone ? 0 : !vehicleDone ? 1 : 2;
   const reviewState = p.status !== "draft";
-  const editable = !review && (data.editable ?? !reviewState);
+  const approved = p.status === "approved";
+  const editable = !review && !approved && (data.editable ?? !reviewState);
   const resubmitting = !review && p.status === "rejected";
   const hasRejectedDocument = !review && data.documents.some((doc) => doc.status === "rejected");
   const canSubmit = editable || resubmitting;
@@ -319,7 +320,7 @@ export default function Onboarding({
       {p.review_note && (
         <p className="info-note">آخرین نظر اپراتور، {p.review_note}</p>
       )}
-      {!review && (
+      {!review && !approved && (
         <>
           <div className="onboarding-progress">
             <div>
@@ -330,9 +331,7 @@ export default function Onboarding({
               </b>
               {!data.user.driver_market_enabled && !data.documents_expired && (
                 <span role="status">
-                  {p.status === "approved"
-                    ? "برای دسترسی به بخش پیشنهادها، وضعیت احراز و اعتبار مدارک را بررسی کنید."
-                    : "بخش پیشنهادها پس از تأیید پرونده و در صورت معتبر بودن مدارک در دسترس قرار می‌گیرد."}
+                  بخش پیشنهادها پس از تأیید پرونده و در صورت معتبر بودن مدارک در دسترس قرار می‌گیرد.
                 </span>
               )}
             </div>
@@ -368,10 +367,6 @@ export default function Onboarding({
                 fontFamily: "inherit",
                 fontSize: "0.8rem",
               },
-              ...(p.status === "approved" && {
-                "& .MuiStepButton-root:disabled": { opacity: 1 },
-                "& .MuiStepLabel-label.Mui-completed.Mui-disabled": { color: "var(--ink)" },
-              }),
             }}
           >
             {steps.map((title, i) => (
@@ -391,6 +386,26 @@ export default function Onboarding({
           </Stepper>
         </>
       )}
+      {!review && approved && (
+        <>
+          {data.documents_expired ? (
+            <p className="info-note" role="status">
+              اعتبار مدارک تمام شده است. برای تمدید از{" "}
+              <Link href="/driver/tickets">مرکز پشتیبانی</Link> پیام بفرستید.
+            </p>
+          ) : !data.user.driver_market_enabled && (
+            <p className="info-note" role="status">
+              برای دسترسی به بخش پیشنهادها، وضعیت احراز و اعتبار مدارک را بررسی کنید.
+            </p>
+          )}
+          {missingVehicleTypes && (
+            <p className="info-note">نوع کشنده یا گاری در پرونده ثبت نشده است.</p>
+          )}
+          {hasRejectedDocument && (
+            <p className="info-note">مدرک ردشده را در بخش «مدارک راننده و خودرو» جایگزین کنید.</p>
+          )}
+        </>
+      )}
       {editable && step === 0 && (
         <section className="card form-card" ref={identityForm}>
           <h2>اطلاعات هویتی و اعتبار مدارک</h2>
@@ -402,7 +417,7 @@ export default function Onboarding({
                 <span className="avatar large">{fullName(data.user)[0] || "ر"}</span>
               )}
               <div>
-                <PhotoUploadPicker accept=".jpg,.jpeg,.png" onUpload={async (file) => {
+                <PhotoUploadPicker onUpload={async (file) => {
                   const body = new FormData();
                   body.set("file", file);
                   await api("onboarding/avatar/", "POST", body);
@@ -456,6 +471,11 @@ export default function Onboarding({
       {(review || step === 2) && (
         <section className="card form-card">
           <h2>مدارک راننده و خودرو</h2>
+          {!review && approved && (
+            <button type="button" className="secondary-btn" onClick={() => setStep(3)}>
+              بازگشت به بازبینی پرونده
+            </button>
+          )}
           <div className="credential-grid">
             {visibleKinds.map(([kind, label]) => {
               const doc = data.documents.find((d) => d.kind === kind);
@@ -541,7 +561,7 @@ export default function Onboarding({
                       (editable && doc?.status !== "approved" && !unavailableKinds.has(kind))) && (
                       <PhotoUploadPicker
                         inputLabel={label}
-                        accept={licenseFlow ? ".png,.jpg,.jpeg,.webp" : ".pdf,.png,.jpg,.jpeg"}
+                        allowPdf={!licenseFlow}
                         disabled={busy}
                         onUpload={(file) => upload(kind, file)}
                       >
@@ -576,6 +596,11 @@ export default function Onboarding({
       {(review || step === 3) && (
         <section className="card form-card onboarding-summary">
           <h2>بازبینی پرونده</h2>
+          {!review && approved && (
+            <button type="button" className="secondary-btn" onClick={() => setStep(2)}>
+              مشاهده مدارک
+            </button>
+          )}
           {review ? (
             <IdentityDetails fields={summaryFields} tableLabel="اطلاعات راننده و خودرو" />
           ) : (

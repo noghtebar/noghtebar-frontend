@@ -8,7 +8,7 @@ import OwnerShipmentPlace, { findCity, pinWithinCity, tehranZones, type Previous
 import ShipmentSearchSelect from "./shipment-search-select";
 import PickupCalendar from "./pickup-calendar";
 import {
-  DraftPhotoGallery, isImageName, photoAccept, PhotoActions, PhotoUploadPicker, SavedAttachment, type DraftPhoto,
+  DraftPhotoGallery, isImageName, PhotoActions, PhotoUploadPicker, SavedAttachment, type DraftPhoto,
 } from "./upload-preview";
 import {
   api,
@@ -28,6 +28,7 @@ import { TrailerOptions } from "./trailer-options";
 import { TRACTOR_TYPES, TRAILER_TYPES, selectableTrailers } from "@/lib/vehicle-config";
 import { useSearchParams } from "@/lib/navigation";
 import { ArrowLeft, ArrowRight, CalendarClock, FileText, MapPin, Minus, Package, Plus } from "lucide-react";
+import { ShipmentVehicle } from "./shipment-vehicle";
 import { useEffect, useRef, useState } from "react";
 import ReviewField, { ReviewGroup } from "./review-field";
 const windows = Object.keys(pickupWindows);
@@ -154,6 +155,7 @@ const emptyDraft = (): Draft => ({
 });
 const weightEntry = /^\d{0,6}(?:\.\d?)?$/;
 const maxWeightTenths = 400;
+const trafficWeightLimit = 27;
 
 function restoreWeight(value?: string) {
   const weight = toAsciiDecimal(String(value ?? "").trim());
@@ -304,6 +306,14 @@ export default function OwnerShipmentWizard({
     return () => controller.abort();
   }, [id]);
   const weight = Number(draft.weight) || 0;
+  const hasOversizeWeight = weight > trafficWeightLimit;
+  const tractorOptions = registration?.tractors ?? TRACTOR_TYPES;
+  const vehiclesByCapacity = tractorOptions
+    .map(({ value, label }) => ({ value, label, capacity: standards[value as Tractor]?.capacityTons ?? 0 }))
+    .sort((a, b) => a.capacity - b.capacity);
+  const suggestedTractor = weight > 0
+    ? vehiclesByCapacity.find(({ capacity }) => weight <= capacity) ?? vehiclesByCapacity.at(-1)
+    : undefined;
   const cargoValueInTomans = draft.cargo_value_rial
     ? persianAmount(Math.floor(Number(toAsciiDigits(draft.cargo_value_rial).replace(/[,٬\s]/g, "")) / 10))
     : "";
@@ -317,8 +327,8 @@ export default function OwnerShipmentWizard({
   const dimensions = dimensionFields.map(({ key, label, trafficLimit }) => {
     const raw = draft[key];
     const meters = Number(raw);
-    const problem = raw && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || meters < 0.01 || meters > 20)
-      ? label + " باید بین ۰٫۰۱ و ۲۰ متر باشد و حداکثر دو رقم اعشار داشته باشد."
+    const problem = raw && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || meters < 0.01)
+      ? label + " باید حداقل ۰٫۰۱ متر باشد و حداکثر دو رقم اعشار داشته باشد."
       : "";
     return { key, label, problem, overTrafficLimit: Number.isFinite(meters) && meters > trafficLimit };
   });
@@ -676,6 +686,8 @@ export default function OwnerShipmentWizard({
                 id="shipment-weight"
                 inputMode="decimal"
                 value={draft.weight}
+                data-traffic-warning={hasOversizeWeight || undefined}
+                aria-describedby={hasOversizeWeight ? "cargo-weight-traffic-warning" : undefined}
                 onValueChange={changeWeight}
                 onKeyDown={(event) => {
                   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -688,6 +700,13 @@ export default function OwnerShipmentWizard({
                 <Plus size={18} aria-hidden="true" />
               </button>
             </div>
+            <p id="cargo-weight-traffic-warning" role="status" className={hasOversizeWeight ? "shipment-traffic-warning" : "sr-only"}>
+              {hasOversizeWeight ? "بار شما با این وزن بار ترافیکی محسوب می‌شود." : ""}
+            </p>
+          </div>
+          <div role="status" aria-label="پیشنهاد خودرو بر اساس وزن"
+            className={weight > 0 ? "shipment-vehicle-suggestion" : "sr-only"}>
+            {suggestedTractor && <ShipmentVehicle model={suggestedTractor.value} label={suggestedTractor.label} />}
           </div>
           <fieldset className="shipment-dimensions full">
             <legend>ابعاد بار (اختیاری)</legend>
@@ -699,19 +718,13 @@ export default function OwnerShipmentWizard({
                   value={draft[key]}
                   maxLength={12}
                   aria-invalid={Boolean(problem)}
-                  aria-describedby={[
-                    problem && "cargo-dimension-" + key,
-                    overTrafficLimit && "cargo-traffic-warning",
-                  ].filter(Boolean).join(" ") || undefined}
+                  aria-describedby={overTrafficLimit ? "cargo-traffic-warning" : undefined}
                   data-traffic-warning={overTrafficLimit || undefined}
                   onValueChange={(inputValue) => patch({ [key]: toAsciiDecimal(inputValue).trim() })}
                 />
-                {problem && (
-                  <small id={"cargo-dimension-" + key} className="error">{problem}</small>
-                )}
               </label>
             ))}
-            <p id="cargo-traffic-warning" role="status" className={hasOversizeDimensions ? "shipment-dimension-warning" : "sr-only"}>
+            <p id="cargo-traffic-warning" role="status" className={hasOversizeDimensions ? "shipment-traffic-warning" : "sr-only"}>
               {hasOversizeDimensions ? "بار شما با این ابعاد بار ترافیکی محسوب می‌شود." : ""}
             </p>
           </fieldset>
@@ -851,7 +864,7 @@ export default function OwnerShipmentWizard({
         <div className="form-grid">
           <fieldset className="shipment-choices full">
             <legend>نوع کشنده *</legend>
-            {(registration?.tractors ?? TRACTOR_TYPES).map(({ value, label }) => {
+            {tractorOptions.map(({ value, label }) => {
               const tractor = value as Tractor;
               const capacity = tractorCapacity(standards, tractor);
               const recommended = weight <= standards[tractor].capacityTons && fits(draft, capacity);
@@ -925,7 +938,7 @@ export default function OwnerShipmentWizard({
         <div className="form-grid">
           {edit ? (
             <div className="full">
-              <PhotoUploadPicker accept={photoAccept} disabled={busy || uploadingPhotos} onUpload={savePhoto}>
+              <PhotoUploadPicker disabled={busy || uploadingPhotos} onUpload={savePhoto}>
                 افزودن تصویر کالا
               </PhotoUploadPicker>
               <div className="photo-gallery">

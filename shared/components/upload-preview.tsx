@@ -3,31 +3,29 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/api";
 
-export const isImageName = (name: string) => /\.(jpe?g|png|webp)$/i.test(name);
+export const isImageName = (name: string) => /\.(jpe?g|a?png|gif|avifs?|webp)$/i.test(name);
+const photoAccept = "image/*,.heic,.heif,.avif,.tif,.tiff,.svg,.ico,.jp2,.psd,.tga,.qoi,.pcx,.pnm,.ppm,.pgm,.pbm";
+const maxImageBytes = 20 * 1024 * 1024;
+const maxPdfBytes = 10 * 1024 * 1024;
+export type DraftPhoto = { id: string; file: File; previewUrl?: string };
+type DraftPhotoUpload = { id: string; preview_url?: string };
 
-function previewSource(file: File) {
-  const image =
-    ["image/jpeg", "image/png", "image/webp"].includes(file.type) || isImageName(file.name);
-  return image ? URL.createObjectURL(file) : "";
-}
-
-function SelectedPhoto({ file }: { file: File }) {
+function SelectedPhoto({ file, previewUrl }: DraftPhoto) {
   const [url, setUrl] = useState("");
   useEffect(() => {
-    const source = previewSource(file);
+    if (previewUrl || !(file.type.startsWith("image/") || isImageName(file.name))) return;
+    const source = URL.createObjectURL(file);
     setUrl(source);
-    return () => { if (source) URL.revokeObjectURL(source); };
-  }, [file]);
+    return () => URL.revokeObjectURL(source);
+  }, [file, previewUrl]);
+  const source = previewUrl || url;
   return (
     <figure className="attachment-preview">
-      {url && <img src={url} alt={"پیش‌نمایش " + file.name} />}
+      {source && <img src={source} alt={"پیش‌نمایش " + file.name} />}
       <figcaption>{file.name}</figcaption>
     </figure>
   );
 }
-
-export const photoAccept = ".jpg,.jpeg,.png,image/jpeg,image/png";
-export type DraftPhoto = { id: string; file: File };
 
 export function DraftPhotoGallery({
   purpose, photos, disabled, label, onChange, onBusy,
@@ -47,9 +45,6 @@ export function DraftPhotoGallery({
     if (!existing && photos.length + files.length > 10) {
       throw new Error("حداکثر ۱۰ تصویر می‌توانید انتخاب کنید.");
     }
-    if (files.some((file) => !/\.(jpe?g|png)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)) {
-      throw new Error("تصویر JPG یا PNG با حجم حداکثر ۱۰ مگابایت انتخاب کنید.");
-    }
     setBusy(true);
     onBusy(true);
     setError("");
@@ -62,14 +57,14 @@ export function DraftPhotoGallery({
       for (const file of files) {
         const body = new FormData();
         body.set("file", file);
-        const saved = await api<{ id: string }>(existing ? path + existing.id + "/" : path, "POST", body)
+        const saved = await api<DraftPhotoUpload>(existing ? path + existing.id + "/" : path, "POST", body)
           .catch((reason) => {
             if (existing && reason instanceof ApiError && reason.status === 404) {
-              return api<{ id: string }>(path, "POST", body);
+              return api<DraftPhotoUpload>(path, "POST", body);
             }
             throw reason;
           });
-        const photo = { id: saved.id, file };
+        const photo = { id: saved.id, file, previewUrl: saved.preview_url };
         next = existing ? next.map((item) => item.id === existing.id ? photo : item) : [...next, photo];
         onChange(next);
       }
@@ -81,7 +76,7 @@ export function DraftPhotoGallery({
 
   return (
     <div className="full">
-      <PhotoUploadPicker accept={photoAccept} inputLabel={label} disabled={disabled || busy || photos.length >= 10}
+      <PhotoUploadPicker inputLabel={label} disabled={disabled || busy || photos.length >= 10}
         onUploadMany={change}>
         {label}
       </PhotoUploadPicker>
@@ -89,7 +84,7 @@ export function DraftPhotoGallery({
       <div className="photo-gallery">
       {photos.map((photo, index) => (
         <div className="photo-gallery-item" key={photo.id}>
-          <SelectedPhoto file={photo.file} />
+          <SelectedPhoto {...photo} />
           <PhotoActions name={`تصویر ${index + 1}`} disabled={disabled || busy}
             onReplace={(file) => change([file], photo)}
             onRemove={() => void change([], photo).catch((reason: Error) => setError(reason.message))} />
@@ -108,7 +103,7 @@ export function PhotoActions({ name, disabled, onReplace, onRemove }: {
 }) {
   return (
     <div className="photo-gallery-actions">
-      <PhotoUploadPicker accept={photoAccept} inputLabel={"جایگزینی " + name} disabled={disabled} onUpload={onReplace}>
+      <PhotoUploadPicker inputLabel={"جایگزینی " + name} disabled={disabled} onUpload={onReplace}>
         جایگزینی
       </PhotoUploadPicker>
       <button type="button" className="danger-btn" aria-label={"حذف " + name} disabled={disabled} onClick={onRemove}>
@@ -119,10 +114,10 @@ export function PhotoActions({ name, disabled, onReplace, onRemove }: {
 }
 
 export function PhotoUploadPicker({
-  children, accept, capture, disabled, inputLabel, labelClassName = "secondary-btn upload-btn", onUpload, onUploadMany,
+  children, allowPdf = false, capture, disabled, inputLabel, labelClassName = "secondary-btn upload-btn", onUpload, onUploadMany,
 }: {
   children: ReactNode;
-  accept: string;
+  allowPdf?: boolean;
   capture?: "environment" | "user";
   disabled?: boolean;
   labelClassName?: string;
@@ -141,6 +136,13 @@ export function PhotoUploadPicker({
     setBusy(true);
     setError("");
     try {
+      for (const file of files) {
+        const pdf = allowPdf && /\.pdf$/i.test(file.name);
+        if (file.size > (pdf ? maxPdfBytes : maxImageBytes)) {
+          throw new Error(pdf ? "حجم فایل PDF حداکثر ۱۰ مگابایت است." : "حجم هر تصویر حداکثر ۲۰ مگابایت است.");
+        }
+        if (!file.size) throw new Error("فایل انتخاب‌شده خالی است.");
+      }
       if (onUploadMany) await onUploadMany(files);
       else await onUpload(files[0]);
     } catch (reason) {
@@ -158,10 +160,10 @@ export function PhotoUploadPicker({
         <input
           type="file"
           className="sr-only"
-          accept={accept}
+          accept={allowPdf ? photoAccept + ",.pdf,application/pdf" : photoAccept}
           multiple={Boolean(onUploadMany)}
           capture={capture}
-            aria-label={inputLabel}
+          aria-label={inputLabel}
           disabled={busy || disabled}
           onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? []);

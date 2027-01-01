@@ -12,13 +12,13 @@ export default function Account({
   user,
   role,
   setUser,
-  setToast,
+  reportAction,
   onLogout,
 }: {
   user: User;
   role: Role;
   setUser: Dispatch<SetStateAction<User | null>>;
-  setToast: Dispatch<SetStateAction<string>>;
+  reportAction: (message: string, kind?: "success" | "error") => void;
   onLogout: () => void;
 }) {
   const [savingPhoto, setSavingPhoto] = useState(false);
@@ -38,10 +38,9 @@ export default function Account({
       } else if (body) {
         setUser(await api<User>("auth/avatar/", "POST", body));
       }
-      setToast(file ? "تصویر پروفایل ذخیره شد." : "تصویر پروفایل حذف شد.");
     } catch (reason) {
-      setToast((reason as Error).message);
-      return false;
+      if (file) throw reason;
+      reportAction((reason as Error).message, "error");
     } finally {
       setSavingPhoto(false);
     }
@@ -55,7 +54,7 @@ export default function Account({
     </button>
   );
   const avatarPicker = (
-    <PhotoUploadPicker accept=".jpg,.jpeg,.png" disabled={savingPhoto} onUpload={updatePhoto}
+    <PhotoUploadPicker disabled={savingPhoto} onUpload={updatePhoto}
       labelClassName={personal ? "secondary-btn upload-btn account-photo-picker" : "text-link"}>
       {personal && <Camera size={19} aria-hidden="true" />}
       {savingPhoto
@@ -193,7 +192,7 @@ export default function Account({
             ]}
             onSubmit={async (d) => {
               setUser(await api("auth/me/", "PATCH", withNameParts(d, user)));
-              setToast("اطلاعات حساب ذخیره شد.");
+              reportAction("اطلاعات حساب ذخیره شد.");
             }}
           />
           <div className="form-actions">{logoutButton}</div>
@@ -220,7 +219,7 @@ export default function Account({
             submit="ذخیره رمز جدید"
             onSubmit={async (d) => {
               await api("auth/password/", "POST", d);
-              setToast("رمز عبور تغییر کرد.");
+              reportAction("رمز عبور تغییر کرد.");
             }}
           />
         </section>

@@ -3,6 +3,7 @@ import vm from "node:vm";
 import fs from "node:fs/promises";
 import { validPanelRoute } from "../shared/lib/panels";
 async function worker(panel = "owner") {
+  const offlinePage = await fs.readFile("shared/public/pwa/offline.html", "utf8");
   const listeners: Record<string, (e: any) => void> = {},
     stores = new Map<string, Map<string, Response>>();
   let online = true,
@@ -16,7 +17,7 @@ async function worker(panel = "owner") {
     return {
       addAll: async (urls: string[]) => {
         urls.forEach((url) =>
-          store.set(key(url), new Response("offline help")),
+          store.set(key(url), new Response(url === "/pwa/offline.html" ? offlinePage : "public asset")),
         );
       },
       match: async (r: any) => store.get(key(r))?.clone(),
@@ -39,7 +40,8 @@ async function worker(panel = "owner") {
       open: async (name: string) => cache(name),
       keys: async () => [...stores.keys()],
       delete: async (name: string) => stores.delete(name),
-      match: async (r: any) => {
+      match: async (r: any, options?: { cacheName?: string }) => {
+        if (options?.cacheName) return stores.get(options.cacheName)?.get(key(r))?.clone();
         for (const store of stores.values()) {
           const found = store.get(key(r));
           if (found) return found.clone();
@@ -129,14 +131,18 @@ test("private APIs, RSC and mutations never enter worker caches", async () => {
 });
 test("authenticated documents stay network-only and offline falls back to generic help", async () => {
   const w = await worker();
+  w.stores.set("alamut-public-owner-previous", new Map([
+    ["https://alamut.test/pwa/offline.html", new Response("old offline screen")],
+  ]));
   await w.lifecycle("install");
   expect(
     await (await w.request("/owner/shipments/1", { navigate: true }))!.text(),
   ).toBe("private live response");
   w.offline();
-  expect(
-    await (await w.request("/owner/shipments/1", { navigate: true }))!.text(),
-  ).toBe("offline help");
+  const fallback = await (await w.request("/owner/shipments/1", { navigate: true }))!.text();
+  expect(fallback).toContain("اتصال برقرار نیست");
+  expect(fallback).toContain("تلاش دوباره");
+  expect(fallback).not.toContain("old offline screen");
   expect(
     [...w.stores.values()].every(
       (s) => ![...s.keys()].some((k) => k.includes("/shipments/")),

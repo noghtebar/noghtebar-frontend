@@ -232,15 +232,6 @@
     padding-inline: var(--app-start) var(--app-end);
     font-size: 14px;
   }
-  .workspace .toast {
-    inset: auto var(--app-start)
-      calc(var(--app-tab-height) + 10px + env(safe-area-inset-bottom))
-      var(--app-end);
-    max-width: none;
-    justify-content: space-between;
-    padding: 8px 12px;
-    font-size: 13px;
-  }
   .workspace .icon-btn,
   .workspace :is(.btn, .secondary-btn, .danger-btn, .upload-btn),
   .workspace .app-menu-links > *,

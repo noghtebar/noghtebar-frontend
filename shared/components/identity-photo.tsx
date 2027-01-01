@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { isImageName, PhotoUploadPicker, SavedAttachment } from "./upload-preview";
+import { PhotoUploadPicker, SavedAttachment } from "./upload-preview";
 
 export function IdentityPhoto({
   label,
@@ -45,9 +45,6 @@ export function IdentityPhoto({
   }, [uploaded]);
 
   async function upload(file: File) {
-    if (!isImageName(file.name)) {
-      throw new Error("تصویر JPG، PNG یا WEBP انتخاب کنید.");
-    }
     if (keepUploadInView && card.current) {
       uploadTop.current = card.current.getBoundingClientRect().top;
     }
@@ -70,7 +67,6 @@ export function IdentityPhoto({
         <PhotoUploadPicker
           inputLabel={label}
           disabled={disabled}
-          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
           onUpload={upload}
         >
           <ImagePlus size={16} aria-hidden="true" />

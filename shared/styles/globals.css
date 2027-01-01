@@ -978,6 +978,27 @@ label .required {
   min-width: 0;
   text-align: center;
 }
+.shipment-vehicle-suggestion {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+.shipment-vehicle-suggestion figure {
+  width: min(100%, 31rem);
+  margin: 0 auto;
+  text-align: center;
+}
+.shipment-vehicle-suggestion svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+.shipment-vehicle-suggestion figcaption {
+  margin-top: 0.375rem;
+  font-weight: 700;
+  color: var(--ink);
+}
 .shipment-dimensions,
 .shipment-choices {
   border: 0;
@@ -1006,14 +1027,14 @@ label .required {
 .shipment-dimensions input[aria-invalid="true"] {
   border-color: #b94d48;
 }
-.shipment-dimensions input[data-traffic-warning] {
+:is(.shipment-dimensions, .shipment-weight) input[data-traffic-warning] {
   border-color: #d3a31b;
   box-shadow: 0 0 0 2px rgb(232 184 45 / 24%);
 }
-.shipment-dimensions input[data-traffic-warning]:focus {
+:is(.shipment-dimensions, .shipment-weight) input[data-traffic-warning]:focus {
   outline-color: #d3a31b;
 }
-.shipment-dimension-warning {
+.shipment-traffic-warning {
   grid-column: 1 / -1;
   padding: 6px 10px;
   border-radius: 8px;
@@ -1695,6 +1716,20 @@ label .required {
 .stat-card.featured small {
   color: #a6bca1;
 }
+.active-trip-status {
+  display: block;
+  margin-block: 12px 0;
+  color: var(--ink);
+}
+.active-trip-status[data-active="true"] {
+  color: var(--teal-dark);
+}
+.stat-card.featured .active-trip-status {
+  color: inherit;
+}
+.stat-card.featured .active-trip-status[data-active="true"] {
+  color: #c8f2db;
+}
 .stat-card.featured:after {
   content: "";
   position: absolute;
@@ -2093,28 +2128,17 @@ tbody tr:hover {
     transform: rotate(360deg);
   }
 }
-.toast {
-  position: fixed;
-  bottom: 25px;
-  left: 30px;
-  z-index: 100;
-  background: #1b493f;
-  color: #f1f5e9;
-  box-shadow: 0 10px 45px #163c3726;
-  padding: 15px 17px;
-  border-radius: 10px;
+.workspace-feedback {
   display: flex;
   align-items: center;
-  gap: 20px;
-  font-size: 12px;
-  max-width: min(600px, calc(100% - 40px));
-}
-.documents-notice {
   flex-wrap: wrap;
   gap: 10px;
+  margin-block: 0 16px;
+  overflow-wrap: anywhere;
 }
-.documents-notice > span {
+.workspace-feedback > span {
   flex: 1 1 180px;
+  min-inline-size: 0;
 }
 .form-card {
   padding: 28px;
@@ -2144,7 +2168,7 @@ tbody tr:hover {
 .big-route {
   --route-surface: color-mix(in srgb, var(--teal) 4%, var(--paper));
   display: grid;
-  grid-template-columns: minmax(0, auto) minmax(64px, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(0, auto) minmax(104px, 1fr) minmax(0, auto);
   align-items: center;
   column-gap: clamp(12px, 2.5vw, 35px);
   background: var(--route-surface);
@@ -2172,8 +2196,9 @@ tbody tr:hover {
 }
 .shipment-route-progress {
   --route-accent: var(--teal);
+  --truck-width: clamp(60px, 6vw, 80px);
   display: grid;
-  grid-template-rows: 1fr 36px 1fr;
+  grid-template-rows: 1fr 54px 1fr;
   min-block-size: 88px;
 }
 .shipment-route-progress[data-stopped] {
@@ -2182,7 +2207,7 @@ tbody tr:hover {
 .shipment-route-track {
   position: relative;
   grid-row: 2;
-  margin-inline: 18px;
+  margin-inline: calc(var(--truck-width) / 2);
 }
 .shipment-route-track::before,
 .shipment-route-fill {
@@ -2208,10 +2233,7 @@ tbody tr:hover {
   transform: translate(var(--truck-shift), -50%);
   display: grid;
   place-items: center;
-  inline-size: 36px;
-  block-size: 36px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
+  inline-size: var(--truck-width);
   background: var(--route-surface);
   color: var(--route-accent);
 }
@@ -2220,7 +2242,19 @@ tbody tr:hover {
   --truck-direction: -1;
 }
 .shipment-route-truck > svg {
+  width: 100%;
+  height: auto;
   scale: var(--truck-direction) 1;
+}
+.route-wake, .route-headlight {
+  opacity: 0;
+}
+.shipment-route-progress:is([data-motion="idle"], [data-motion="driving"]) .route-headlight {
+  opacity: .55;
+}
+.route-wheel, .route-suspension, .route-cab {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .shipment-route-status {
   grid-row: 3;
@@ -2237,19 +2271,52 @@ tbody tr:hover {
     transition: inline-size 850ms ease-in-out;
   }
   .shipment-route-progress[data-motion="driving"] .shipment-route-truck > svg {
-    animation: shipment-truck-drive 1.1s ease-in-out 3;
+    animation: shipment-truck-drive 2.6s ease-in-out infinite;
   }
-  .shipment-route-progress[data-motion="arrival"] .shipment-route-truck > svg {
-    animation: shipment-truck-arrive 650ms ease-out 1;
+  .shipment-route-progress[data-motion="driving"] .route-wheel {
+    animation: shipment-wheel .85s linear infinite;
+  }
+  .shipment-route-progress[data-motion="driving"] .route-wake {
+    animation: shipment-wake .88s ease-out infinite;
+  }
+  .shipment-route-progress:is([data-motion="idle"], [data-motion="driving"]) .route-cab {
+    animation: shipment-engine .48s ease-in-out infinite;
+  }
+  .shipment-route-progress[data-motion="driving"] .route-suspension {
+    animation: shipment-suspension 1.25s ease-in-out infinite;
+  }
+  .shipment-route-progress[data-motion="idle"] .route-suspension {
+    animation: shipment-suspension 2.8s ease-in-out infinite;
+  }
+  .shipment-route-progress[data-motion="arrival"] .route-suspension {
+    animation: shipment-brake .6s .55s ease-out;
   }
 }
 @keyframes shipment-truck-drive {
-  0%, 100% { translate: 0 0; }
-  45% { translate: 0 -3px; }
-  70% { translate: 0 -1px; }
+  0%, 100% { translate: 0; }
+  48% { translate: calc(var(--truck-direction) * 3px); }
 }
-@keyframes shipment-truck-arrive {
-  50% { transform: scale(1.13); }
+@keyframes shipment-wheel {
+  to { transform: rotate(360deg); }
+}
+@keyframes shipment-suspension {
+  0%, 52%, 100% { transform: translateY(0); }
+  26% { transform: translateY(-2px) rotate(-1.2deg); }
+  76% { transform: translateY(-1px) rotate(.9deg); }
+}
+@keyframes shipment-engine {
+  0%, 50%, 100% { transform: translateY(0); }
+  25% { transform: translateY(-.85px); }
+  75% { transform: translateY(-.5px); }
+}
+@keyframes shipment-wake {
+  from { opacity: 0; transform: translateX(0); }
+  35% { opacity: .65; }
+  to { opacity: 0; transform: translateX(-8px); }
+}
+@keyframes shipment-brake {
+  40% { transform: translateY(1px) rotate(3deg); }
+  75% { transform: rotate(-1deg); }
 }
 @media (max-width: 640px) {
   .big-route {
@@ -2617,21 +2684,40 @@ dd {
   margin-right: auto;
   font-size: 11px;
 }
-.notice.notice-card {
-  --notice-bg: transparent;
+.notification-list,
+.recent-notices {
+  display: grid;
+  gap: 10px;
+}
+.notice.notice-card,
+.recent-notices .notice-card {
+  --notice-bg: var(--paper);
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "icon content open";
-  background-color: var(--notice-bg);
-  border-inline-start: 3px solid transparent;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--notice-bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
-.notification-list > .notice-card.unread {
-  --notice-bg: color-mix(in srgb, var(--teal) 8%, var(--paper));
-  border-inline-start-color: var(--app-accent, var(--teal));
+.notice.notice-card {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "icon content status open";
 }
-.notice-card:hover {
-  background-color: color-mix(in srgb, var(--teal) 4%, var(--notice-bg));
+.recent-notices .notice-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "content open";
+  padding: 9px 11px;
+}
+.notice.notice-card.unread,
+.recent-notices .notice-card.unread {
+  --notice-bg: color-mix(in srgb, var(--teal) 9%, var(--paper));
+  border-inline-start: 3px solid var(--teal);
+}
+.notice.notice-card:hover,
+.recent-notices .notice-card:hover {
+  background: color-mix(in srgb, var(--teal) 5%, var(--notice-bg));
 }
 .notice-card .notice-icon {
   grid-area: icon;
@@ -2641,6 +2727,43 @@ dd {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+.notice-card,
+.notice-card .notice-content > *,
+.notice-card .notice-open,
+.notice-card .notice-actions > button,
+.notifications-paper .MuiTypography-root,
+.notifications-paper .MuiButton-root,
+.notifications-paper .text-link,
+.notice-details .MuiTypography-root,
+.notice-details .MuiButton-root,
+.notice-details time {
+  font-size: 14px;
+}
+.notice-card .notice-content b {
+  font-weight: 650;
+}
+.notice-card .notice-content time {
+  display: block;
+  margin-block-start: 3px;
+  color: var(--muted);
+}
+.notice-content p {
+  margin: 4px 0 0;
+}
+.notice-status {
+  grid-area: status;
+  justify-self: end;
+  color: var(--ink);
+  background: color-mix(in srgb, currentColor 5%, var(--paper));
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 3px 10px;
+  text-align: center;
+  font-weight: 600;
+}
+.notice-status[data-tone="warning"] { color: #79520b; }
+.notice-status[data-tone="success"] { color: #1e624d; }
+.notice-status[data-tone="danger"] { color: #9f3d31; }
 .notice-actions {
   grid-area: actions;
   position: relative;
@@ -2654,6 +2777,9 @@ dd {
 .notice-actions > button {
   pointer-events: auto;
 }
+.notice-card:has(.notice-actions) {
+  grid-template-areas: "icon content status open" ". actions actions actions";
+}
 .notice-card .notice-open {
   grid-area: open;
   justify-self: end;
@@ -2664,20 +2790,22 @@ dd {
   position: absolute;
   inset: 0;
   content: "";
+  border-radius: inherit;
 }
 .notice-open:focus-visible::after {
   outline: 2px solid var(--teal);
   outline-offset: -3px;
 }
-@media (min-width: 701px) {
-  .notice-card:has(.notice-actions) {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "icon content actions open";
+@media (max-width: 560px) {
+  .notice.notice-card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "icon content content" "status status open";
   }
-}
-@media (max-width: 700px) {
-  .notice-card:has(.notice-actions) {
-    grid-template-areas: "icon content open" ". actions actions";
+  .notice.notice-card:has(.notice-actions) {
+    grid-template-areas: "icon content content" "status status open" "actions actions actions";
+  }
+  .notice-status {
+    justify-self: start;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -3473,12 +3601,6 @@ dd {
   .notice-icon {
     width: 34px;
     height: 34px;
-  }
-  .toast {
-    left: 17px;
-    bottom: 17px;
-    font-size: 11px;
-    padding: 12px 14px;
   }
   .legal h1 {
     font-size: 25px;
@@ -4437,8 +4559,7 @@ th {
 .pwa-toolbar > span {
   margin-inline-end: auto;
 }
-.connection-banner,
-.update-banner {
+.connection-banner {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -4448,14 +4569,6 @@ th {
   color: #665025;
   border-radius: 10px;
   margin-top: 12px;
-}
-.update-banner {
-  background: #e9f4ed;
-  color: var(--forest);
-}
-.update-banner p {
-  margin: 0;
-  flex: 1;
 }
 .standalone-state {
   max-width: 680px;
@@ -4595,12 +4708,10 @@ textarea[name="body"] {
   .pwa-tools > .info-note {
     font-size: 13px;
   }
-  .connection-banner,
-  .update-banner {
+  .connection-banner {
     padding: 14px;
   }
-  .pwa-tools .btn,
-  .update-banner .secondary-btn {
+  .pwa-tools .btn {
     font-size: 13px;
   }
   .standalone-state {
@@ -4752,13 +4863,6 @@ textarea[name="body"] {
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow-wrap: anywhere;
-}
-.notifications-paper .unread {
-  background: #e7f4f1;
-  border-inline-start: 3px solid var(--teal);
-}
-.notifications-paper .MuiTypography-caption {
-  color: var(--muted);
 }
 .driver-profile-guide {
   display: flex;
@@ -5831,9 +5935,6 @@ html[data-theme="dark"]:has(.workspace, .auth-layout) .suggestion-menu {
 }
 .support-contact-trigger:hover {
   background: #116d38;
-}
-.workspace[data-role] > .toast {
-  bottom: calc(80px + var(--app-tab-height, 0px) + env(safe-area-inset-bottom));
 }
 .modal.support-contact-dialog[open] {
   position: fixed;

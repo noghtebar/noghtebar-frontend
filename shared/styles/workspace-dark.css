@@ -210,9 +210,15 @@ html[data-theme="dark"] .MuiPaper-root.notifications-paper {
   border-color: var(--line);
 }
 
-html[data-theme="dark"] .notifications-paper .unread {
-  background: #223d39;
+html[data-theme="dark"] .notice-card {
+  --notice-bg: var(--dark-panel);
 }
+html[data-theme="dark"] :is(.notice.notice-card, .recent-notices .notice-card).unread {
+  --notice-bg: color-mix(in srgb, var(--teal) 17%, var(--dark-panel));
+}
+html[data-theme="dark"] .notice-status[data-tone="warning"] { color: #f2cd83; }
+html[data-theme="dark"] .notice-status[data-tone="success"] { color: #99d9bc; }
+html[data-theme="dark"] .notice-status[data-tone="danger"] { color: #ffb4a9; }
 
 html[data-theme="dark"] .workspace .leaflet-container {
   background: var(--dark-field);

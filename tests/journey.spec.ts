@@ -192,7 +192,7 @@ test.describe
       ).status(),
     ).toBe(403);
   });
-  test("approval, verified vehicle, offer and assignment", async () => {
+  test("approval, verified vehicle and assignment", async () => {
     expect(
       (
         await mutate(operator, "shipments/" + shipmentId + "/transition/", {
@@ -227,13 +227,7 @@ test.describe
         )
       ).status(),
     ).toBe(200);
-    expect(
-      (
-        await mutate(driver, "shipments/" + shipmentId + "/offer/", {
-          amount: 6500000,
-        })
-      ).status(),
-    ).toBe(403);
+    expect((await mutate(driver, "shipments/" + shipmentId + "/accept/", {})).status()).toBe(404);
     const nationalId = nationalIdFor(2);
     expect(
       (
@@ -332,20 +326,12 @@ test.describe
         })
       ).status(),
     ).toBe(200);
-    expect(
-      (
-        await mutate(driver, "shipments/" + shipmentId + "/offer/", {
-          amount: 6500000,
-          note: "آماده بارگیری",
-        })
-      ).status(),
-    ).toBe(201);
     const r = await mutate(operator, "shipments/" + shipmentId + "/assign/", {
       driver: driverId,
       inspector: inspectorId,
     });
     expect(r.status(), await r.text()).toBe(200);
-    expect((await r.json()).price).toBe(6500000);
+    expect((await r.json()).price).toBe(7000000);
   });
   test("loading inspection, GPS ping, delivery and final invoice", async () => {
     const path = "shipments/" + shipmentId + "/";
@@ -424,7 +410,7 @@ test.describe
     const invoice = invoices.results.find(
       (i: { shipment: number }) => i.shipment === shipmentId,
     );
-    expect(invoice.amount).toBe(6500000);
+    expect(invoice.amount).toBe(7000000);
     invoiceId = invoice.id;
   });
   test("manual settlement idempotency and role boundary", async () => {
@@ -443,7 +429,7 @@ test.describe
       ).status(),
     ).toBe(400);
     const s = await (await owner.get("/api/dashboard/")).json();
-    expect(s.revenue).toBe(6500000);
+    expect(s.revenue).toBe(7000000);
     const hidden = await (await inspector.get("/api/invoices/")).json();
     expect(hidden.count).toBe(0);
   });

@@ -63,6 +63,45 @@ async function mockPanel(page: Page, role: "owner" | "driver" | "inspector") {
   });
 }
 
+test("driver dashboard shows a check or a cross for live active shipment status", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockPanel(page, "driver");
+  let active = 0;
+  await page.route("**/api/dashboard/", route => route.fulfill({ json: {
+    total: 1, active, delivered: 0, unpaid: 0, by_status: [], recent: [],
+    driver: {
+      active, offered: 0, completed: 0, rating: null, mission_count: 1,
+      joined: "2026-12-17", rejected_documents: [],
+    },
+  } }));
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket("**/ws/v1/events/**", connection => {
+    socket = connection;
+    connection.send(JSON.stringify({ v: 1, type: "ready" }));
+  });
+  await page.goto(roleOrigin("driver") + "/driver/app");
+  const card = page.getByRole("article").filter({ hasText: "حمل‌های فعال" });
+  const status = card.locator(".active-trip-status");
+  await expect(card.getByRole("img", { name: "بدون حمل فعال", exact: true })).toBeVisible();
+  await expect(status).toHaveClass(/\blucide-x\b/);
+  await expect(card).toHaveText("حمل‌های فعال");
+  await expect.poll(() => Boolean(socket)).toBe(true);
+
+  active = 1;
+  socket!.send(JSON.stringify({ v: 1, type: "shipment.changed", event_id: 2 }));
+  await expect(card.getByRole("img", { name: "حمل فعال", exact: true })).toBeVisible();
+  await expect(status).toHaveClass(/\blucide-check\b/);
+  await expect(card).toHaveText("حمل‌های فعال");
+  const summary = page.getByRole("article").filter({ hasText: "مأموریت فعال" });
+  await expect(summary.getByRole("img", { name: "حمل فعال", exact: true })).toBeVisible();
+  await expect(summary).toHaveText("مأموریت فعال");
+
+  active = 0;
+  socket!.send(JSON.stringify({ v: 1, type: "shipment.changed", event_id: 3 }));
+  await expect(status).toHaveClass(/\blucide-x\b/);
+  await expect(card).toHaveText("حمل‌های فعال");
+});
+
 test("inspector uploads and submits the report for the active inspection stage", async ({ page }) => {
   await mockPanel(page, "inspector");
   let status = "en_route_pickup";
@@ -85,7 +124,7 @@ test("inspector uploads and submits the report for the active inspection stage",
   await expect(page.getByRole("button", { name: "ارسال به مرکز عملیات" })).toHaveCount(0);
 
   const photo = Buffer.from(
-    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==",
+    "Qk1GAAAAAAAAADYAAAAoAAAAAgAAAAIAAAABABgAAAAAABAAAADEDgAAxA4AAAAAAAAAAAAAAAD/AAD/AAAAAP8AAP8AAA==",
     "base64",
   );
   for (const [shipmentStatus, resume, stage, label] of [
@@ -101,9 +140,17 @@ test("inspector uploads and submits the report for the active inspection stage",
       await expect(page.getByRole("heading", { name: /بازرسی بارگیری/ })).toHaveCount(0);
     const form = page.locator("section").filter({ has: heading }).last();
     await form.getByLabel("شماره پلمب").fill("QA-42");
+    const picker = form.locator("label.upload-btn").filter({ hasText: "عکس کالا" })
+      .locator('input[type="file"]');
+    await expect(picker).toHaveAttribute("accept", /image\/\*/);
+    if (stage === "loading") {
+      await picker.setInputFiles({
+        name: "large.bmp", mimeType: "image/bmp", buffer: Buffer.alloc(20 * 1024 * 1024 + 1),
+      });
+      await expect(form.getByRole("alert")).toHaveText("حجم هر تصویر حداکثر ۲۰ مگابایت است.");
+    }
     const uploaded = page.waitForResponse(response => response.url().endsWith("/inspection-photos/"));
-    await form.locator("label.upload-btn").filter({ hasText: "عکس کالا" })
-      .locator('input[type="file"]').setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
+    await picker.setInputFiles({ name: "photo.bmp", mimeType: "image/bmp", buffer: photo });
     expect((await uploaded).status()).toBe(200);
     const saved = page.waitForRequest("**/api/shipments/42/inspection-report/");
     await form.getByRole("button", { name: "ارسال به مرکز عملیات", exact: true }).click();
@@ -146,6 +193,38 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   await cargo.fill("بدون‌نتیجهٔ‌آزمایشی");
   await page.getByRole("option", { name: "سایر", exact: true }).click();
   await page.getByLabel(/توضیح نوع کالا/).fill("بار مخصوص تست");
+  const weight = page.getByLabel(/وزن \(تن\)/);
+  const weightWarning = page.locator("#cargo-weight-traffic-warning");
+  const vehicleSuggestion = page.getByRole("status", { name: "پیشنهاد خودرو بر اساس وزن" });
+  await weight.clear();
+  await expect(vehicleSuggestion).toBeEmpty();
+  for (const [value, vehicle] of [
+    ["۸", "خاور/۹۱۱"], ["۸٫۱", "کامیون تک"], ["۱۰", "کامیون تک"], ["۱۰٫۱", "کامیون جفت"],
+    ["۱۵", "کامیون جفت"], ["۱۵٫۱", "تریلی"], ["۲۷", "تریلی"],
+  ] as const) {
+    await weight.fill(value);
+    const illustration = vehicleSuggestion.getByRole("img", { name: vehicle, exact: true });
+    await expect(illustration).toBeVisible();
+    const bounds = await illustration.evaluate((svg) => {
+      const image = svg.getBoundingClientRect();
+      const area = svg.closest("figure")!.parentElement!.getBoundingClientRect();
+      return { ratio: image.width / image.height, offset: (image.left + image.right - area.left - area.right) / 2 };
+    });
+    expect(bounds.ratio).toBeGreaterThan(3);
+    expect(Math.abs(bounds.offset)).toBeLessThan(1);
+    await expect(vehicleSuggestion.locator("figcaption")).toHaveText(vehicle);
+  }
+  await expect(weightWarning).toBeEmpty();
+  await expect(weight).not.toHaveAttribute("data-traffic-warning");
+  await weight.press("ArrowUp");
+  await expect(weight).toHaveValue("۲۷.۱");
+  await expect(vehicleSuggestion.getByRole("img", { name: "تریلی" })).toBeVisible();
+  await expect(vehicleSuggestion).toHaveText("تریلی");
+  await expect(weightWarning).toHaveText("بار شما با این وزن بار ترافیکی محسوب می‌شود.");
+  await expect(weight).toHaveAccessibleDescription(/بار ترافیکی/);
+  await expect(weight).toHaveCSS("border-top-color", "rgb(211, 163, 27)");
+  await expect(weight).toHaveCSS("outline-color", "rgb(211, 163, 27)");
+  await expect(weight).not.toHaveCSS("box-shadow", "none");
   const length = page.getByLabel("طول (متر)");
   const width = page.getByLabel("عرض (متر)");
   const height = page.getByLabel("ارتفاع (متر)");
@@ -165,13 +244,21 @@ test("owner selects route cities with keyboard and validates the pin and origin 
     await expect(field).toHaveCSS("border-top-color", "rgb(211, 163, 27)");
     await expect(field).toHaveCSS("outline-color", "rgb(211, 163, 27)");
     await expect(field).not.toHaveCSS("box-shadow", "none");
+    await field.fill("۲۲");
+    await expect(field).toHaveAttribute("aria-invalid", "false");
+    await expect(warning).toBeVisible();
+    await expect(page.getByRole("group", { name: "ابعاد بار (اختیاری)" }))
+      .not.toContainText("حداکثر دو رقم اعشار");
+    await expect(field).toHaveAccessibleDescription("بار شما با این ابعاد بار ترافیکی محسوب می‌شود.");
     await field.clear();
   }
-  await length.fill("۲۰٫۰۱");
+  await length.fill("۲۲٫۰۰۱");
   await expect(length).toHaveAttribute("aria-invalid", "true");
   await next.click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("۲۰ متر");
-  await length.fill("۱۳٫۶۱");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("حداکثر دو رقم اعشار");
+  await length.fill("۲۲");
+  await width.fill("۵۰۰٫۲۵");
+  await height.fill("۹۹۹۹٫۹۹");
   const bounds = await Promise.all(["طول (متر)", "عرض (متر)", "ارتفاع (متر)"].map(
     (label) => page.getByLabel(label).boundingBox(),
   ));
@@ -280,8 +367,13 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   );
   expect(fieldWidthRatio).toBeCloseTo(0.5);
   await page.setViewportSize({ width: 360, height: 800 });
-  await expect(page.locator('output[for="shipment-cargo-value"]'))
-    .toHaveText("معادل ارزش کالا ده میلیون تومان");
+  const tomanEquivalent = page.locator('output[for="shipment-cargo-value"]');
+  await expect(tomanEquivalent).toHaveText("معادل ارزش کالا ۱۰ میلیون تومان");
+  await declaredValue.fill("230000000");
+  await expect(tomanEquivalent).toHaveText("معادل ارزش کالا ۲۳ میلیون تومان");
+  await declaredValue.fill("۲۳۴۵۰۰۰۰۰");
+  await expect(tomanEquivalent).toHaveText("معادل ارزش کالا ۲۳ میلیون و ۴۵۰ هزار تومان");
+  await declaredValue.fill("100000000");
   await next.click();
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
@@ -347,9 +439,9 @@ test("owner selects route cities with keyboard and validates the pin and origin 
   );
   await page.getByRole("button", { name: "ثبت درخواست حمل" }).click();
   const payload = (await submit).postDataJSON();
-  expect(payload).toMatchObject({ cargo_value: 10000000, recipient_is_self: false });
+  expect(payload).toMatchObject({ cargo_value: 10000000, recipient_is_self: false, weight: "27.1" });
   expect(payload).not.toHaveProperty("price");
-  expect(payload.length_m).toBe(13.61);
+  expect(payload).toMatchObject({ length_m: 22, width_m: 500.25, height_m: 9999.99 });
   expect(payload.pickup_window).toBe("12-16,16-20,20-24");
   expect(payload).not.toHaveProperty("unloading_method");
   expect(payload.photo_tokens).toEqual(["1", "2"]);
@@ -385,10 +477,20 @@ test("owner can replace and delete one saved cargo photo without changing the ot
   });
   await page.goto(roleOrigin("owner") + "/owner/shipments/42");
   await expect(page.getByRole("img", { name: "first.png" })).toBeVisible();
+  await page.route("**/api/documents/1/photo/", (route) =>
+    route.fulfill({ status: 400, json: { detail: "ذخیرهٔ تصویر انجام نشد." } }),
+    { times: 1 },
+  );
+  await page.getByLabel("جایگزینی first.png").setInputFiles({
+    name: "replacement.png", mimeType: "image/png", buffer: png,
+  });
+  await expect(page.getByRole("alert").filter({ hasText: "ذخیرهٔ تصویر انجام نشد." })).toHaveCount(1);
+  await expect(page.locator(".photo-upload-picker").getByRole("alert")).toHaveText("ذخیرهٔ تصویر انجام نشد.");
   await page.getByLabel("جایگزینی first.png").setInputFiles({
     name: "replacement.png", mimeType: "image/png", buffer: png,
   });
   await expect(page.getByRole("img", { name: "replacement.png" })).toBeVisible();
+  await expect(page.getByText("ذخیرهٔ تصویر انجام نشد.")).toHaveCount(0);
   await expect(page.getByRole("img", { name: "first.png" })).toHaveCount(0);
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "حذف replacement.png" }).click();
@@ -709,6 +811,7 @@ test("editing a saved truck accepts capacity to one decimal and preserves ground
 test("driver offer list updates after a notification and links to incomplete profile", async ({ page }) => {
   let socket: WebSocketRoute | undefined;
   let approved = false;
+  let assigned = false;
   await page.routeWebSocket("**/ws/v1/events/**", (client) => {
     socket = client;
     client.send(JSON.stringify({ v: 1, type: "ready" }));
@@ -723,12 +826,20 @@ test("driver offer list updates after a notification and links to incomplete pro
       id: 100, title: "پیشنهاد تازه", code: "NB-100", status: "approved",
       origin: "قزوین", destination: "تهران", vehicle_type: "truck",
       tractor_type: "single_truck", trailer_variants: ["open"],
-      pickup_date: "2026-12-17", pickup_window: "16-20,20-24", weight: "2.0",
+      pickup_date: "2026-12-17", pickup_window: "16-20,20-24", weight: "2.0", price: null,
     };
+    const shipment = assigned ? { ...offer, status: "assigned", driver: user.id } : offer;
+    if (path === "/api/shipments/100/accept/" && route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({});
+      assigned = true;
+      return route.fulfill({ json: { ...shipment, status: "assigned", driver: user.id } });
+    }
     const responses: Record<string, unknown> = {
+      ...shipmentCsrf,
       "/api/auth/me/": user,
       "/api/dashboard/": { notifications: 0 },
       "/api/places/": { provinces: [], cities: [] },
+      "/api/shipments/100/": shipment,
       "/api/shipments/": { count: approved ? 1 : 0, results: approved ? [offer] : [] },
       "/api/onboarding/": {
         user, profile: { status: "approved", national_id: "" }, editable: false,
@@ -750,6 +861,15 @@ test("driver offer list updates after a notification and links to incomplete pro
   await expect(page.locator(".driver-mission-meta").getByText("۲ تن", { exact: true })).toBeVisible();
   await expect(page.getByText(/۱۶ تا ۲۴/)).toBeVisible();
   await expect(guide).toHaveCount(0);
+  await page.goto(roleOrigin("driver") + "/driver/shipments/100");
+  await expect(page.getByRole("button", { name: "پیشنهاد کرایه" })).toHaveCount(0);
+  const accepted = page.waitForResponse((response) =>
+    response.url().endsWith("/api/shipments/100/accept/") && response.request().method() === "POST",
+    { timeout: 10000 },
+  );
+  await page.getByRole("button", { name: "قبول مأموریت" }).click();
+  expect((await accepted).ok()).toBe(true);
+  await expect(page.getByRole("button", { name: "قبول مأموریت" })).toHaveCount(0);
   await page.goto(roleOrigin("driver") + "/driver/onboarding");
   const vehicleGroup = page.getByRole("region", { name: "خودرو و پلاک" });
   await expect(page.getByRole("region", { name: "هویت و تماس" }).getByText("راننده آزمایشی")).toBeVisible();
@@ -887,6 +1007,10 @@ for (const role of ["driver", "owner"] as const) {
     });
     await expect(route.getByText("در مسیر محل بارگیری", { exact: true })).toBeVisible();
     await expect(truckIcon).toHaveCSS("animation-name", mobile ? "none" : "shipment-truck-drive");
+    expect((await truckIcon.boundingBox())!.width).toBeGreaterThanOrEqual(60);
+    const wheel = truck.locator(".route-wheel").first();
+    const cab = truck.locator(".route-cab");
+    await expect(wheel).toHaveCSS("animation-name", mobile ? "none" : "shipment-wheel");
     const transition = await truck.evaluate(marker => parseFloat(getComputedStyle(marker).transitionDuration));
     if (mobile) {
       expect(transition).toBeLessThan(0.001);
@@ -912,6 +1036,10 @@ for (const role of ["driver", "owner"] as const) {
       socket!.send(JSON.stringify({ v: 1, type: "shipment.changed", event_id: index + 2 }));
       await expect(route.getByText(stage.label, { exact: true })).toBeVisible();
       await expect.poll(position).toBeCloseTo(stage.position, 2);
+      const driving = ["in_transit", "near_destination"].includes(stage.status);
+      const running = driving || ["loading", "waybill"].includes(stage.status);
+      await expect(wheel).toHaveCSS("animation-name", !mobile && driving ? "shipment-wheel" : "none");
+      await expect(cab).toHaveCSS("animation-name", !mobile && running ? "shipment-engine" : "none");
       if (stage.status === "on_hold") await expect(truckIcon).toHaveCSS("animation-name", "none");
     }
   });

@@ -1,5 +1,4 @@
 "use client";
-import Snackbar from "@mui/material/Snackbar";
 import { toPersianDigits } from "@/lib/digits";
 import { fullName } from "@/lib/personal-name";
 import { capacityTenths } from "@/lib/vehicle-standards";
@@ -237,9 +236,11 @@ export default function Workspace({
     [loading, setLoading] = useState(true),
     [loadedRoute, setLoadedRoute] = useState<string>(),
     [error, setError] = useState(""),
-    [toast, setToast] = useState(""),
+    [actionFeedback, setActionFeedback] = useState<{
+      message: string;
+      kind: "success" | "error" | "documents";
+    }>(),
     [confirmingLogout, setConfirmingLogout] = useState(false),
-    [documentsNotice, setDocumentsNotice] = useState(""),
     [page, setPage] = useState(1),
     [search, setSearch] = useState(""),
     [status, setStatus] = useState(""),
@@ -251,12 +252,13 @@ export default function Workspace({
   // Shipment refreshes also run on notifications.changed. Only invalidate
   // a pending count when the session or the read state changes.
   const noticeVersion = useRef(0);
-  const latestNotice = useRef<number | undefined>(undefined);
-  const [incomingNotice, setIncomingNotice] = useState<number | null>(null);
+  const [noticeRefresh, setNoticeRefresh] = useState(0);
+  const hasLiveNoticeSummary = useRef(false);
+  const [latestNoticeId, setLatestNoticeId] = useState<number>();
   useEffect(() => {
     noticeVersion.current++;
-    latestNotice.current = undefined;
-    setIncomingNotice(null);
+    hasLiveNoticeSummary.current = false;
+    setLatestNoticeId(undefined);
   }, [userId]);
   const isNew = detailId === "new";
   const [authError, setAuthError] = useState<unknown>(null),
@@ -372,7 +374,7 @@ export default function Workspace({
     setShipment(null);
     setModal(undefined);
     setError("");
-    setDocumentsNotice("");
+    setActionFeedback(undefined);
     requestVersion.current++;
   }, [section, detailId]);
   const load = useCallback(async (background = false) => {
@@ -388,7 +390,7 @@ export default function Workspace({
       api<Dash>("dashboard/").then((data) => {
         if (current()) {
           setDash(data);
-          if (latestNotice.current === undefined && Number.isSafeInteger(data.notifications)) {
+          if (!hasLiveNoticeSummary.current && Number.isSafeInteger(data.notifications)) {
             notificationStore.dispatch(setUnreadCount(data.notifications));
           }
         }
@@ -505,15 +507,16 @@ export default function Workspace({
       "notifications/summary/", "GET", undefined, signal,
     );
     if (signal.aborted || version !== noticeVersion.current) return;
-    const newest = summary.latest_unread_id ?? 0;
-    if (!summary.unread) setIncomingNotice(null);
-    else if (latestNotice.current !== undefined && newest > latestNotice.current) setIncomingNotice(newest);
-    latestNotice.current = Math.max(latestNotice.current ?? 0, newest);
+    hasLiveNoticeSummary.current = true;
+    if (summary.latest_unread_id !== null) {
+      const newest = summary.latest_unread_id;
+      setLatestNoticeId((previous) => Math.max(previous ?? 0, newest));
+    }
     notificationStore.dispatch(setUnreadCount(summary.unread));
     if (section !== "notifications") return;
     const data = await api<Page<Notice>>("notifications/?page=" + page, "GET", undefined, signal);
     if (!signal.aborted && version === noticeVersion.current) setNotices(data);
-  }, `${userId}:${section}:${page}`);
+  }, `${userId}:${section}:${page}:${noticeRefresh}`);
   usePortalRefresh(Boolean(userId) && section === "tickets", (event) => event.type === "ticket.changed", async (signal) => {
     const version = requestVersion.current;
     const [items, detail] = await Promise.all([
@@ -528,16 +531,20 @@ export default function Workspace({
     const storedMenu = localStorage.getItem("alamut-sidebar") === "collapsed";
     setCollapsed(storedMenu);
   }, []);
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(""), 5000);
-    return () => clearTimeout(t);
-  }, [toast]);
+  async function markNotification(notice: Notice) {
+    const saved = await api<Notice>(`notifications/${notice.id}/read/`, "POST", {});
+    noticeVersion.current++;
+    setNotices((current) => current && {
+      ...current,
+      results: current.results.map((item) => item.id === saved.id ? saved : item),
+    });
+    setNoticeRefresh((current) => current + 1);
+  }
+
   async function markAllNotifications() {
     const saved = await api("notifications/read_all/", "POST", {});
     noticeVersion.current++;
     notificationStore.dispatch(setUnreadCount(0));
-    setIncomingNotice(null);
     setNotices(
       (current) =>
         current && {
@@ -548,33 +555,34 @@ export default function Workspace({
     return saved;
   }
 
-  async function mutate(
-    path: string,
-    data: unknown,
-    success = "اطلاعات با موفقیت ثبت شد.",
-  ) {
+  function reportAction(message: string, kind: "success" | "error" | "documents" = "success") {
+    setActionFeedback({ message, kind });
+  }
+
+  async function mutate(path: string, data: unknown, success?: string) {
+    setActionFeedback(undefined);
     setBusy(true);
     try {
       const saved =
         path === "notifications/read_all/"
           ? await markAllNotifications()
           : await api(path, "POST", data);
-      if (success) setToast(success);
+      if (success) reportAction(success);
       await load(section === "notifications");
       return saved;
     } catch (e) {
       if (e instanceof ApiError && e.code === "driver_documents_required")
-        setDocumentsNotice(e.message);
-      else setToast((e as Error).message);
+        reportAction(e.message, "documents");
+      else reportAction((e as Error).message, "error");
       return false;
     } finally {
       setBusy(false);
     }
   }
   async function submitted(path: string, data: unknown) {
+    setActionFeedback(undefined);
     await api(path, "POST", data);
     setModal(undefined);
-    setToast("اطلاعات با موفقیت ثبت شد.");
     await load();
   }
   async function logout() {
@@ -826,7 +834,6 @@ export default function Workspace({
                   );
                 }}
                 onDone={(s) => {
-                  setToast("درخواست حمل ثبت شد.");
                   router.push(base + "/shipments/" + s.id);
                 }}
               />
@@ -834,7 +841,6 @@ export default function Workspace({
           ) : (
             <ShipmentForm
               onDone={(s) => {
-                setToast("درخواست حمل ثبت شد.");
                 router.push(base + "/shipments/" + s.id);
               }}
             />
@@ -850,10 +856,10 @@ export default function Workspace({
           backHref={shipmentBackHref}
           busy={busy}
           setBusy={setBusy}
-          setToast={setToast}
+          reportAction={reportAction}
           setModal={setModal}
           mutate={mutate}
-          reload={() => load()}
+          reload={() => load(true)}
         />
       );
     else if (!detailId && role === "driver" && section === "shipments")
@@ -950,6 +956,7 @@ export default function Workspace({
     content = (
       <Notifications
         notices={notices}
+        onRead={markNotification}
         busy={busy}
         mutate={mutate}
         base={base}
@@ -976,7 +983,7 @@ export default function Workspace({
           user={user}
           role={role}
           setUser={setUser}
-          setToast={setToast}
+          reportAction={reportAction}
           onLogout={() => setConfirmingLogout(true)}
         />
         {role === "owner" && <OwnerDocuments user={user} onChange={setUser} />}
@@ -1113,7 +1120,8 @@ export default function Workspace({
               {user && (
                 <NotificationBell
                   base={base}
-                  latestNoticeId={latestNotice.current}
+                  latestNoticeId={latestNoticeId}
+                  onRead={markNotification}
                   onReadAll={async () => {
                     await markAllNotifications();
                     void load();
@@ -1146,6 +1154,27 @@ export default function Workspace({
         <main id="main" className="workspace-main">
           {(!detailId || isNew) && <h1 className="sr-only">{title}</h1>}
           <PWA panel={panelPaths[role] as PanelKey} showInstallation={false} />
+          {actionFeedback && (
+            <div
+              className={`workspace-feedback ${actionFeedback.kind === "success" ? "info-note" : "error"}`}
+              role={actionFeedback.kind === "success" ? "status" : "alert"}
+            >
+              <span>{actionFeedback.message}</span>
+              {actionFeedback.kind === "documents" && (
+                <Link className="secondary-btn" href={base + "/onboarding"}>
+                  پرونده و مدارک من
+                </Link>
+              )}
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setActionFeedback(undefined)}
+                aria-label="بستن پیام"
+              >
+                <X size={18} />
+              </button>
+            </div>
+          )}
           {authError ? (
             <PanelError
               error={authError}
@@ -1191,48 +1220,6 @@ export default function Workspace({
       {confirmingLogout && (
         <LogoutConfirmation onClose={() => setConfirmingLogout(false)} onLogout={logout} />
       )}
-      {incomingNotice !== null && (
-        <Snackbar
-          key={incomingNotice}
-          open
-          autoHideDuration={6000}
-          anchorOrigin={{ vertical: "top", horizontal: "center" }}
-          onClose={(_, reason) => {
-            if (reason !== "clickaway") setIncomingNotice(null);
-          }}
-          message="اعلان تازه دارید."
-          action={<Link href={base + "/notifications"} onClick={() => setIncomingNotice(null)}>مشاهده اعلان‌ها</Link>}
-          sx={{ "& .MuiSnackbarContent-root": { fontFamily: "inherit", gap: 1 } }}
-        />
-      )}
-      {documentsNotice ? (
-        <div className="toast documents-notice" role="alert">
-          <span>{documentsNotice}</span>
-          <Link className="secondary-btn" href={base + "/onboarding"}>
-            پرونده و مدارک من
-          </Link>
-          <button
-            className="icon-btn"
-            onClick={() => setDocumentsNotice("")}
-            aria-label="بستن پیام"
-          >
-            <X size={18} />
-          </button>
-        </div>
-      ) : (
-        toast && (
-          <div className="toast" role="status">
-            <span>{toast}</span>
-            <button
-              className="icon-btn"
-              onClick={() => setToast("")}
-              aria-label="بستن پیام"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        )
-      )}
       {modal && (
         <Modal
           wide={modal.kind === "edit"}
@@ -1240,7 +1227,6 @@ export default function Workspace({
             (
               {
                 assign: "تخصیص راننده و متصدی",
-                offer: "پیشنهاد حمل",
                 cancel: role === "owner" ? ownerShipmentActions.cancel : "لغو درخواست حمل",
                 inspect: "چک‌لیست بازرسی",
                 settle: "ثبت تسویه صورتحساب",
@@ -1297,36 +1283,6 @@ export default function Workspace({
               ]}
               onSubmit={(d) =>
                 submitted("shipments/" + modal.data?.id + "/assign/", d)
-              }
-            >
-              <p className="info-note">
-                اگر راننده کرایه‌ای پیشنهاد داده باشد، همان مبلغ ثبت می‌شود.
-              </p>
-            </ActionForm>
-          )}
-          {modal.kind === "offer" && (
-            <ActionForm
-              fields={[
-                {
-                  name: "amount",
-                  label: "کرایه پیشنهادی (تومان)",
-                  type: "number",
-                  groupAmount: true,
-                  min: 1000,
-                  required: true,
-                  full: true,
-                  value: (modal.data as Shipment)?.price ?? undefined,
-                },
-                {
-                  name: "note",
-                  label: "توضیحات پیشنهاد",
-                  type: "textarea",
-                  full: true,
-                  maxLength: 500,
-                },
-              ]}
-              onSubmit={(d) =>
-                submitted("shipments/" + modal.data?.id + "/offer/", d)
               }
             />
           )}

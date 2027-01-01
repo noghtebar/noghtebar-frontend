@@ -410,7 +410,17 @@ test("each portal registers its own worker and shows an offline screen", async (
     browserName !== "chromium",
     "Service worker and offline lifecycle checked with Chromium",
   );
-  for (const panel of ["driver", "owner", "inspector"]) {
+  let panel: "driver" | "owner" | "inspector";
+  await page.route("**/api/auth/me/", (route) => route.fulfill({
+    json: { id: 1, role: panel, name: "کاربر آزمون", capabilities: [] },
+  }));
+  await page.route("**/api/dashboard/", (route) => route.fulfill({
+    json: { total: 0, active: 0, delivered: 0, pending: 0, by_status: [], recent: [], notifications: 0 },
+  }));
+  await page.route("**/api/notifications/summary/", (route) => route.fulfill({
+    json: { unread: 0, latest_unread_id: null },
+  }));
+  for (panel of ["driver", "owner", "inspector"] as const) {
     await page.goto(roleOrigin(panel) + `/${panel}/app`);
     await expect
       .poll(() =>
@@ -425,10 +435,21 @@ test("each portal registers its own worker and shows an offline screen", async (
         async () => (await navigator.serviceWorker.getRegistration())?.scope,
       ),
     ).toBe(roleOrigin(panel) + `/${panel}/`);
+    await context.setOffline(true);
+    try {
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "اتصال برقرار نیست" })).toBeVisible();
+      await expect(page.locator(".offline-icon svg")).toBeVisible();
+      const contentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(contentWidth).toBeLessThanOrEqual(page.viewportSize()!.width);
+    } finally {
+      await context.setOffline(false);
+    }
+    await expect(page.getByRole("status")).toContainText("اینترنت وصل شد");
+    await page.getByRole("button", { name: "تلاش دوباره" }).click();
+    await expect(page.getByRole("heading", { name: "اتصال برقرار نیست" })).toHaveCount(0);
   }
-  await context.setOffline(true);
-  await page.reload();
-  await expect(page.locator("h1")).toContainText(/اینترنت|اتصال/);
+
 });
 
 test("new driver can browse shipments and resume the dossier", async ({ page }, info) => {

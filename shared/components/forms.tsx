@@ -323,15 +323,6 @@ export function ShipmentForm({
       value: get("vehicle_type"),
     },
     {
-      name: "price",
-      label: "کرایه پیشنهادی (تومان)",
-      type: "number",
-      groupAmount: true,
-      min: 1000,
-      required: true,
-      value: get("price"),
-    },
-    {
       name: "cargo_value",
       label: "ارزش کالا (تومان)",
       type: "number",
@@ -432,9 +423,9 @@ export function ShipmentForm({
           fields: fields.slice(3, 7),
           before: <SavedAddressPicker />,
         },
-        { title: "۳. وزن، ابعاد و خودرو", fields: fields.slice(7, 17) },
-        { title: "۴. زمان و روش جابه‌جایی", fields: fields.slice(17, 22) },
-        { title: "۵. گیرنده و توضیحات", fields: fields.slice(22) },
+        { title: "۳. وزن، ابعاد و خودرو", fields: fields.slice(7, 16) },
+        { title: "۴. زمان و روش جابه‌جایی", fields: fields.slice(16, 21) },
+        { title: "۵. گیرنده و توضیحات", fields: fields.slice(21) },
       ]}
       submit={shipment ? "ذخیره تغییرات" : "ثبت درخواست حمل"}
       onSubmit={async (data) => {

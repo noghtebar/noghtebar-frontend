@@ -317,24 +317,9 @@ test("browser walkthrough from new driver dossier to completed freight and publi
       await expect(admin.locator(".success")).toContainText("عملیات ثبت شد.");
     });
 
-    await test.step("offer a price, assign driver and inspector, then inspect loading", async () => {
+    await test.step("assign driver and inspector, then inspect loading", async () => {
       await driver.goto(`${roleOrigin("driver")}/driver/market/${shipmentId}`);
       await expect(driver.getByText("مبدأ خصوصی آزمایشی")).toHaveCount(0);
-      await driver.getByRole("button", { name: "ثبت پیشنهاد کرایه" }).click();
-      await fill(driver, { amount: "6500000", note: "پیشنهاد آزمایشی مرورگر" });
-      const offer = driver.waitForResponse(
-        (r) =>
-          r.url().endsWith(`/shipments/${shipmentId}/offer/`) &&
-          r.request().method() === "POST",
-      );
-      await driver.getByRole("dialog").locator("form button").last().click();
-      expect((await offer).status()).toBe(201);
-      await owner.reload();
-      await expect(owner.getByText("پیشنهاد آزمایشی مرورگر")).toBeVisible();
-      await admin.reload();
-      await expect(
-        row().getByText(/6500000.*پیشنهاد آزمایشی مرورگر/),
-      ).toBeVisible();
       await row().scrollIntoViewIfNeeded();
       await capture(admin, "admin-dispatch");
       await row()
@@ -416,7 +401,7 @@ test("browser walkthrough from new driver dossier to completed freight and publi
       );
       expect(invoices.results).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ shipment: shipmentId, amount: 6500000 }),
+          expect.objectContaining({ shipment: shipmentId, amount: 7000000 }),
         ]),
       );
       await admin.goto(operations);
@@ -425,7 +410,7 @@ test("browser walkthrough from new driver dossier to completed freight and publi
           name: new RegExp(`${code}.*تومان`),
         }),
       });
-      await invoice.locator('[name="amount"]').fill("6500000");
+      await invoice.locator('[name="amount"]').fill("7000000");
       await invoice.locator('[name="reference"]').fill(`QA-SIMULATED-${runId}`);
       await invoice
         .getByRole("button", { name: "ثبت پرداخت حسابداری" })

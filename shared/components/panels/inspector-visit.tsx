@@ -157,7 +157,7 @@ export default function InspectorVisit({
       {photoError && <p className="error" role="alert">{photoError}</p>}
       <div className="wizard-actions">
         {!locked && KINDS.map(([kind, label]) => (
-          <PhotoUploadPicker key={kind} accept="image/png,image/jpeg" disabled={busy || uploading}
+          <PhotoUploadPicker key={kind} disabled={busy || uploading}
             onUpload={(file) => upload(kind, file)}>
             {label}
           </PhotoUploadPicker>
@@ -168,7 +168,7 @@ export default function InspectorVisit({
           {photos.map((photo, index) => (
             <div key={photo.id}>
               <SavedAttachment url={photo.preview_url || photo.url} name={photo.name || "عکس بازرسی"} image />
-              {!locked && <PhotoUploadPicker accept="image/png,image/jpeg" disabled={busy || uploading}
+              {!locked && <PhotoUploadPicker disabled={busy || uploading}
                 inputLabel={`جایگزینی عکس بازرسی ${index + 1}`}
                 onUpload={(file) => upload(photo.kind, file, photo.id)}>
                 جایگزینی عکس
