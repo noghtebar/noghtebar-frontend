@@ -206,71 +206,78 @@ export default function OwnerShipmentPlace({
 
   return (
     <div className="owner-place">
-      <div className="owner-place-fields">
-        <div ref={addressField} className="owner-address-field">
-          <ShipmentSearchSelect
-            options={selected ? results : [...addressOptions, ...recent, ...cityRows.filter(({ id }) => !recentIds.has(id))]}
-            inlineMenu
-            openOnFocus
-            inputValue={cityQuery}
-            onType={setCityQuery}
-            value={null}
-            onChange={chooseCity}
-            label={"شهر و نشانی " + label}
-            placeholder={selected ? "خیابان، پلاک و جزئیات نشانی" : "جست‌وجوی شهر یا نشانی ذخیره‌شده"}
-            emptyMessage="شهری با این مشخصات یافت نشد"
-            required={!selected || Boolean(addressRequired)}
-            error={issue?.field === "city" || issue?.field === "address" ? issue.message : undefined}
-            filterOptions={selected ? (rows) => rows : undefined}
-            addressInput={selected ? {
-              value: toPersianDigits(address),
-              onType: (input) => {
-                resetSearch();
-                addressEdited.current = true;
-                onChange({ address: input.slice(0, 500) });
-              },
-              open: results.length > 0,
-              onClose: () => setResults([]),
-              search: () => void findAddress(),
-              cityAction: (
-                <button type="button" className="owner-address-city"
-                  aria-label={"تغییر شهر " + label + "، " + selected.name}
-                  onClick={() => {
-                    chooseCity(null);
-                    requestAnimationFrame(() => addressField.current?.querySelector("input")?.focus());
-                  }}>
-                  <span>{selected.name}</span><X size={14} aria-hidden="true" />
-                </button>
-              ),
-              searchAction: (
-                <button type="button" className="owner-address-search"
-                  aria-label={"جست‌وجوی آدرس " + label}
-                  disabled={searching || address.trim().length < 3}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => void findAddress()}>
-                  <Search size={17} aria-hidden="true" />
-                </button>
-              ),
-            } : undefined}
-          />
-          {(searching || searchMessage) && (
-            <small className="muted" role="status">{searching ? "در حال جست‌وجوی نشانی…" : searchMessage}</small>
-          )}
-        </div>
-        {isTehran && (
-          <ShipmentSearchSelect
-            options={zones}
-            value={zones.find((item) => item.id === zone) || null}
-            onChange={(item) => onChange({ zone: item?.name || "" })}
-            label={"محدودهٔ " + label + " تهران"}
-            placeholder="جستجو یا انتخاب محدوده"
-            emptyMessage="محدوده‌ای با این مشخصات یافت نشد"
-            error={issue?.field === "zone" ? issue.message : undefined}
-          />
-        )}
-      </div>
-      <p className="muted">نقطهٔ دقیق را روی نقشه مشخص کنید تا محل حمل با شهر انتخابی هماهنگ باشد.</p>
       <LocationPicker
+        renderControls={(currentLocation) => (
+          <>
+            <div className="owner-place-fields">
+              <div className="owner-address-row">
+                <div ref={addressField} className="owner-address-field">
+                  <ShipmentSearchSelect
+                    options={selected ? results : [...addressOptions, ...recent, ...cityRows.filter(({ id }) => !recentIds.has(id))]}
+                    inlineMenu
+                    openOnFocus
+                    inputValue={cityQuery}
+                    onType={setCityQuery}
+                    value={null}
+                    onChange={chooseCity}
+                    label={"شهر و نشانی " + label}
+                    placeholder={selected ? "خیابان، پلاک و جزئیات نشانی" : "جست‌وجوی شهر یا نشانی ذخیره‌شده"}
+                    emptyMessage="شهری با این مشخصات یافت نشد"
+                    required={!selected || Boolean(addressRequired)}
+                    error={issue?.field === "city" || issue?.field === "address" ? issue.message : undefined}
+                    filterOptions={selected ? (rows) => rows : undefined}
+                    addressInput={selected ? {
+                      value: toPersianDigits(address),
+                      onType: (input) => {
+                        resetSearch();
+                        addressEdited.current = true;
+                        onChange({ address: input.slice(0, 500) });
+                      },
+                      open: results.length > 0,
+                      onClose: () => setResults([]),
+                      search: () => void findAddress(),
+                      cityAction: (
+                        <button type="button" className="owner-address-city"
+                          aria-label={"تغییر شهر " + label + "، " + selected.name}
+                          onClick={() => {
+                            chooseCity(null);
+                            requestAnimationFrame(() => addressField.current?.querySelector("input")?.focus());
+                          }}>
+                          <span>{selected.name}</span><X size={14} aria-hidden="true" />
+                        </button>
+                      ),
+                      searchAction: (
+                        <button type="button" className="owner-address-search"
+                          aria-label={"جست‌وجوی آدرس " + label}
+                          disabled={searching || address.trim().length < 3}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => void findAddress()}>
+                          <Search size={17} aria-hidden="true" />
+                        </button>
+                      ),
+                    } : undefined}
+                  />
+                  {(searching || searchMessage) && (
+                    <small className="muted" role="status">{searching ? "در حال جست‌وجوی نشانی…" : searchMessage}</small>
+                  )}
+                </div>
+                {currentLocation}
+              </div>
+              {isTehran && (
+                <ShipmentSearchSelect
+                  options={zones}
+                  value={zones.find((item) => item.id === zone) || null}
+                  onChange={(item) => onChange({ zone: item?.name || "" })}
+                  label={"محدودهٔ " + label + " تهران"}
+                  placeholder="جستجو یا انتخاب محدوده"
+                  emptyMessage="محدوده‌ای با این مشخصات یافت نشد"
+                  error={issue?.field === "zone" ? issue.message : undefined}
+                />
+              )}
+            </div>
+            <p className="muted">نقطهٔ دقیق را روی نقشه مشخص کنید تا محل حمل با شهر انتخابی هماهنگ باشد.</p>
+          </>
+        )}
         showCenterButton={false}
         lat={lat}
         lng={lng}

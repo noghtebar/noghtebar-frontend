@@ -1007,6 +1007,20 @@ test("owner uses one address input and the city menu stays aligned at desktop zo
   await option.click();
   await expect(page.getByRole("button", { name: "تغییر شهر مبدأ، قزوین" })).toBeVisible();
   await expect(page.locator(".map-canvas.leaflet-container")).toBeVisible();
+  const location = page.getByRole("button", { name: "موقعیت فعلی", exact: true });
+  const input = page.locator(".owner-address-field .MuiInputBase-root");
+  const desktopField = (await input.boundingBox())!;
+  const desktopButton = (await location.boundingBox())!;
+  expect(desktopButton.y).toBeCloseTo(desktopField.y, 0);
+  expect(desktopButton.x + desktopButton.width).toBeLessThan(desktopField.x);
+
+  await page.evaluate(() => { document.documentElement.style.zoom = "1"; });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileField = (await input.boundingBox())!;
+  const mobileButton = (await location.boundingBox())!;
+  expect(mobileButton.y).toBeGreaterThan(mobileField.y + mobileField.height);
+  expect(mobileButton.x).toBeCloseTo(mobileField.x, 0);
+  expect(mobileButton.width).toBeCloseTo(mobileField.width, 0);
   await field.fill("انبار مرکزی");
   await page.getByRole("button", { name: "جست‌وجوی آدرس مبدأ" }).click();
   await page.getByRole("option", { name: "قزوین، انبار مرکزی" }).click();

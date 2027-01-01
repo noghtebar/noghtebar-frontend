@@ -1107,9 +1107,27 @@ label .required {
 .owner-place .map-canvas {
   height: clamp(300px, 52vh, 550px);
 }
+.owner-address-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+.owner-address-row > .secondary-btn {
+  min-height: 40px;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .owner-address-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .owner-address-row > .secondary-btn {
+    width: 100%;
+  }
+}
 .owner-address-field {
   position: relative;
-  grid-column: 1 / -1;
   min-width: 0;
 }
 .shipment-search-inline-popper {

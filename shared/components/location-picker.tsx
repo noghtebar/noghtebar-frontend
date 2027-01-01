@@ -1,7 +1,7 @@
 "use client";
 import "leaflet/dist/leaflet.css";
 import { LocateFixed } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Pin = { lat: number; lng: number };
 export async function searchAddress(query: string, signal: AbortSignal) {
@@ -34,6 +34,7 @@ export default function LocationPicker({
   center,
   onPick,
   showCenterButton = true,
+  renderControls,
 }: {
   lat?: string;
   lng?: string;
@@ -45,6 +46,7 @@ export default function LocationPicker({
     source: "gps" | "map",
   ) => void | false;
   showCenterButton?: boolean;
+  renderControls?: (currentLocation: ReactNode) => ReactNode;
 }) {
   const [addressUnavailable, setAddressUnavailable] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
@@ -180,19 +182,21 @@ export default function LocationPicker({
     );
   }
 
+  const currentLocation = (
+    <button
+      type="button"
+      className="secondary-btn"
+      disabled={!mapReady || locating}
+      onClick={locate}
+    >
+      <LocateFixed size={15} aria-hidden="true" />
+      {locating ? "در حال دریافت موقعیت…" : "موقعیت فعلی"}
+    </button>
+  );
+
   return (
     <div className="map-picker">
-      <div className="map-search">
-        <button
-          type="button"
-          className="secondary-btn"
-          disabled={!mapReady || locating}
-          onClick={locate}
-        >
-          <LocateFixed size={15} />
-          {locating ? "در حال دریافت موقعیت…" : "موقعیت فعلی"}
-        </button>
-      </div>
+      {renderControls ? renderControls(currentLocation) : currentLocation}
       {locationError && <p className="error" role="alert">{locationError}</p>}
       <div
         ref={holder}
