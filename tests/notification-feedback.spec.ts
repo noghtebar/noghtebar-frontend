@@ -6,7 +6,7 @@ test.use({
   serviceWorkers: "block",
 });
 
-test("unread badge follows the summary and only a new notice opens the snackbar", async ({
+test("new notices update the bell and recent list without opening a snackbar", async ({
   page,
 }) => {
   let summary: { unread: number; latest_unread_id: number | null } = {
@@ -46,13 +46,11 @@ test("unread badge follows the summary and only a new notice opens the snackbar"
   notices[0].read = true;
   notices.unshift({ id: 6, title: "اعلان جدید", read: false });
   await refresh();
-  await expect(page.getByText("اعلان تازه دارید.")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByText("اعلان تازه دارید.")).toHaveCount(0);
   await bell.click();
   await expect(
     page.getByRole("dialog", { name: "اعلان‌های اخیر" }),
   ).toContainText("اعلان جدید");
+  await expect(page.getByText("اعلان تازه دارید.")).toHaveCount(0);
   summary = { unread: 0, latest_unread_id: null };
   notices[0].read = true;
   await refresh();
@@ -67,4 +65,35 @@ test("unread badge follows the summary and only a new notice opens the snackbar"
     page.getByRole("button", { name: "اعلان‌ها", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("اعلان تازه دارید.")).toHaveCount(0);
+});
+
+test("a waiting worker shows no update banner and offline feedback still works", async ({ page }) => {
+  await page.addInitScript(() => {
+    const worker = navigator.serviceWorker;
+    Object.defineProperty(worker, "register", {
+      value: async () => {
+        document.documentElement.dataset.workerRegistered = "true";
+        return { waiting: {} };
+      },
+    });
+    Object.defineProperty(worker, "ready", {
+      value: Promise.resolve({ scope: location.origin + "/owner/" }),
+    });
+  });
+  await page.routeWebSocket("**/ws/v1/events/**", () => {});
+  await page.route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({
+      json: path === "/api/auth/me/"
+        ? { id: 1, role: "owner", name: "کاربر تست", capabilities: [] }
+        : { count: 0, results: [] },
+    });
+  });
+  await page.goto(roleOrigin("owner") + "/owner/shipments");
+  await expect(page.locator("html")).toHaveAttribute("data-worker-registered", "true");
+  await page.context().setOffline(true);
+  await expect(page.getByText(/اینترنت قطع است/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "به‌روزرسانی و بارگیری دوباره" })).toHaveCount(0);
+  await page.context().setOffline(false);
+  await expect(page.getByText(/اینترنت قطع است/)).toHaveCount(0);
 });

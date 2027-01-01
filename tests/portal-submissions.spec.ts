@@ -118,7 +118,6 @@ test("owner wizard submits a self-recipient load with a photo to operations", as
   await page.getByRole("button", { name: /^خاور/ }).click();
   await page.getByRole("button", { name: "مسقف", exact: true }).click();
   await next.click();
-  await page.getByLabel(/کرایه پیشنهادی/).fill("۱۰۰۰۰۰۰۰");
   await page.getByLabel(/ارزش کالا/).fill("۱۰۰۰۰۰۰۰۰");
   await next.click();
   await page.getByLabel(/تصاویر کالا/).setInputFiles(image);

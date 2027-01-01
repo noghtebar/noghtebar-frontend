@@ -1,7 +1,7 @@
 /* Public assets only. Never cache API, authenticated HTML, RSC or uploaded files. */
 const PANEL = new URL(self.location.href).searchParams.get("panel");
 const VALID = ["owner", "driver", "admin", "inspector"].includes(PANEL);
-const VERSION = "v3-20261109";
+const VERSION = "v4-offline-screen";
 const PREFIX = `alamut-public-${PANEL}-`;
 const CACHE = PREFIX + VERSION;
 const OFFLINE = "/pwa/offline.html";
@@ -45,6 +45,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request).catch(
         async () =>
+          (await caches.match(OFFLINE, { cacheName: CACHE })) ||
           (await caches.match(OFFLINE)) ||
           new Response("اتصال برقرار نیست. دوباره تلاش کنید.", {
             status: 503,

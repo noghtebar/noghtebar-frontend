@@ -14,25 +14,183 @@ import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import Popover from "@mui/material/Popover";
 import Typography from "@mui/material/Typography";
-import { ago, api, type Page } from "@/lib/api";
+import { ago, api, statuses, type Page } from "@/lib/api";
 import { usePortalRefresh } from "@/lib/realtime";
 import PushPreferences from "./push-preferences";
 import { toPersianDigits } from "@/lib/digits";
 import type { Mutate, Notice } from "@/lib/workspace-types";
 import { ArrowLeft, Bell, Check } from "lucide-react";
 import Link, { useRouter } from "@/lib/navigation";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Empty } from "../ui";
 import { useUnreadCount } from "../notification-provider";
+
+type ReadNotice = (notice: Notice) => Promise<void>;
+
+function noticeDestination(base: string, notice: Notice) {
+  if (notice.shipment) return base + "/shipments/" + notice.shipment;
+  if (notice.kind === "document" && base === "/owner")
+    return base + "/documents";
+  if (notice.kind === "document" && base === "/driver")
+    return base + "/onboarding";
+  return null;
+}
+
+function noticeStatus(notice: Notice) {
+  const shipmentTitle =
+    notice.shipment && notice.title.match(/^(AL-[A-Z0-9]+)\s*·\s*(.+)$/i);
+  if (shipmentTitle) {
+    const [, code, label] = shipmentTitle;
+    const status = Object.keys(statuses).find((key) => statuses[key] === label);
+    if (status) {
+      const tone = ["pending", "on_hold"].includes(status)
+        ? "warning"
+        : ["approved", "delivered", "completed"].includes(status)
+          ? "success"
+          : status === "cancelled"
+            ? "danger"
+            : "neutral";
+      return {
+        code,
+        label: status === "approved" ? "تأیید شده · " + label : label,
+        tone,
+      };
+    }
+  }
+  if (notice.kind === "document") {
+    if (/نیاز به اصلاح|رد شده|رد شد/.test(notice.title)) {
+      return { label: "نیاز به اصلاح", tone: "danger" };
+    }
+    if (notice.title.includes("تأیید شد"))
+      return { label: "تأیید شده", tone: "success" };
+    return { label: "مدارک", tone: "neutral" };
+  }
+  if (notice.acknowledged_at)
+    return { label: "دریافت تأیید شد", tone: "success" };
+  if (notice.acknowledge_by)
+    return { label: "منتظر تأیید دریافت", tone: "warning" };
+  if (notice.priority === "urgent") return { label: "فوری", tone: "warning" };
+  if (notice.kind === "offer")
+    return { label: "پیشنهاد مأموریت", tone: "neutral" };
+  return { label: "اطلاع‌رسانی", tone: "neutral" };
+}
+
+function NoticeOpen({
+  href,
+  notice,
+  onRead,
+  onOpen,
+  onError,
+}: {
+  href: string | null;
+  notice: Notice;
+  onRead: ReadNotice;
+  onOpen: () => void;
+  onError: (message: string) => void;
+}) {
+  const router = useRouter();
+  const opening = useRef(false);
+  async function open() {
+    if (opening.current) return;
+    opening.current = true;
+    onError("");
+    try {
+      if (!notice.read) await onRead(notice);
+      onOpen();
+      if (href) router.push(href);
+    } catch (reason) {
+      onError((reason as Error).message);
+    } finally {
+      opening.current = false;
+    }
+  }
+  const props = {
+    className: "text-link notice-open",
+    "aria-label": "مشاهدهٔ " + notice.title,
+  };
+  const content = (
+    <>
+      مشاهده <ArrowLeft size={15} aria-hidden="true" />
+    </>
+  );
+  return href ? (
+    <Link
+      {...props}
+      href={href}
+      onClick={(event) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          event.altKey
+        ) return;
+        event.preventDefault();
+        void open();
+      }}
+    >
+      {content}
+    </Link>
+  ) : (
+    <button
+      {...props}
+      type="button"
+      aria-haspopup="dialog"
+      onClick={() => void open()}
+    >
+      {content}
+    </button>
+  );
+}
+
+function NoticeDetails({
+  notice,
+  onClose,
+}: {
+  notice: Notice | null;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const bodyId = useId();
+  return (
+    <Dialog
+      open={notice !== null}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      aria-describedby={bodyId}
+      slotProps={{ paper: { dir: "rtl", className: "notice-details" } }}
+    >
+      <DialogTitle id={titleId}>{notice?.title}</DialogTitle>
+      <DialogContent id={bodyId}>
+        {notice?.body && (
+          <Typography sx={{ mb: 1, whiteSpace: "pre-wrap" }}>
+            {notice.body}
+          </Typography>
+        )}
+        {notice && (
+          <time dateTime={notice.created_at}>
+            {jalaliDateTime(notice.created_at)}
+          </time>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>بستن</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
 
 export function NotificationBell({
   base,
   latestNoticeId,
   onReadAll,
+  onRead,
 }: {
   base: string;
   latestNoticeId?: number;
   onReadAll: () => Promise<void>;
+  onRead: ReadNotice;
 }) {
   const count = useUnreadCount();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -42,18 +200,29 @@ export function NotificationBell({
   const [marking, setMarking] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const panelId = useId();
+  const [detail, setDetail] = useState<Notice | null>(null);
 
-  usePortalRefresh(Boolean(anchor), (event) => event.type === "notifications.changed", async (signal) => {
-    try {
-      const page = await api<Page<Notice>>("notifications/?page=1&unread=1", "GET", undefined, signal);
-      if (!signal.aborted) {
-        setItems(page.results.filter((notice) => !notice.read).slice(0, 5));
-        setListError("");
+  usePortalRefresh(
+    Boolean(anchor),
+    (event) => event.type === "notifications.changed",
+    async (signal) => {
+      try {
+        const page = await api<Page<Notice>>(
+          "notifications/?page=1&unread=1",
+          "GET",
+          undefined,
+          signal,
+        );
+        if (!signal.aborted) {
+          setItems(page.results.filter((notice) => !notice.read).slice(0, 5));
+          setListError("");
+        }
+      } catch (reason) {
+        if (!signal.aborted) setListError((reason as Error).message);
       }
-    } catch (reason) {
-      if (!signal.aborted) setListError((reason as Error).message);
-    }
-  }, String(attempt));
+    },
+    String(attempt),
+  );
 
   async function readAll() {
     setReadError("");
@@ -74,7 +243,9 @@ export function NotificationBell({
       <IconButton
         className="notification-btn"
         color="inherit"
-        aria-label={count ? `اعلان‌ها، ${toPersianDigits(count)} خوانده‌نشده` : "اعلان‌ها"}
+        aria-label={
+          count ? `اعلان‌ها، ${toPersianDigits(count)} خوانده‌نشده` : "اعلان‌ها"
+        }
         aria-expanded={Boolean(anchor)}
         aria-haspopup="dialog"
         aria-controls={anchor ? panelId : undefined}
@@ -145,25 +316,43 @@ export function NotificationBell({
               اعلان خوانده‌نشده‌ای ندارید.
             </Typography>
           ) : (
-            <List disablePadding aria-label="فهرست اعلان‌های اخیر">
-              {items.map((item) => (
-                <ListItem
-                  key={item.id}
-                  className={item.read ? undefined : "unread"}
-                  disableGutters
-                  sx={{ display: "grid", gap: 0.5, px: 1, borderRadius: 1 }}
-                >
-                  <Typography
-                    variant="body2"
-                    sx={{ fontWeight: item.read ? 400 : 700 }}
+            <List
+              disablePadding
+              className="recent-notices"
+              aria-label="فهرست اعلان‌های اخیر"
+            >
+              {items.map((item) => {
+                const href = noticeDestination(base, item);
+                return (
+                  <ListItem
+                    key={item.id}
+                    className="notice-card unread"
+                    disableGutters
                   >
-                    {item.title}
-                  </Typography>
-                  {item.body && (
-                    <Typography variant="caption">{item.body}</Typography>
-                  )}
-                </ListItem>
-              ))}
+                    <div className="notice-content">
+                      <b>{item.title}</b>
+                      {item.body && <p>{item.body}</p>}
+                    </div>
+                    <NoticeOpen
+                      href={href}
+                      notice={item}
+                      onError={setReadError}
+                      onRead={async (notice) => {
+                        await onRead(notice);
+                        setItems(
+                          (current) =>
+                            current?.filter(({ id }) => id !== notice.id) ??
+                            null,
+                        );
+                      }}
+                      onOpen={() => {
+                        setAnchor(null);
+                        if (!href) setDetail(item);
+                      }}
+                    />
+                  </ListItem>
+                );
+              })}
             </List>
           )}
           {readError && <Alert severity="error">{readError}</Alert>}
@@ -185,6 +374,7 @@ export function NotificationBell({
           </Link>
         </Box>
       </Popover>
+      <NoticeDetails notice={detail} onClose={() => setDetail(null)} />
     </>
   );
 }
@@ -195,21 +385,17 @@ export default function Notifications({
   mutate,
   base,
   pager,
+  onRead,
 }: {
   notices: Page<Notice>;
   busy: boolean;
   mutate: Mutate;
   base: string;
   pager: (count: number) => ReactNode;
+  onRead: ReadNotice;
 }) {
-  const router = useRouter();
   const [detail, setDetail] = useState<Notice | null>(null);
-  const detailTitle = useId();
-  const detailBody = useId();
-
-  function readNotice(notice: Notice) {
-    return mutate("notifications/" + notice.id + "/read/", {}, "");
-  }
+  const [readError, setReadError] = useState("");
 
   return (
     <>
@@ -224,18 +410,15 @@ export default function Notifications({
         </button>
       </div>
       <PushPreferences />
-      <section className="card notification-list" aria-label="فهرست اعلان‌ها">
+      {readError && <Alert severity="error">{readError}</Alert>}
+
+      <section className="notification-list" aria-label="فهرست اعلان‌ها">
         {notices.results.length ? (
           notices.results.map((n) => {
-            const href = n.shipment ? base + "/shipments/" + n.shipment : null;
-            const needsAcknowledgement = n.acknowledge_by && !n.acknowledged_at;
+            const href = noticeDestination(base, n);
+            const status = noticeStatus(n);
+            const acknowledgeBy = n.acknowledged_at ? null : n.acknowledge_by;
             const isOffer = n.kind === "offer" && n.shipment;
-            const viewLabel = "مشاهدهٔ " + n.title;
-            const viewContent = (
-              <>
-                مشاهده <ArrowLeft size={15} aria-hidden="true" />
-              </>
-            );
             return (
               <article
                 className={"notice notice-card" + (n.read ? "" : " unread")}
@@ -245,66 +428,33 @@ export default function Notifications({
                   <Bell size={20} />
                 </span>
                 <div className="notice-content">
-                  <b>{n.title}</b>
+                  <b>{status.code ? <bdi>{status.code}</bdi> : n.title}</b>
+                  <time
+                    dateTime={n.created_at}
+                    title={jalaliDateTime(n.created_at)}
+                  >
+                    {ago(n.created_at)}
+                  </time>
                   {n.body && <p>{n.body}</p>}
-                  <small>{ago(n.created_at)}</small>
-                  {n.read && <p>خوانده‌شده</p>}
-                  {n.acknowledged_at ? (
-                    <p>دریافت تأیید شد.</p>
-                  ) : (
-                    n.acknowledge_by && (
-                      <p>مهلت تأیید: {jalaliDateTime(n.acknowledge_by)}</p>
-                    )
+                  {acknowledgeBy && (
+                    <p>مهلت تأیید: {jalaliDateTime(acknowledgeBy)}</p>
                   )}
                 </div>
-                {href ? (
-                  <Link
-                    className="text-link notice-open"
-                    href={href}
-                    aria-label={viewLabel}
-                    onClick={(event) => {
-                      if (
-                        n.read ||
-                        event.defaultPrevented ||
-                        event.button !== 0 ||
-                        event.ctrlKey ||
-                        event.metaKey ||
-                        event.shiftKey ||
-                        event.altKey
-                      ) return;
-
-                      event.preventDefault();
-                      void readNotice(n).then(() => router.push(href));
-                    }}
-                  >
-                    {viewContent}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    className="text-link notice-open"
-                    aria-label={viewLabel}
-                    aria-haspopup="dialog"
-                    onClick={() => {
-                      setDetail(n);
-                      if (!n.read) void readNotice(n);
-                    }}
-                  >
-                    {viewContent}
-                  </button>
-                )}
-                {(!n.read || needsAcknowledgement || isOffer) && (
+                <span className="notice-status" data-tone={status.tone}>
+                  {status.label}
+                </span>
+                <NoticeOpen
+                  href={href}
+                  notice={n}
+                  onRead={onRead}
+                  onError={setReadError}
+                  onOpen={() => {
+                    if (!href) setDetail(n);
+                  }}
+                />
+                {(acknowledgeBy || isOffer) && (
                   <div className="notice-actions">
-                    {!n.read && (
-                      <button
-                        className="secondary-btn"
-                        disabled={busy}
-                        onClick={() => void readNotice(n)}
-                      >
-                        خواندم
-                      </button>
-                    )}
-                    {needsAcknowledgement && (
+                    {acknowledgeBy && (
                       <button
                         className="btn"
                         disabled={busy}
@@ -360,30 +510,7 @@ export default function Notifications({
         )}
         {pager(notices.count)}
       </section>
-      <Dialog
-        open={detail !== null}
-        onClose={() => setDetail(null)}
-        aria-labelledby={detailTitle}
-        aria-describedby={detailBody}
-        slotProps={{ paper: { dir: "rtl" } }}
-      >
-        <DialogTitle id={detailTitle}>{detail?.title}</DialogTitle>
-        <DialogContent id={detailBody}>
-          {detail?.body && (
-            <Typography sx={{ mb: 1, whiteSpace: "pre-wrap" }}>
-              {detail.body}
-            </Typography>
-          )}
-          {detail && (
-            <Typography variant="caption">
-              {jalaliDateTime(detail.created_at)}
-            </Typography>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDetail(null)}>بستن</Button>
-        </DialogActions>
-      </Dialog>
+      <NoticeDetails notice={detail} onClose={() => setDetail(null)} />
     </>
   );
 }

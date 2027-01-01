@@ -4,11 +4,13 @@ import { number, type Role, type Shipment, type User } from "@/lib/api";
 import type { Dash } from "@/lib/workspace-types";
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   MessageSquare,
   Package,
   Truck,
   Wallet,
+  X,
 } from "lucide-react";
 import Link from "@/lib/navigation";
 import type { ReactNode } from "react";
@@ -24,6 +26,22 @@ const dashboardMiddleRoles: readonly Role[] = [
 function dateLabel(value: string) {
   return formatJalali(value);
 }
+
+function ActiveTripStatus({ active }: { active: boolean }) {
+  const Icon = active ? Check : X;
+
+  return (
+    <Icon
+      className="active-trip-status"
+      data-active={active}
+      size={30}
+      strokeWidth={2.5}
+      role="img"
+      aria-label={active ? "حمل فعال" : "بدون حمل فعال"}
+    />
+  );
+}
+
 export default function Overview({
   dash,
   user,
@@ -39,6 +57,7 @@ export default function Overview({
   shipmentTable: (rows: Shipment[]) => ReactNode;
   mobileAction?: WorkspaceLink;
 }) {
+  const hasActiveTrip = (dash.driver?.active ?? dash.active) > 0;
   const canDispatch =
     role !== "operator" || Boolean(user?.capabilities.includes("dispatch"));
   const nextSection = canDispatch
@@ -69,17 +88,15 @@ export default function Overview({
             </button>
           ))}
           <div className="stats-grid">
-            {[
-              ["پیشنهادها", dash.driver.offered],
-              ["مأموریت فعال", dash.driver.active],
-              ["تکمیل‌شده", dash.driver.completed],
-              ["امتیاز شما", dash.driver.rating ?? "—"],
-            ].map(([label, value]) => (
-              <article className="stat-card" key={String(label)}>
+            {([
+              ["پیشنهادها", <strong>{number(dash.driver.offered)}</strong>],
+              ["مأموریت فعال", <ActiveTripStatus active={hasActiveTrip} />],
+              ["تکمیل‌شده", <strong>{number(dash.driver.completed)}</strong>],
+              ["امتیاز شما", <strong>{dash.driver.rating == null ? "—" : number(dash.driver.rating)}</strong>],
+            ] as const).map(([label, value]) => (
+              <article className="stat-card" key={label}>
                 <span>{label}</span>
-                <strong>
-                  {typeof value === "number" ? number(value) : value}
-                </strong>
+                {value}
               </article>
             ))}
           </div>
@@ -118,6 +135,7 @@ export default function Overview({
             i: Truck,
             s: "در چرخه عملیات",
             active: true,
+            showTripStatus: role === "driver",
           },
           {
             t: "تحویل‌های موفق",
@@ -151,8 +169,12 @@ export default function Overview({
               <span>{x.t}</span>
               <x.i size={21} strokeWidth={1.5} />
             </div>
-            <strong>{number(x.v)}</strong>
-            <small>{x.s}</small>
+            {x.showTripStatus ? <ActiveTripStatus active={hasActiveTrip} /> : (
+              <>
+                <strong>{number(x.v)}</strong>
+                <small>{x.s}</small>
+              </>
+            )}
           </article>
         ))}
       </div>

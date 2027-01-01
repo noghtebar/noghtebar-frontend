@@ -148,7 +148,7 @@ export default function DriverTrip({
             className="secondary-btn"
             type="button"
             disabled={busy}
-            onClick={() => void mutate("shipments/" + shipment.id + "/delivery-code/", {})}
+            onClick={() => void mutate("shipments/" + shipment.id + "/delivery-code/", {}, "درخواست کد تحویل ثبت شد.")}
           >
             درخواست کد تحویل
           </button>

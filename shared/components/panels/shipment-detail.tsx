@@ -68,7 +68,7 @@ export default function ShipmentDetail({
   backHref,
   busy,
   setBusy,
-  setToast,
+  reportAction,
   setModal,
   mutate,
   reload,
@@ -79,15 +79,21 @@ export default function ShipmentDetail({
   backHref: string;
   busy: boolean;
   setBusy: Dispatch<SetStateAction<boolean>>;
-  setToast: Dispatch<SetStateAction<string>>;
+  reportAction: (message: string, kind?: "success" | "error") => void;
   setModal: Dispatch<SetStateAction<ModalState | undefined>>;
   mutate: Mutate;
   reload?: () => Promise<void>;
 }) {
-  function uploadDocument(file: File, endpoint: "documents" | "waybill-photo") {
+  async function uploadDocument(file: File, endpoint: "documents" | "waybill-photo") {
     const data = new FormData();
     data.set("file", file);
-    return mutate("shipments/" + shipment.id + "/" + endpoint + "/", data);
+    setBusy(true);
+    try {
+      await api("shipments/" + shipment.id + "/" + endpoint + "/", "POST", data);
+      await reload?.();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function managePhoto(id: number, file?: File) {
@@ -98,9 +104,9 @@ export default function ShipmentDetail({
       if (file) body?.set("file", file);
       await api("documents/" + id + "/photo/", file ? "PATCH" : "DELETE", body);
       await reload?.();
-      setToast(file ? "تصویر جایگزین شد." : "تصویر حذف شد.");
     } catch (reason) {
-      setToast((reason as Error).message);
+      if (file) throw reason;
+      reportAction((reason as Error).message, "error");
     } finally {
       setBusy(false);
     }
@@ -123,7 +129,6 @@ export default function ShipmentDetail({
   const [driverScore, setDriverScore] = useState(0);
   const [inspectorScore, setInspectorScore] = useState(0);
   const [comment, setComment] = useState("");
-  const [offer, setOffer] = useState("");
   const [opsNote, setOpsNote] = useState("");
   const [penaltyReason, setPenaltyReason] = useState("");
   const [delayMinutes, setDelayMinutes] = useState("");
@@ -165,20 +170,6 @@ export default function ShipmentDetail({
     ],
     ["توضیح کالا", shipment.cargo_note || "", "cargo"],
     ["دلیل لغو", shipment.cancel_reason || "", "schedule"],
-    [
-      "قیمت اپراتور",
-      shipment.operator_price
-        ? money(shipment.operator_price) +
-          (shipment.price_status === "proposed"
-            ? " · در انتظار تأیید شما"
-            : shipment.price_status === "accepted"
-              ? " · تأیید شد"
-              : shipment.price_status === "rejected"
-                ? " · رد شد"
-                : "")
-        : "",
-      "pricing",
-    ],
     ["روش بارگیری", handlingMethods[shipment.loading_method] || "", "schedule"],
     ["روش تخلیه", handlingMethods[shipment.unloading_method] || "", "schedule"],
     ["کرایه", shipment.price == null ? "تعیین نشده" : money(shipment.price), "pricing"],
@@ -403,23 +394,17 @@ export default function ShipmentDetail({
                     ویرایش درخواست
                   </button>
                 )}
-              {driverView && shipment.status === "approved" && shipment.price != null && (
+              {driverPreview && shipment.status === "approved" && (
                 <button
                   className="btn"
                   disabled={busy}
                   onClick={() =>
-                    void mutate("shipments/" + shipment.id + "/accept/", {}, "مأموریت پذیرفته شد.")
+                    void mutate("shipments/" + shipment.id + "/accept/", {})
                   }
                 >
                   قبول مأموریت
                 </button>
               )}
-              {driverPreview && user?.driver_market_enabled && shipment.status === "approved" &&
-                shipment.price == null && !shipment.offers?.length && (
-                  <button type="button" className="btn" onClick={() => setModal({ kind: "offer", data: shipment })}>
-                    پیشنهاد کرایه
-                  </button>
-                )}
               {role === "operator" &&
                 ["assigned", "loading", "in_transit"].includes(shipment.status) && (
                   <button
@@ -464,14 +449,14 @@ export default function ShipmentDetail({
                           "کد بارنامه صادر شد.",
                         )) as { code?: string } | false;
                         if (saved && saved.code)
-                          setToast("کد بارنامه: " + saved.code);
+                          reportAction("کد بارنامه: " + saved.code);
                       }}
                     >
                       {shipment.waybill?.sms_sent ? "صدور دوبارهٔ کد بارنامه" : "صدور کد بارنامه"}
                     </button>}
                     {!loadingReady && <p className="info-note">ابتدا گزارش بازرسی بارگیری را تأیید کنید.</p>}
                     {shipment.waybill?.sms_sent && !shipment.waybill.code_verified && <p className="info-note">در انتظار تأیید کد توسط راننده.</p>}
-                    {shipment.waybill?.code_verified && <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
+                    {shipment.waybill?.code_verified && <PhotoUploadPicker allowPdf disabled={busy}
                       onUpload={(file) => uploadDocument(file, "waybill-photo")}>
                       عکس بارنامه
                     </PhotoUploadPicker>}
@@ -553,65 +538,6 @@ export default function ShipmentDetail({
                   </button>
                 )}
             </div>
-            {role === "owner" && shipment.price_status === "proposed" && (
-              <div className="shipment-actions">
-                <button
-                  className="btn"
-                  disabled={busy}
-                  onClick={() =>
-                    mutate(
-                      "shipments/" + shipment.id + "/price-response/",
-                      { accept: true },
-                      "قیمت نهایی تأیید شد.",
-                    )
-                  }
-                >
-                  تأیید قیمت اپراتور
-                </button>
-                <button
-                  className="danger-btn"
-                  disabled={busy}
-                  onClick={() =>
-                    mutate(
-                      "shipments/" + shipment.id + "/price-response/",
-                      { accept: false },
-                      "قیمت نهایی رد شد.",
-                    )
-                  }
-                >
-                  رد قیمت
-                </button>
-              </div>
-            )}
-            {role === "operator" &&
-              ["pending", "approved", "assigned"].includes(shipment.status) && (
-                <form
-                  className="rating-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void mutate(
-                      "shipments/" + shipment.id + "/operator-price/",
-                      { amount: Number(offer) },
-                      "قیمت نهایی برای صاحب بار فرستاده شد.",
-                    );
-                  }}
-                >
-                  <label>
-                    قیمت نهایی (تومان)
-                    <LocalizedInput
-                      type="number"
-                      groupAmount
-                      min={1}
-                      value={offer}
-                      onValueChange={(inputValue) => setOffer(inputValue)}
-                      required
-                    />
-                  </label>
-                  <button className="btn" disabled={busy}>
-                    پیشنهاد قیمت
-                  </button>
-                </form>
-              )}
           </section>
           {(role === "operator" ||
             shipment.delivery_otp ||
@@ -701,20 +627,6 @@ export default function ShipmentDetail({
               mutate={mutate}
             />
           )}
-          {Boolean(shipment.offers?.length) && (
-            <section className="card detail-section">
-              <h2>پیشنهادهای حمل</h2>
-              {shipment.offers.map((o) => (
-                <div className="list-row" key={o.id}>
-                  <div>
-                    <b>{o.driver_name}</b>
-                    <p>{o.note || "آماده هماهنگی حمل"}</p>
-                  </div>
-                  <strong>{money(o.amount)}</strong>
-                </div>
-              ))}
-            </section>
-          )}
           {driverHistory && shipment.status !== "cancelled" && shipment.pod && (
             <section className="card detail-section">
               <h2>خلاصهٔ تحویل</h2>
@@ -748,7 +660,7 @@ export default function ShipmentDetail({
             <div className="card-head">
               <h2>اسناد و پیوست‌ها</h2>
               {(role !== "driver" || shipment.driver === user?.id) && (
-                <PhotoUploadPicker accept=".pdf,.png,.jpg,.jpeg" disabled={busy}
+                <PhotoUploadPicker allowPdf disabled={busy}
                   onUpload={(file) => uploadDocument(file, "documents")}>
                   <Paperclip size={16} /> {role === "owner" ? "افزودن سند یا تصویر" : "افزودن سند"}
                 </PhotoUploadPicker>

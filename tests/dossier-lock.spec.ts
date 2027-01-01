@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { roleOrigin } from "./targets";
 
+test.use({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL });
+
 test("owner photos upload on selection, lock the alternative type and survive navigation", async ({ page }) => {
   const photo = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
@@ -74,6 +76,7 @@ for (const role of ["owner", "driver"] as const) {
   test(`${role} can edit a submitted dossier until verification opens it`, async ({ page }) => {
     let editable = true;
     let driverStatus = "submitted";
+    let documentsExpired = false;
     const user = {
       id: 21, role, name: "کاربر آزمون", first_name: "کاربر", last_name: "آزمون",
       phone: "09123456789", national_id: "0000000019", postal_code: "1234567890",
@@ -89,9 +92,10 @@ for (const role of ["owner", "driver"] as const) {
           results: [{ id: 3, id_type: "national_card", status: "pending", editable, files: [] }],
         },
         "/api/onboarding/": {
-          user, profile: { status: driverStatus, national_id: user.national_id, license_number: "0123456789" },
+          user: { ...user, driver_market_enabled: driverStatus === "approved" && !documentsExpired },
+          profile: { status: driverStatus, national_id: user.national_id, license_number: "0123456789" },
           vehicle: null, documents: [], required_documents: ["license", "license_selfie"], editable,
-          documents_expired: driverStatus === "approved",
+          documents_expired: documentsExpired,
         },
       };
       return route.fulfill({ json: responses[path] ?? {} });
@@ -121,21 +125,27 @@ for (const role of ["owner", "driver"] as const) {
     } else {
       const identity = page.getByRole("tab", { name: /هویت و تماس/ });
       await expect(identity).toBeDisabled();
+      const progress = page.getByRole("progressbar", { name: "پیشرفت پرونده" });
+      await expect(progress).toBeVisible();
+
       driverStatus = "approved";
       await page.reload();
-      await expect(identity).toBeDisabled();
+      const summary = page.getByRole("heading", { name: "بازبینی پرونده" });
+      await expect(summary).toBeVisible();
+      await expect(progress).toHaveCount(0);
+      await expect(page.getByRole("tab")).toHaveCount(0);
+      await expect(page.locator(".onboarding-progress")).toHaveCount(0);
+
+      await page.getByRole("button", { name: "مشاهده مدارک" }).click();
+      await expect(page.getByRole("heading", { name: "مدارک راننده و خودرو" })).toBeVisible();
+      await page.getByRole("button", { name: "بازگشت به بازبینی پرونده" }).click();
+      await expect(summary).toBeVisible();
+
+      documentsExpired = true;
+      await page.reload();
       await expect(page.getByText(/اعتبار مدارک تمام شده است/)).toBeVisible();
       await expect(support).toHaveAttribute("href", "/driver/tickets");
-      const steps = page.getByRole("tab");
-      await expect(steps).toHaveCount(4);
-      for (const step of await steps.all()) {
-        await expect(step).toHaveCSS("opacity", "1");
-        await expect(step.locator(".MuiStepIcon-root.Mui-completed")).toBeVisible();
-      }
-      const colors = await steps.locator(".MuiStepIcon-root").evaluateAll(
-        (icons) => icons.map((icon) => getComputedStyle(icon).color),
-      );
-      expect(new Set(colors).size).toBe(1);
+      await expect(progress).toHaveCount(0);
     }
   });
 }

@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { Download, RefreshCw, WifiOff } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Download, WifiOff } from "lucide-react";
 import { panelApps, type PanelKey } from "@/lib/panels";
 type InstallEvent = Event & {
   prompt: () => Promise<void>;
@@ -17,14 +17,11 @@ export default function PWA({
   const [prompt, setPrompt] = useState<InstallEvent | null>(null),
     [installed, setInstalled] = useState(false),
     [online, setOnline] = useState(true),
-    [waiting, setWaiting] = useState<ServiceWorker | null>(null),
     [help, setHelp] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [session, setSession] = useState(false);
   const [prepared, setPrepared] = useState(false);
-  const updating = useRef(false),
-    reg = useRef<ServiceWorkerRegistration | null>(null);
   const app = panelApps[panel];
   useEffect(() => {
     let cancelled = false;
@@ -47,37 +44,22 @@ export default function PWA({
         delete installPrompts[panel];
         setPrompt(null);
       },
-      expired = () => setSession(true),
-      change = () => {
-        if (updating.current) location.reload();
-      };
+      expired = () => setSession(true);
     window.addEventListener("online", network);
     window.addEventListener("offline", network);
     window.addEventListener("beforeinstallprompt", onInstall);
     window.addEventListener("appinstalled", done);
     window.addEventListener("alamut:session-expired", expired);
     if ("serviceWorker" in navigator && window.isSecureContext) {
-      navigator.serviceWorker.addEventListener("controllerchange", change);
       navigator.serviceWorker
         .register("/pwa/worker?panel=" + panel, {
           scope: "/" + panel + "/",
           updateViaCache: "none",
         })
-        .then((r) => {
+        .then(async () => {
+          const ready = await navigator.serviceWorker.ready;
           if (cancelled) return;
-          reg.current = r;
-          void navigator.serviceWorker.ready.then((ready) => {
-            if (!cancelled && ready.scope.endsWith("/" + panel + "/"))
-              setPrepared(true);
-          });
-          if (r.waiting) setWaiting(r.waiting);
-          r.addEventListener("updatefound", () => {
-            const worker = r.installing;
-            worker?.addEventListener("statechange", () => {
-              if (!cancelled && worker.state === "installed" && r.active)
-                setWaiting(worker);
-            });
-          });
+          if (ready.scope.endsWith("/" + panel + "/")) setPrepared(true);
         })
         .catch(() => {
           if (!cancelled)
@@ -93,8 +75,6 @@ export default function PWA({
       window.removeEventListener("beforeinstallprompt", onInstall);
       window.removeEventListener("appinstalled", done);
       window.removeEventListener("alamut:session-expired", expired);
-      if ("serviceWorker" in navigator)
-        navigator.serviceWorker.removeEventListener("controllerchange", change);
     };
   }, [panel, showInstallation]);
   async function install() {
@@ -116,7 +96,7 @@ export default function PWA({
       setBusy(false);
     }
   }
-  if (!showInstallation && online && !session && !waiting && !error) return null;
+  if ((installed || !showInstallation) && online && !session && !error) return null;
   return (
     <div className="pwa-tools">
       {showInstallation && !installed && (
@@ -137,12 +117,7 @@ export default function PWA({
           </button>
           <button
             className="text-link"
-            onClick={() => {
-              void reg.current
-                ?.update()
-                .catch(() => setError("بررسی نسخه جدید انجام نشد."));
-              setHelp(!help);
-            }}
+            onClick={() => setHelp(!help)}
           >
             راهنمای نصب
           </button>
@@ -150,9 +125,8 @@ export default function PWA({
       )}
       {!online && (
         <p className="connection-banner" role="status">
-          <WifiOff size={18} />
-          اتصال دستگاه قطع است. اطلاعات خصوصی آفلاین ذخیره نمی‌شوند؛ پیش از
-          تکرار عملیات، وضعیت آن را بررسی کنید.
+          <WifiOff size={18} aria-hidden="true" />
+          اینترنت قطع است. پیش از تکرار عملیات، وضعیت آن را بررسی کنید.
         </p>
       )}
       {session && (
@@ -160,24 +134,6 @@ export default function PWA({
           نشست شما پایان یافته است.{" "}
           <a href={"/" + panel + "/app"}>ورود دوباره به همین پنل</a>
         </p>
-      )}
-      {waiting && (
-        <div className="update-banner" role="status">
-          <p>
-            نسخهٔ جدید آماده است. پیش از بارگیری دوباره، تغییرات فرم را ذخیره
-            کنید.
-          </p>
-          <button
-            className="secondary-btn"
-            onClick={() => {
-              updating.current = true;
-              waiting.postMessage({ type: "SKIP_WAITING" });
-            }}
-          >
-            <RefreshCw size={16} />
-            به‌روزرسانی و بارگیری دوباره
-          </button>
-        </div>
       )}
       {showInstallation && help && !installed && (
         <div className="info-note">

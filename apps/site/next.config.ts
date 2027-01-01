@@ -25,8 +25,8 @@ const nextConfig: NextConfig = {
   // Leave the landing contact shortcut clear in local development.
   devIndicators: false,
   experimental: {
-    // Allow a 10 MiB file plus multipart headers through to Django's file limit.
-    proxyClientMaxBodySize: 12 * 1024 * 1024,
+    // Allow a 20 MiB image plus multipart headers through to Django.
+    proxyClientMaxBodySize: 24 * 1024 * 1024,
   },
   poweredByHeader: false,
   skipTrailingSlashRedirect: true,
