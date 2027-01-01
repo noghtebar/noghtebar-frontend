@@ -24,7 +24,9 @@ async function signIn(page: Page, panel: Panel) {
   await page.goto(roleOrigin(panel) + `/${panel}/app`);
   if (panel === "admin") {
     await page.locator('[name="username"]').fill("operator.demo");
-    await page.locator('[name="password"]').fill("AlamutDemo!2026");
+    const password = process.env.DEMO_PASSWORD;
+    if (!password) throw new Error("Set DEMO_PASSWORD for the local demo operator.");
+    await page.locator('[name="password"]').fill(password);
     await page.getByRole("button", { name: /^ورود به پنل/ }).tap();
   } else {
     await page.locator('[name="phone"]').fill(roles[panel].phone);

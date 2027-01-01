@@ -25,7 +25,7 @@ export const panelApps = {
     role: "inspector",
     name: "نقطه بار · متصدی",
     short: "متصدی",
-    description: "بازرسی مبدأ و مقصد و ثبت گزارش تحویل",
+    description: "بازرسی بارگیری و ثبت گزارش",
     color: "#805d35",
   },
 } as const;

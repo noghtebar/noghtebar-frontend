@@ -30,7 +30,6 @@ import type {
 } from "@/lib/workspace-types";
 import DriverDesk from "./panels/driver-desk";
 import InspectorAdmin from "./panels/inspector-admin";
-import { inspectionStage } from "./panels/inspector-visit";
 import {
   ArrowLeft,
   ArrowUpLeft,
@@ -1393,7 +1392,7 @@ export default function Workspace({
               onSubmit={(d) =>
                 submitted("shipments/" + modal.data?.id + "/inspect/", {
                   ...d,
-                  stage: inspectionStage(modal.data as Shipment),
+                  stage: "loading",
                   packaging_ok: d.packaging_ok === "true",
                   weight_ok: d.weight_ok === "true",
                   vehicle_ok: d.vehicle_ok === "true",

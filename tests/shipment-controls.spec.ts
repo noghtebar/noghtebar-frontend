@@ -88,27 +88,49 @@ test("inspector uploads and submits the report for the active inspection stage",
     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP8//8/AwMDEwMYAAAkBgMBXaJOiAAAAABJRU5ErkJggg==",
     "base64",
   );
-  for (const [shipmentStatus, resume, stage, label] of [
-    ["arrived_pickup", "", "loading", "بارگیری"],
-    ["on_hold", "near_destination", "delivery", "تحویل"],
+  status = "arrived_pickup";
+  await page.reload();
+  const heading = page.getByRole("heading", { name: /بازرسی بارگیری/ });
+  await expect(heading).toBeVisible();
+  const form = page.locator("section").filter({ has: heading }).last();
+  await form.getByLabel("شماره پلمب").fill("QA-42");
+  const uploaded = page.waitForResponse(response => response.url().endsWith("/inspection-photos/"));
+  await form.locator("label.upload-btn").filter({ hasText: "عکس کالا" })
+    .locator('input[type="file"]').setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
+  expect((await uploaded).status()).toBe(200);
+  const saved = page.waitForRequest("**/api/shipments/42/inspection-report/");
+  await form.getByRole("button", { name: "ارسال به مرکز عملیات", exact: true }).click();
+  expect((await saved).postDataJSON()).toMatchObject({
+    stage: "loading", finalize: true, seal_number: "QA-42",
+  });
+
+  for (const [shipmentStatus, resume] of [
+    ["near_destination", ""],
+    ["delivered", ""],
+    ["on_hold", "near_destination"],
   ]) {
     status = shipmentStatus;
     holdResume = resume;
     await page.reload();
-    const heading = page.getByRole("heading", { name: new RegExp("بازرسی " + label) });
-    await expect(heading).toBeVisible();
-    if (stage === "delivery")
-      await expect(page.getByRole("heading", { name: /بازرسی بارگیری/ })).toHaveCount(0);
-    const form = page.locator("section").filter({ has: heading }).last();
-    await form.getByLabel("شماره پلمب").fill("QA-42");
-    const uploaded = page.waitForResponse(response => response.url().endsWith("/inspection-photos/"));
-    await form.locator("label.upload-btn").filter({ hasText: "عکس کالا" })
-      .locator('input[type="file"]').setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
-    expect((await uploaded).status()).toBe(200);
-    const saved = page.waitForRequest("**/api/shipments/42/inspection-report/");
-    await form.getByRole("button", { name: "ارسال به مرکز عملیات", exact: true }).click();
-    expect((await saved).postDataJSON()).toMatchObject({ stage, finalize: true, seal_number: "QA-42" });
+    await expect(page.getByRole("heading", { name: /بار آزمایشی/ }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "ارسال به مرکز عملیات" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /ثبت بازرسی/ })).toHaveCount(0);
   }
+});
+
+test("owner confirms delivery without a destination inspection", async ({ page }) => {
+  await mockPanel(page, "owner");
+  await page.route("**/api/shipments/42/", route => route.fulfill({ json: {
+    id: 42, code: "QA-42", title: "بار آزمایشی", status: "delivered",
+    origin: "تهران", destination: "مشهد", weight: "8", vehicle_type: "truck",
+    price: 10000000, pickup_date: "2027-01-01",
+    events: [], offers: [], documents: [], inspections: [],
+  } }));
+  await page.route("**/api/shipments/42/transition/", route => route.fulfill({ json: {} }));
+  await page.goto(roleOrigin("owner") + "/owner/shipments/42");
+  const submitted = page.waitForRequest("**/api/shipments/42/transition/");
+  await page.getByRole("button", { name: "بله، بار را تحویل گرفتم" }).click();
+  expect((await submitted).postDataJSON()).toEqual({ status: "completed" });
 });
 
 test("owner selects route cities with keyboard and validates the pin and origin address", async ({

@@ -396,14 +396,12 @@ test("browser walkthrough from new driver dossier to completed freight and publi
       ).toHaveCount(0);
     });
 
-    await test.step("inspect delivery, complete freight, and check public tracking privacy", async () => {
+    await test.step("complete freight and check public tracking privacy", async () => {
       await owner.reload();
       const finish = owner.getByRole("button", {
-        name: "تأیید نهایی و صدور صورتحساب",
+        name: "بله، بار را تحویل گرفتم",
       });
-      await expect(finish).toBeDisabled();
-      await inspect("تحویل");
-      await owner.reload();
+      await expect(finish).toBeEnabled();
       const completed = owner.waitForResponse(
         (r) =>
           r.url().endsWith(`/shipments/${shipmentId}/transition/`) &&
@@ -463,7 +461,7 @@ test("browser walkthrough from new driver dossier to completed freight and publi
     await context.close();
   }
 
-  async function inspect(stage: "بارگیری" | "تحویل") {
+  async function inspect(stage: "بارگیری") {
     if (stage === "بارگیری") {
       await inspector.setViewportSize({ width: 390, height: 844 });
     }

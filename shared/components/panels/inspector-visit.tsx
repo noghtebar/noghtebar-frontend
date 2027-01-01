@@ -25,23 +25,19 @@ const KINDS = [
 
 type Item = { key: string; label: string; checked: boolean; note: string };
 
-export function inspectionStage(shipment: Pick<Shipment, "status" | "hold_resume">) {
+export function canInspectLoading(shipment: Pick<Shipment, "status" | "hold_resume">) {
   const status = shipment.status === "on_hold" ? shipment.hold_resume : shipment.status;
-  if (status === "near_destination" || status === "delivered") return "delivery";
-  if (status === "arrived_pickup" || status === "loading" || status === "waybill") return "loading";
-  return null;
+  return status === "arrived_pickup" || status === "loading" || status === "waybill";
 }
 
 export default function InspectorVisit({
   shipment,
-  stage,
   onSaved,
 }: {
   shipment: Shipment;
-  stage: "loading" | "delivery";
   onSaved: () => Promise<void> | void;
 }) {
-  const existing = shipment.inspections?.find((item) => item.stage === stage);
+  const existing = shipment.inspections?.find((item) => item.stage === "loading");
   const [items, setItems] = useState<Item[]>(() =>
     CHECKLIST.map((row) => {
       const saved = existing?.checklist?.find((item) => item.key === row.key);
@@ -97,7 +93,7 @@ export default function InspectorVisit({
     setSavedLabel("");
     try {
       await api("shipments/" + shipment.id + "/inspection-report/", "POST", {
-        stage,
+        stage: "loading",
         checklist: items,
         seal_number: seal,
         notes: note,
@@ -114,7 +110,7 @@ export default function InspectorVisit({
 
   return (
     <section className="card detail-section">
-      <h2>بازرسی {stage === "loading" ? "بارگیری" : "تحویل"} محمولهٔ {shipment.title} · <bdi>{toPersianDigits(shipment.code)}</bdi></h2>
+      <h2>بازرسی بارگیری محمولهٔ {shipment.title} · <bdi>{toPersianDigits(shipment.code)}</bdi></h2>
       <p className="info-note" role="status">{savedLabel || status?.label || "پیش‌نویس"}</p>
       {status?.next && <p>{status.next}</p>}
       {incomplete.length > 0 && (

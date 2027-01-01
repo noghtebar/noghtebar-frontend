@@ -37,7 +37,7 @@ import { Badge, Empty } from "../ui";
 import LiveLocation from "../live-location";
 import DriverTrip from "./driver-trip";
 import { OfferExpiry } from "./driver-desk";
-import InspectorVisit, { inspectionStage } from "./inspector-visit";
+import InspectorVisit, { canInspectLoading } from "./inspector-visit";
 import { inspectionStatus } from "@/lib/inspection-status";
 import ShipmentChat from "./shipment-chat";
 import ShipmentRoute from "./shipment-route";
@@ -108,18 +108,14 @@ export default function ShipmentDetail({
 
   const driverView = role === "driver";
   const participantView = driverView || role === "owner";
-  const stage = inspectionStage(shipment);
+  const loadingInspectionAvailable = canInspectLoading(shipment);
   const driverPreview = driverView && (!user || shipment.driver !== user.id);
   const driverHistory = driverView && ["delivered", "completed", "cancelled"].includes(shipment.status);
   const lastTripEvent = driverHistory
     ? shipment.events?.filter((item) => item.status === shipment.status).at(-1)
     : undefined;
-  const loadingReady = shipment.inspections?.find(
-    (i) => i.stage === "loading",
-  )?.passed;
-  const deliveryReady = shipment.inspections?.find(
-    (i) => i.stage === "delivery",
-  )?.passed;
+  const inspections = shipment.inspections?.filter((item) => item.stage === "loading") ?? [];
+  const loadingReady = inspections[0]?.passed;
   const [driverScore, setDriverScore] = useState(0);
   const [inspectorScore, setInspectorScore] = useState(0);
   const [comment, setComment] = useState("");
@@ -357,12 +353,9 @@ export default function ShipmentDetail({
               </form>
             )}
             {shipment.notes && <p className="info-note">{shipment.notes}</p>}
-            {((shipment.status === "loading" && !loadingReady) ||
-              (shipment.status === "delivered" && !deliveryReady)) && (
+            {shipment.status === "loading" && !loadingReady && (
               <p className="info-note">
-                ادامه این مرحله به تأیید بازرسی{" "}
-                {shipment.status === "loading" ? "بارگیری" : "تحویل"} توسط متصدی
-                نیاز دارد.
+                ادامه این مرحله به تأیید بازرسی بارگیری نیاز دارد.
               </p>
             )}
             <div className="shipment-actions">
@@ -486,9 +479,7 @@ export default function ShipmentDetail({
                   </>
                 )}
               {role === "inspector" &&
-                ["loading", "arrived_pickup", "delivered", "near_destination"].includes(
-                  shipment.status,
-                ) && (
+                ["loading", "arrived_pickup"].includes(shipment.status) && (
                   <button
                     className="btn"
                     onClick={() =>
@@ -496,15 +487,14 @@ export default function ShipmentDetail({
                     }
                   >
                     <ShieldCheck size={17} />
-                    ثبت بازرسی{" "}
-                    {stage === "loading" ? "بارگیری" : "تحویل"}
+                    ثبت بازرسی بارگیری
                   </button>
                 )}
               {["owner", "operator"].includes(role) &&
                 shipment.status === "delivered" && (
                   <button
                     className="btn"
-                    disabled={busy || !deliveryReady}
+                    disabled={busy || shipment.price == null}
                     onClick={() =>
                       mutate("shipments/" + shipment.id + "/transition/", {
                         status: "completed",
@@ -791,21 +781,20 @@ export default function ShipmentDetail({
             <ShipmentChat shipmentId={shipment.id} role={role} />
           )}
           {role === "inspector" && shipment.inspector === user?.id &&
-            (stage ? (
+            (loadingInspectionAvailable ? (
               <InspectorVisit
-                key={shipment.id + ":" + stage}
+                key={shipment.id}
                 shipment={shipment}
-                stage={stage}
                 onSaved={() => reload?.()}
               />
             ) : ["assigned", "en_route_pickup"].includes(shipment.status) ? (
               <p className="info-note">بازرسی بارگیری بعد از ثبت رسیدن راننده به محل بارگیری در دسترس است.</p>
             ) : null)}
           {role === "operator" &&
-            shipment.inspections?.some((item) => item.review_status === "submitted") && (
+            inspections.some((item) => item.review_status === "submitted") && (
               <section className="card detail-section">
                 <h2>تصمیم بازرسی</h2>
-                {shipment.inspections
+                {inspections
                   .filter((item) => item.review_status === "submitted")
                   .map((item) => (
                     <form
@@ -825,7 +814,7 @@ export default function ShipmentDetail({
                       }}
                     >
                       <p>
-                        {item.stage === "loading" ? "بارگیری" : "تحویل"} · منتظر مرکز عملیات
+                        بارگیری · منتظر مرکز عملیات
                       </p>
                       <label>
                         تصمیم
@@ -848,13 +837,13 @@ export default function ShipmentDetail({
             )}
           {!driverPreview && <section className="card detail-section">
             <h2>گزارش‌های بازرسی</h2>
-            {shipment.inspections?.length ? (
-              shipment.inspections.map((i) => (
+            {inspections.length ? (
+              inspections.map((i) => (
                 <div className="inspection-row" key={i.id}>
                   <ShieldCheck size={24} />
                   <div>
                     <b>
-                      بازرسی {i.stage === "loading" ? "بارگیری" : "تحویل"} محمولهٔ {shipment.title} ·{" "}
+                      بازرسی بارگیری محمولهٔ {shipment.title} ·{" "}
                       <bdi>{toPersianDigits(shipment.code)}</bdi> ·{" "}
                       {inspectionStatus(i).label}
                     </b>
@@ -881,8 +870,7 @@ export default function ShipmentDetail({
               ))
             ) : (
               <p className="muted">
-                گزارشی ثبت نشده است. حرکت و تأیید نهایی به بازرسی موفق نیاز
-                دارند.
+                گزارشی ثبت نشده است. شروع حرکت به تأیید بازرسی بارگیری نیاز دارد.
               </p>
             )}
           </section>}

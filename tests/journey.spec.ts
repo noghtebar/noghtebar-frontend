@@ -115,7 +115,7 @@ test.describe
     expect(
       (
         await c.post("/api/auth/login/", {
-          data: { username: "owner.demo", password: "AlamutDemo!2026" },
+          data: { username: "owner.demo", password: "inactive-password-login" },
         })
       ).status(),
     ).toBe(403);
@@ -359,7 +359,7 @@ test.describe
         await mutate(driver, path + "transition/", { status: "in_transit" })
       ).status(),
     ).toBe(400);
-    async function inspect(stage: "loading" | "delivery") {
+    async function inspect(stage: "loading") {
       await uploadImage(inspector, path + "inspection-photos/", { kind: "cargo" });
       const report = await mutate(inspector, path + "inspection-report/", {
         stage, seal_number: "E2E-SEAL", finalize: true,
@@ -409,12 +409,6 @@ test.describe
         await mutate(driver, path + "transition/", { status: "delivered" })
       ).status(),
     ).toBe(200);
-    expect(
-      (
-        await mutate(owner, path + "transition/", { status: "completed" })
-      ).status(),
-    ).toBe(400);
-    await inspect("delivery");
     expect(
       (
         await mutate(owner, path + "transition/", { status: "completed" })
